@@ -218,7 +218,6 @@ export default function PermitExecutionPage() {
     setActionError(null);
     try {
       const result = await activatePermit(permitId, { start });
-      setWizardOpen(false);
       setDetail((current) =>
         current ? { ...current, permit: result.permit } : current,
       );
@@ -226,50 +225,31 @@ export default function PermitExecutionPage() {
 
       if (evidences) {
         if (evidences.toolbox) {
-          try {
-            await uploadEvidence(permitId, evidences.toolbox, { comment: "Toolbox talk evidence" });
-          } catch {
-            // Non-blocking upload error after activation
-          }
+          await uploadEvidence(permitId, evidences.toolbox, { comment: "Toolbox talk evidence" });
         }
         if (evidences.hazards) {
           for (const [key, file] of Object.entries(evidences.hazards)) {
             if (file) {
-              try {
-                await uploadEvidence(permitId, file, { comment: `Hazard control ${key} evidence` });
-              } catch {
-                // Non-blocking upload error
-              }
+              await uploadEvidence(permitId, file, { comment: `Hazard control ${key} evidence` });
             }
           }
         }
         if (evidences.ppes) {
           for (const [ppeId, file] of Object.entries(evidences.ppes)) {
             if (file) {
-              try {
-                await uploadEvidence(permitId, file, { comment: `PPE ${ppeNames.get(ppeId) ?? ppeId} readiness evidence` });
-              } catch {
-                // Non-blocking upload error
-              }
+              await uploadEvidence(permitId, file, { comment: `PPE ${ppeNames.get(ppeId) ?? ppeId} readiness evidence` });
             }
           }
         }
         if (evidences.lototo) {
-          try {
-            await uploadEvidence(permitId, evidences.lototo, { comment: "LOTOTO verification evidence" });
-          } catch {
-            // Non-blocking upload error
-          }
+          await uploadEvidence(permitId, evidences.lototo, { comment: "LOTOTO verification evidence" });
         }
         if (evidences.gasMeter) {
-          try {
-            await uploadEvidence(permitId, evidences.gasMeter, { comment: "Gas test meter photo" });
-          } catch {
-            // Non-blocking upload error
-          }
+          await uploadEvidence(permitId, evidences.gasMeter, { comment: "Gas test meter photo" });
         }
       }
 
+      setWizardOpen(false);
       toast("Work started");
       await loadData();
     } catch (err) {

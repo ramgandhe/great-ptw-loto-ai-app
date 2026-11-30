@@ -187,6 +187,7 @@ export function IncidentReportPanel({ initialPermitId, onCreated, onClose }: { i
   });
   const [permitId, setPermitId] = useState(initialPermitId ?? "");
   const [incidentEvidence, setIncidentEvidence] = useState<File | null>(null);
+  const [createdIncident, setCreatedIncident] = useState<Incident | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<IncidentReportFieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -248,18 +249,22 @@ export function IncidentReportPanel({ initialPermitId, onCreated, onClose }: { i
     setSubmitting(true);
     setFieldErrors({});
     try {
-      const incident = await createIncident({
-        incidentType,
-        title: title.trim(),
-        description: description.trim(),
-        locationDescription: locationDescription.trim() || undefined,
-        siteId: siteId || undefined,
-        workLocationId: workLocationId || undefined,
-        assetIds: assetIds.length ? assetIds : undefined,
-        occurredAt: new Date(occurredAt).toISOString(),
-        permitIds: permitId ? [permitId] : undefined,
-        submit,
-      });
+      const incident =
+        createdIncident ??
+        (await createIncident({
+          incidentType,
+          title: title.trim(),
+          description: description.trim(),
+          locationDescription: locationDescription.trim() || undefined,
+          siteId: siteId || undefined,
+          workLocationId: workLocationId || undefined,
+          assetIds: assetIds.length ? assetIds : undefined,
+          occurredAt: new Date(occurredAt).toISOString(),
+          permitIds: permitId ? [permitId] : undefined,
+          submit,
+        }));
+      setCreatedIncident(incident);
+
       if (incidentEvidence) {
         try {
           await uploadIncidentEvidence(incident.id, incidentEvidence, "Initial incident evidence");
