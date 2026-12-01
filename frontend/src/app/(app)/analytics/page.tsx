@@ -122,12 +122,12 @@ function AnalyticsContent() {
         <motion.div initial="hidden" animate="visible" variants={staggerContainer} className="flex flex-col gap-10">
           <Section title="Needs attention" description="Anything above zero here is waiting on someone.">
             <motion.div variants={staggerItem} className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-              <AttentionTile label="Work past planned end" value={data.attention.overdueActivePermits} href="/execution" tone="danger" />
-              <AttentionTile label="Approvals waiting over a day" value={data.attention.approvalsWaitingOverDay} href="/approvals" tone="warning" />
-              <AttentionTile label="High-severity SIMOPS clashes" value={data.attention.highSeverityConflicts} href="/simops/conflicts" tone="danger" />
-              <AttentionTile label="Serious incidents open" value={data.attention.criticalIncidentsOpen} href="/incidents?priority=high" tone="danger" />
-              <AttentionTile label="Corrective actions overdue" value={data.attention.overdueCorrectiveActions} href="/incidents" tone="warning" />
-              <AttentionTile label="Suspended permits" value={data.attention.suspendedPermits} href="/permits?view=live&status=suspended" tone="warning" />
+              <AttentionTile label="Work past planned end" value={data.attention.overdueActivePermits} href="/execution?filter=overdue&from=analytics" tone="danger" />
+              <AttentionTile label="Approvals waiting over a day" value={data.attention.approvalsWaitingOverDay} href="/approvals?from=analytics" tone="warning" />
+              <AttentionTile label="High-severity SIMOPS clashes" value={data.attention.highSeverityConflicts} href="/simops?view=active&from=analytics" tone="danger" />
+              <AttentionTile label="Serious incidents open" value={data.attention.criticalIncidentsOpen} href="/incidents?priority=high&from=analytics" tone="danger" />
+              <AttentionTile label="Corrective actions overdue" value={data.attention.overdueCorrectiveActions} href="/incidents?from=analytics" tone="warning" />
+              <AttentionTile label="Suspended permits" value={data.attention.suspendedPermits} href="/permits?view=live&status=suspended&from=analytics" tone="warning" />
             </motion.div>
           </Section>
 
