@@ -125,7 +125,7 @@ function AnalyticsContent() {
               <AttentionTile label="Work past planned end" value={data.attention.overdueActivePermits} href="/execution?filter=overdue&from=analytics" tone="danger" />
               <AttentionTile label="Approvals waiting over a day" value={data.attention.approvalsWaitingOverDay} href="/approvals?from=analytics" tone="warning" />
               <AttentionTile label="High-severity SIMOPS clashes" value={data.attention.highSeverityConflicts} href="/simops?view=active&from=analytics" tone="danger" />
-              <AttentionTile label="Serious incidents open" value={data.attention.criticalIncidentsOpen} href="/incidents?from=analytics" tone="danger" />
+              <AttentionTile label="Serious incidents open" value={data.attention.criticalIncidentsOpen} href="/incidents?priority=high&from=analytics" tone="danger" />
               <AttentionTile label="Corrective actions overdue" value={data.attention.overdueCorrectiveActions} href="/incidents?from=analytics" tone="warning" />
               <AttentionTile label="Suspended permits" value={data.attention.suspendedPermits} href="/permits?view=live&status=suspended&from=analytics" tone="warning" />
             </motion.div>
@@ -216,7 +216,7 @@ function AnalyticsContent() {
                   }))}
                 />
               </ChartCard>
-              <ChartCard title="Incidents by priority" insight="Critical and high need an investigator quickly.">
+              <ChartCard title="Incidents by severity" insight="High severity incidents need an investigator quickly.">
                 <SegmentedBar
                   emptyMessage={`No incidents reported in the last ${periodLabel}.`}
                   segments={PRIORITIES.map((p) => ({ ...p, count: data.incidents.byPriority[p.key] ?? 0 }))}
