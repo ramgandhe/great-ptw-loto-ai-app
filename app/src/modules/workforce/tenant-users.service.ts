@@ -155,8 +155,6 @@ export class TenantUsersService implements OnApplicationBootstrap {
           or(
             arrayContains(tenantUsers.roles, ['permit-operator']),
             eq(tenantUsers.role, 'permit-operator'),
-            arrayContains(tenantUsers.roles, ['permit-receiver']),
-            eq(tenantUsers.role, 'permit-receiver'),
           ),
           eq(tenantUsers.status, 'active'),
         ),

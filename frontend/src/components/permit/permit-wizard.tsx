@@ -428,12 +428,13 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               executorKind: user.executorKind ?? "internal",
             });
           }
-          if ((isOperator || isReceiver) && !byId.has(profile.id)) {
+          // Only operators may be assigned. Receivers appear only when they also hold permit-operator.
+          if (isOperator && !byId.has(profile.id)) {
             byId.set(profile.id, {
               id: profile.id,
               name: `${displayName} (you)`,
               email: profile.email ?? null,
-              role: isOperator ? "Permit operator" : "Permit receiver",
+              role: "Permit operator",
               executorKind: "internal",
             });
           }
@@ -1810,7 +1811,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             htmlFor="primary-executor"
             error={fieldError("primary-executor")}
             required
-            hint="Permit operators or permit receivers (including you). They fill Site safety and Crew."
+            hint="Permit operators only. They fill Site safety and Crew, then run the work."
           >
             <PersonSelect
               id="primary-executor"
@@ -1818,7 +1819,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               disabled={!placeEditable || masterDataLoading}
               options={sodExecutorOptions}
               placeholder="Select Operator"
-              internalGroupLabel="Internal — Operators and receivers"
+              internalGroupLabel="Internal — Operators"
               onChange={(workforceUserId) =>
                 edit((current) => ({
                   ...current,
@@ -2684,7 +2685,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                 disabled={masterDataLoading}
                 options={sodExecutorOptions.filter((person) => !crewRows.some((row) => row.workforceUserId === person.id))}
                 placeholder="Add crew member"
-                internalGroupLabel="Internal — Operators and receivers"
+                internalGroupLabel="Internal — Operators"
                 onChange={(workforceUserId) =>
                   workforceUserId &&
                   edit((current) => ({
