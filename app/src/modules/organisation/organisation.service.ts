@@ -88,6 +88,7 @@ export class OrganisationService {
         legalName: dto.legalName?.trim(),
         registrationNumber: dto.registrationNumber?.trim(),
         industryId: fallback.id,
+        timezone: 'Asia/Kolkata',
         createdBy: user.id,
         updatedBy: user.id,
       })

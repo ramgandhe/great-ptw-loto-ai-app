@@ -12,7 +12,7 @@ import { AdminPage, AdminPageHeader, FIELD_CLASS } from "@/components/layout/adm
 import { EntityParentContext } from "@/components/organisation/entity-crud-page";
 import { useContext } from "react";
 
-const TIME_ZONES = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : ["UTC"];
+const TIME_ZONES = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : ["Asia/Kolkata", "UTC"];
 
 const FIELDS = [
   { key: "name", label: "Organisation name", hint: "Shown to everyone in the app and on printed permits.", required: true },
@@ -21,7 +21,7 @@ const FIELDS = [
 ] as const;
 
 const OVERTIME_APPROVER_OPTIONS = [
-  { value: "permit-approver", label: "HOD / permit approver (default)" },
+  { value: "permit-approver", label: "Permit Approver (default)" },
   { value: "area-authority", label: "Area authority" },
   { value: "shift-in-charge", label: "Shift in-charge" },
 ] as const;
@@ -33,7 +33,7 @@ export default function OrganisationProfilePage() {
     name: "",
     legalName: "",
     registrationNumber: "",
-    timezone: "UTC",
+    timezone: "Asia/Kolkata",
     maxMultiDayValidityDays: "7",
     operationalDayCutoff: "16:30",
     overtimeApproverRole: "permit-approver" as Organisation["overtimeApproverRole"],
@@ -338,7 +338,7 @@ export default function OrganisationProfilePage() {
                       </option>
                     ))}
                   </AppSelect>
-                  <span className="text-xs text-muted-foreground">Default is HOD / permit approver. Can be routed to area or shift authority.</span>
+                  <span className="text-xs text-muted-foreground">Default is Permit approver. Can be routed to area or shift authority.</span>
                 </label>
               </div>
             </>

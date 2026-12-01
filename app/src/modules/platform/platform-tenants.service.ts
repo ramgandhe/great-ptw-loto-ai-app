@@ -199,6 +199,7 @@ export class PlatformTenantsService {
             ownerEmail,
             about: dto.about?.trim() || null,
             industryId: dto.industryId,
+            timezone: 'Asia/Kolkata',
             addressLine1: dto.addressLine1.trim(),
             addressLine2: dto.addressLine2?.trim() || null,
             addressState: dto.state.trim(),

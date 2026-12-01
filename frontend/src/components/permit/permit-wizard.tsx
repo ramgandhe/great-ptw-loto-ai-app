@@ -1135,7 +1135,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           ? "You now hold the draft as operator. Fill Site safety and Crew."
           : `Your part is done. ${nextName} has been notified.`,
       );
-      toast("Draft handed off");
+      toast("Draft handed over");
       if (nextHold === "operator") setActive("site");
       else if (nextHold === "safety_officer") setActive("safety");
       else setActive("review");
@@ -1786,7 +1786,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             <p className="text-muted-foreground">{form.workLocationId ? approverText || "Loading approvers…" : "Choose a work location to see who can approve."}</p>
           </div>
           <FormField
-            label="Primary executor"
+            label="Primary Operator"
             htmlFor="primary-executor"
             error={fieldError("primary-executor")}
             required
@@ -1797,7 +1797,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               value={form.executors.find((e) => e.isPrimary)?.workforceUserId ?? form.executors[0]?.workforceUserId ?? ""}
               disabled={!placeEditable || masterDataLoading}
               options={sodExecutorOptions}
-              placeholder="Select executor"
+              placeholder="Select Operator"
               internalGroupLabel="Internal — Operators and receivers"
               onChange={(workforceUserId) =>
                 edit((current) => ({
