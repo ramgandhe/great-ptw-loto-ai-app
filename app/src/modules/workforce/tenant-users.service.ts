@@ -35,6 +35,7 @@ import {
 } from '../../database/schema';
 import { KeycloakAdminService } from '../../infrastructure/keycloak/keycloak-admin.service';
 import { AuditService } from '../logging/audit.service';
+import { addUserToActiveSites } from '../place/site-membership';
 import { AssignRoleDto, CreateTenantUserDto, UpdateTenantUserDto } from './dto/workforce.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -127,6 +128,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
           createdBy: actorId,
           updatedBy: actorId,
         });
+        await addUserToActiveSites(this.db, tenantId, inspected.id, ['permit-operator'], actorId ?? null);
       }
       return { keycloakUserId: inspected.id, created: false, temporaryPassword: null };
     }
@@ -252,6 +254,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
       temporaryPassword,
     });
 
+    let stored = false;
     try {
       await this.db.insert(tenantUsers).values({
         tenantId,
@@ -267,8 +270,12 @@ export class TenantUsersService implements OnApplicationBootstrap {
         updatedBy: actorId,
         temporaryPassword,
       });
+      stored = true;
+      await addUserToActiveSites(this.db, tenantId, created.id, roles, actorId ?? null);
     } catch (error) {
-      await this.keycloakAdmin.deleteUserById(created.id).catch(() => undefined);
+      if (!stored) {
+        await this.keycloakAdmin.deleteUserById(created.id).catch(() => undefined);
+      }
       throw error;
     }
 

@@ -37,6 +37,8 @@ import {
   workLocationHazards,
 } from '../../database/schema';
 import { AuditService } from '../logging/audit.service';
+import { addActiveUsersToSite } from './site-membership';
+import { optionalUuid } from '../../common/helpers/optional-uuid';
 import {
   AddSiteMemberDto,
   CreateAssetDto,
@@ -129,6 +131,7 @@ export class PlaceService {
           updatedBy: user.id,
         })
         .returning();
+      await addActiveUsersToSite(this.db, tenantId, row.id, optionalUuid(user.id) ?? null);
       await this.audit('site.created', 'site', row.id, user, tenantId);
       return row;
     } catch (error) {

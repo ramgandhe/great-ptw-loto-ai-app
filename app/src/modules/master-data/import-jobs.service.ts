@@ -22,6 +22,8 @@ import type { MasterDataImportFile, MasterDataImportPayload } from './import.ser
 import { MASTER_DATA_IMPORT_JOB } from './master-data.constants';
 import { MasterDataCacheService } from './master-data-cache.service';
 import { MasterDataLogService } from './master-data-log.service';
+import { addActiveUsersToSite } from '../place/site-membership';
+import { optionalUuid } from '../../common/helpers/optional-uuid';
 
 @Injectable()
 export class ImportJobsService implements OnModuleInit {
@@ -113,6 +115,7 @@ export class ImportJobsService implements OnModuleInit {
           })
           .returning();
         siteCodeMap.set(row.code.trim(), { id: created.id, name: created.name });
+        await addActiveUsersToSite(this.db, tenantId, created.id, optionalUuid(actorId) ?? null);
         await recordResult('site', 'success', undefined, created.id);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Import failed';

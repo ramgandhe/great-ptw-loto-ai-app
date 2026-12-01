@@ -20,7 +20,6 @@ import { CreateTenantDto, IndustryNameDto, UpdateTenantDto } from './dto/create-
 import { defaultSiteLabel, formatOrganisationAddress } from './tenant-site';
 import { ensureDefaultApprovalWorkflow } from '../approval/ensure-default-workflow';
 import { ensureDefaultHazards } from '../master-data/default-hazards';
-import { ensureReferenceTemplates } from '../organisation/ensure-reference-templates';
 import { copyPlatformDefaults } from './copy-platform-defaults';
 
 @Injectable()
@@ -259,7 +258,6 @@ export class PlatformTenantsService {
         const catalogueActor = actorId ?? keycloakUser.id;
         await copyPlatformDefaults(tx, tenantId, catalogueActor);
         await ensureDefaultHazards(tx, tenantId, catalogueActor);
-        await ensureReferenceTemplates(tx, tenantId, catalogueActor);
 
         return { organisation, invite };
       });
