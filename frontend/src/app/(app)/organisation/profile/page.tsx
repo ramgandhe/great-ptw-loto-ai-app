@@ -22,8 +22,7 @@ const FIELDS = [
 
 const OVERTIME_APPROVER_OPTIONS = [
   { value: "permit-approver", label: "Permit Approver (default)" },
-  { value: "area-authority", label: "Area authority" },
-  { value: "shift-in-charge", label: "Shift in-charge" },
+  { value: "safety-officer", label: "Safety Officer" },
 ] as const;
 
 export default function OrganisationProfilePage() {
@@ -59,7 +58,8 @@ export default function OrganisationProfilePage() {
             timezone: first.timezone ?? "UTC",
             maxMultiDayValidityDays: String(first.maxMultiDayValidityDays ?? 7),
             operationalDayCutoff: first.operationalDayCutoff ?? "16:30",
-            overtimeApproverRole: first.overtimeApproverRole ?? "permit-approver",
+            overtimeApproverRole:
+              first.overtimeApproverRole === "safety-officer" ? "safety-officer" : "permit-approver",
           });
         }
       })
@@ -338,7 +338,7 @@ export default function OrganisationProfilePage() {
                       </option>
                     ))}
                   </AppSelect>
-                  <span className="text-xs text-muted-foreground">Default is Permit approver. Can be routed to area or shift authority.</span>
+                  <span className="text-xs text-muted-foreground">Default is Permit approver. Can be routed to a Safety Officer. The Tenant Owner and Tenant Admin can approve either way.</span>
                 </label>
               </div>
             </>

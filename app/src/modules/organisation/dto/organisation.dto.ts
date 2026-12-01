@@ -89,8 +89,8 @@ export class UpdateOrganisationDto {
 
   /** Who may approve same-day overtime. */
   @IsOptional()
-  @IsIn(['permit-approver', 'area-authority', 'shift-in-charge'])
-  overtimeApproverRole?: 'permit-approver' | 'area-authority' | 'shift-in-charge';
+  @IsIn(['permit-approver', 'safety-officer'])
+  overtimeApproverRole?: 'permit-approver' | 'safety-officer';
 
   @IsOptional()
   @ValidateNested()

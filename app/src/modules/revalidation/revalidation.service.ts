@@ -42,7 +42,6 @@ import {
 import { hazardControlKey } from '../execution/execution-start';
 import { AuditService } from '../logging/audit.service';
 import { CanonicalNotificationService } from '../notifications/canonical-notification.service';
-import { areaAuthorityIds } from '../permit/permit-access';
 import { SimopsService } from '../simops/simops.service';
 import {
   DecideExtensionDto,
@@ -1035,13 +1034,10 @@ export class RevalidationService {
     }
     const [org] = await this.loadOrgMdp(tenantId);
     const settings = resolveMultiDayTenantSettings(org ?? null);
-    const authorityIds = await areaAuthorityIds(this.db, tenantId, permit.workLocationId);
     if (
       !actorMayApproveOvertime({
         actorRoles: user.roles,
-        actorId,
         setting: settings.overtimeApproverRole,
-        areaAuthorityUserIds: authorityIds,
       })
     ) {
       throw new ForbiddenException(

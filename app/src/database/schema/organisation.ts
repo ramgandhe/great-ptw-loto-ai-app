@@ -69,7 +69,7 @@ export const organisations = pgTable(
     operationalDayCutoff: varchar('operational_day_cutoff', { length: 5 }).notNull().default('16:30'),
     /**
      * Who may approve same-day overtime:
-     * permit-approver | area-authority | shift-in-charge
+     * permit-approver | safety-officer. Older area-authority and shift-in-charge values are read as permit-approver.
      */
     overtimeApproverRole: varchar('overtime_approver_role', { length: 32 })
       .notNull()

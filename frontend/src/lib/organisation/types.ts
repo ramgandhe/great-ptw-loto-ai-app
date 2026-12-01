@@ -34,7 +34,7 @@ export type Organisation = OrgRecord & {
   timezone?: string;
   maxMultiDayValidityDays?: number;
   operationalDayCutoff?: string;
-  overtimeApproverRole?: "permit-approver" | "area-authority" | "shift-in-charge";
+  overtimeApproverRole?: "permit-approver" | "safety-officer";
   setupProgress?: OrganisationSetupProgress;
 };
 

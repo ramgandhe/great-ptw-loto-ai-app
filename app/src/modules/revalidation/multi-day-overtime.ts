@@ -52,45 +52,21 @@ export function validateOvertimeRequestedUntil(input: {
   return { ok: true, operationalDate: expectedOperationalDate };
 }
 
+const PRIVILEGED_OVERTIME_ROLES = ['tenant-owner', 'tenant-admin', 'platform-admin'] as const;
+
 export function overtimeApproverRolesFor(
-  setting: 'permit-approver' | 'area-authority' | 'shift-in-charge',
+  setting: 'permit-approver' | 'safety-officer',
 ): readonly string[] {
-  if (setting === 'area-authority') {
-    return ['permit-approver', 'area-authority', 'tenant-owner', 'tenant-admin', 'platform-admin'];
-  }
-  if (setting === 'shift-in-charge') {
-    return [
-      'shift-in-charge',
-      'permit-approver',
-      'permit-operator',
-      'tenant-owner',
-      'tenant-admin',
-      'platform-admin',
-    ];
-  }
-  return ['permit-approver', 'tenant-owner', 'tenant-admin', 'platform-admin'];
+  const routed = setting === 'safety-officer' ? 'safety-officer' : 'permit-approver';
+  return [routed, ...PRIVILEGED_OVERTIME_ROLES];
 }
 
 export function actorMayApproveOvertime(input: {
   actorRoles: string[];
-  actorId: string;
-  setting: 'permit-approver' | 'area-authority' | 'shift-in-charge';
-  areaAuthorityUserIds: string[] | null;
+  setting: 'permit-approver' | 'safety-officer';
 }): boolean {
   const allowed = overtimeApproverRolesFor(input.setting);
-  const hasRole = input.actorRoles.some((role) => allowed.includes(role));
-  if (!hasRole) {
-    return false;
-  }
-  if (input.setting === 'area-authority' && input.areaAuthorityUserIds) {
-    return (
-      input.areaAuthorityUserIds.includes(input.actorId) ||
-      input.actorRoles.some((role) =>
-        ['tenant-owner', 'tenant-admin', 'platform-admin'].includes(role),
-      )
-    );
-  }
-  return true;
+  return input.actorRoles.some((role) => allowed.includes(role));
 }
 
 /** True when requestedEnd would exceed tenant max multi-day validity from planned start. */

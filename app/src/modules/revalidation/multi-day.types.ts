@@ -42,8 +42,8 @@ export type MultiDayPermitPolicy = {
 export type MultiDayTenantSettings = {
   maxMultiDayValidityDays: number;
   operationalDayCutoff: OperationalDayCutoff;
-  /** Role that may approve same-day overtime; default HOD/permit-approver path. */
-  overtimeApproverRole: 'permit-approver' | 'area-authority' | 'shift-in-charge';
+  /** Role that may approve same-day overtime. Owner and admin may approve either way. */
+  overtimeApproverRole: 'permit-approver' | 'safety-officer';
 };
 
 export const DEFAULT_MULTI_DAY_TENANT_SETTINGS: MultiDayTenantSettings = {

@@ -11,12 +11,12 @@ describe('resolveMultiDayTenantSettings', () => {
       resolveMultiDayTenantSettings({
         maxMultiDayValidityDays: 5,
         operationalDayCutoff: '18:00',
-        overtimeApproverRole: 'area-authority',
+        overtimeApproverRole: 'safety-officer',
       }),
     ).toEqual({
       maxMultiDayValidityDays: 5,
       operationalDayCutoff: '18:00',
-      overtimeApproverRole: 'area-authority',
+      overtimeApproverRole: 'safety-officer',
     });
   });
 
@@ -25,7 +25,7 @@ describe('resolveMultiDayTenantSettings', () => {
       resolveMultiDayTenantSettings({
         maxMultiDayValidityDays: 0,
         operationalDayCutoff: '25:99',
-        overtimeApproverRole: 'nobody',
+        overtimeApproverRole: 'area-authority',
       }),
     ).toEqual(DEFAULT_MULTI_DAY_TENANT_SETTINGS);
   });

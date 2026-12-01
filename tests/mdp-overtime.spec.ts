@@ -46,30 +46,40 @@ describe('MDP overtime / extension bounds (Slice H)', () => {
   });
 
   it('H2: overtime approver routing by tenant setting', () => {
-    expect(overtimeApproverRolesFor('permit-approver')).toContain('permit-approver');
-    expect(overtimeApproverRolesFor('shift-in-charge')).toContain('shift-in-charge');
+    expect(overtimeApproverRolesFor('permit-approver')).toEqual([
+      'permit-approver',
+      'tenant-owner',
+      'tenant-admin',
+      'platform-admin',
+    ]);
+    expect(overtimeApproverRolesFor('safety-officer')).toEqual([
+      'safety-officer',
+      'tenant-owner',
+      'tenant-admin',
+      'platform-admin',
+    ]);
     expect(
       actorMayApproveOvertime({
         actorRoles: ['permit-approver'],
-        actorId: 'a1',
         setting: 'permit-approver',
-        areaAuthorityUserIds: null,
       }),
     ).toBe(true);
     expect(
       actorMayApproveOvertime({
         actorRoles: ['permit-approver'],
-        actorId: 'a1',
-        setting: 'area-authority',
-        areaAuthorityUserIds: ['other'],
+        setting: 'safety-officer',
       }),
     ).toBe(false);
     expect(
       actorMayApproveOvertime({
-        actorRoles: ['permit-approver'],
-        actorId: 'a1',
-        setting: 'area-authority',
-        areaAuthorityUserIds: ['a1'],
+        actorRoles: ['safety-officer'],
+        setting: 'safety-officer',
+      }),
+    ).toBe(true);
+    expect(
+      actorMayApproveOvertime({
+        actorRoles: ['tenant-owner'],
+        setting: 'safety-officer',
       }),
     ).toBe(true);
   });

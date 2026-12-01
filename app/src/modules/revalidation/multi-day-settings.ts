@@ -4,11 +4,7 @@ import {
   type OperationalDayCutoff,
 } from './multi-day.types';
 
-const OVERTIME_ROLES = new Set([
-  'permit-approver',
-  'area-authority',
-  'shift-in-charge',
-]);
+const OVERTIME_ROLES = new Set(['permit-approver', 'safety-officer']);
 
 type OrgMdpColumns = {
   maxMultiDayValidityDays?: number | null;

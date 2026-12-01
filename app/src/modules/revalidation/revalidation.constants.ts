@@ -67,11 +67,12 @@ export const OVERTIME_REQUEST_ROLES = [
 ] as const;
 
 /**
- * Default overtime approvers. Tenant may route to area-authority / shift-in-charge
- * via organisations.overtimeApproverRole (enforced in Slice H).
+ * Roles that may open an overtime decision. The tenant setting then chooses
+ * permit-approver or safety-officer. Owner and admin may approve either way.
  */
 export const OVERTIME_APPROVE_ROLES = [
   'permit-approver',
+  'safety-officer',
   'tenant-owner',
   'tenant-admin',
   'platform-admin',
