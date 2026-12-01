@@ -89,18 +89,18 @@ import {
 } from "@/lib/workforce/api";
 import type { WorkforceRecord } from "@/lib/workforce/types";
 import { ensureEndAfterStart } from "@/lib/datetime";
-import { Check, ChevronLeft, ChevronRight, CircleAlert, Copy, Pencil, PenLine, Search, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, CircleAlert, Copy, Pencil, PenLine, Plus, Search, X } from "lucide-react";
 import { formatRelative } from "@/lib/format";
 import { useWorkQueue } from "@/lib/work-queue-context";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { FileUploadField } from "@/components/ui/file-upload-field";
-import { DraftBanner } from "./draft-banner";
 import { fieldClassName, FormField } from "./form-field";
 import { MasterDataSelect } from "./master-data-select";
 import { formatWorkforceOptionLabel } from "@/components/lototo/select-field";
 import { PlannedDateTimeField } from "./planned-datetime-field";
+import { PermitStatusBadge } from "./permit-status-badge";
 import { ValidationSummary } from "./validation-summary";
 import { LototoAttachFields } from "./lototo-attach-fields";
 import { identityFromPermit, PermitSummary } from "./permit-summary";
@@ -1310,6 +1310,17 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     }
     return executorOptions.find((o) => o.id === id)?.name ?? (id ? "Person no longer available" : "");
   };
+  const showDraftMeta = status === "draft" || status === "deferred" || status === "rejected";
+  const heldByName = effectiveHeldBy ? personName(effectiveHeldBy) : holderStageLabel(draftHolder);
+  const heldByRole = holderStageLabel(draftHolder);
+  const activeWorkStages = coveredStages.filter((stage) => stage !== "ready_for_review");
+  const heldByWorkSummary =
+    activeWorkStages.length > 1
+      ? `${activeWorkStages.map((stage) => holderNextWork(stage)).join(", ")}.${nextHold ? "" : " Submit when these are complete."}`
+      : `${holderNextWork(draftHolder)}.`;
+  const hasActionableHoldNotice = Boolean(
+    returnReason.trim() || handoffNotice || (gasNotice && gasNotice.length > 0),
+  );
   const hazardRows = form.hazards.filter((h) => h.hazardCategoryId);
   const customHazardCount = form.hazards.filter((row) => !row.hazardCategoryId && row.customName?.trim()).length;
   const permitSafetyControls = hazardRows.flatMap((hazard) => {
@@ -1389,6 +1400,16 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             ? "Add the site details, crew and form answers. The job issuer submits."
             : "Describe the work and set the place, time and executor. Submit once the executor has added the site details."
         }
+        actions={
+          showDraftMeta ? (
+            <div className="flex max-w-md flex-wrap items-center justify-end gap-2">
+              <PermitStatusBadge status={status} />
+              <p className="text-sm text-muted-foreground">
+                Held by {heldByName} · {holderNextWork(draftHolder)}
+              </p>
+            </div>
+          ) : undefined
+        }
       />
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
@@ -1436,21 +1457,16 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         </nav>
         <div className="grid min-w-0 content-start gap-5">
 
-      {status === "draft" || status === "deferred" || status === "rejected" ? (
-        <div className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm">
-          <p>
-            Held by {effectiveHeldBy ? personName(effectiveHeldBy) : holderStageLabel(draftHolder)} ({holderStageLabel(draftHolder)}) — {coveredStages.filter((stage) => stage !== "ready_for_review").length > 1
-              ? `${coveredStages.filter((stage) => stage !== "ready_for_review").map((stage) => holderNextWork(stage)).join(", ")}.${nextHold ? "" : " Submit when these are complete."}`
-              : `${holderNextWork(draftHolder)}.`}
-          </p>
+      {showDraftMeta && hasActionableHoldNotice ? (
+        <div className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm" role="status">
           {returnReason.trim() ? (
-            <p className="mt-1">
+            <p>
               Why return: {returnReason.trim()}
             </p>
           ) : null}
-          {handoffNotice ? <p className="mt-1 font-medium text-(--status-success)">{handoffNotice}</p> : null}
+          {handoffNotice ? <p className={cn(returnReason.trim() && "mt-1", "font-medium text-(--status-success)")}>{handoffNotice}</p> : null}
           {gasNotice && gasNotice.length > 0 ? (
-            <div className="mt-2">
+            <div className={cn((returnReason.trim() || handoffNotice) && "mt-2")}>
               <p className="font-medium">Gas tests were recalculated.</p>
               <ul className="mt-1 list-disc pl-5">
                 {gasNotice.map((line) => (
@@ -1461,8 +1477,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           ) : null}
         </div>
       ) : null}
-
-      {status === "draft" ? <DraftBanner /> : null}
 
       {active === "work" && mode === "create" && !permitId && recentPermits.length > 0 && editable(0) ? (
         <details className="rounded-xl border border-border bg-card px-4 py-1">
@@ -1597,18 +1611,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             </div>
           )}
         </div>
-        <FormField label="Work scope" htmlFor="workScope" hint="What will be done and how.">
-          <textarea
-            id="workScope"
-            className={`${fieldClassName} min-h-24 py-2`}
-            value={form.workScope}
-            disabled={!editable(0)}
-            onChange={(e) => {
-              const workScope = e.target.value;
-              edit((current) => ({ ...current, workScope }));
-            }}
-          />
-        </FormField>
         <FormField label="Title" htmlFor="title" error={fieldError("title")}>
           <input
             id="title"
@@ -1636,6 +1638,18 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   ]);
                 }
               }
+            }}
+          />
+        </FormField>
+        <FormField label="Work scope" htmlFor="workScope" hint="What will be done and how.">
+          <textarea
+            id="workScope"
+            className={`${fieldClassName} min-h-24 py-2`}
+            value={form.workScope}
+            disabled={!editable(0)}
+            onChange={(e) => {
+              const workScope = e.target.value;
+              edit((current) => ({ ...current, workScope }));
             }}
           />
         </FormField>
@@ -1723,32 +1737,36 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       {active === "place" ? (
       <EditorSection id="place" title="Place and schedule" owner="Permit receiver" editable={placeEditable} left={missing.place.length} note={!placeEditable ? "Read-only until the current holder returns the draft." : undefined}>
         <div className="grid gap-4 md:grid-cols-2">
-          <FormField label="Site" htmlFor="siteId" error={fieldError("siteId")} required>
-            <MasterDataSelect
-              id="siteId"
-              value={form.siteId}
-              options={sites}
-              disabled={!placeEditable}
-              placeholder="Select site"
-              onChange={(siteId) => edit((current) => ({
-                ...current,
-                siteId,
-                workLocationId: "",
-                assetIds: [],
-                gasReady: false,
-                gasTesting: [],
-              }))}
-            />
-          </FormField>
-          <FormField label="Exact spot" htmlFor="exactSpot" hint="Optional. A spot inside the work location.">
-            <input
-              id="exactSpot"
-              className={fieldClassName}
-              value={form.exactSpot}
-              disabled={!placeEditable}
-              onChange={(e) => edit((current) => ({ ...current, exactSpot: e.target.value }))}
-            />
-          </FormField>
+          {sites.length > 1 ? (
+            <>
+              <FormField label="Site" htmlFor="siteId" error={fieldError("siteId")} required>
+                <MasterDataSelect
+                  id="siteId"
+                  value={form.siteId}
+                  options={sites}
+                  disabled={!placeEditable}
+                  placeholder="Select site"
+                  onChange={(siteId) => edit((current) => ({
+                    ...current,
+                    siteId,
+                    workLocationId: "",
+                    assetIds: [],
+                    gasReady: false,
+                    gasTesting: [],
+                  }))}
+                />
+              </FormField>
+              <FormField label="Exact spot" htmlFor="exactSpot" hint="Optional. A spot inside the work location.">
+                <input
+                  id="exactSpot"
+                  className={fieldClassName}
+                  value={form.exactSpot}
+                  disabled={!placeEditable}
+                  onChange={(e) => edit((current) => ({ ...current, exactSpot: e.target.value }))}
+                />
+              </FormField>
+            </>
+          ) : null}
           <div id="workLocationId" className="md:col-span-2 grid gap-2 scroll-mt-20">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <label className="text-sm font-semibold" htmlFor="work-location-search">
@@ -1761,7 +1779,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   className={cn(fieldClassName, "h-10 pl-9")}
                   value={locationQuery}
                   disabled={!placeEditable || !form.siteId}
-                  placeholder={form.siteId ? "Search the location path" : "Select a site first"}
+                  placeholder={form.siteId ? "Search the location path" : sites.length > 1 ? "Select a site first" : "Loading sites…"}
                   onChange={(e) => setLocationQuery(e.target.value)}
                 />
               </div>
@@ -2089,6 +2107,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   empty="No risks configured for this hazard."
                   items={catalogue?.risks ?? []}
                   omitted={hazard.omittedRisks ?? []}
+                  extras={hazard.extraRisks ?? []}
                   disabled={!siteEditable}
                   onOmit={(omittedRisks) =>
                     edit((current) => ({
@@ -2098,12 +2117,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                       ),
                     }))
                   }
-                />
-                <ExtraStringList
-                  label="Additional risks"
-                  values={hazard.extraRisks ?? []}
-                  disabled={!siteEditable}
-                  onChange={(extraRisks) =>
+                  onExtrasChange={(extraRisks) =>
                     edit((current) => ({
                       ...current,
                       hazards: current.hazards.map((h) =>
@@ -2117,6 +2131,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   empty="No consequences configured for this hazard."
                   items={catalogue?.consequences ?? []}
                   omitted={hazard.omittedConsequences ?? []}
+                  extras={hazard.extraConsequences ?? []}
                   disabled={!siteEditable}
                   onOmit={(omittedConsequences) =>
                     edit((current) => ({
@@ -2126,12 +2141,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                       ),
                     }))
                   }
-                />
-                <ExtraStringList
-                  label="Additional consequences"
-                  values={hazard.extraConsequences ?? []}
-                  disabled={!siteEditable}
-                  onChange={(extraConsequences) =>
+                  onExtrasChange={(extraConsequences) =>
                     edit((current) => ({
                       ...current,
                       hazards: current.hazards.map((h) =>
@@ -2145,6 +2155,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   empty="No controls configured for this hazard."
                   items={catalogue?.controls ?? []}
                   omitted={hazard.omittedControls ?? []}
+                  extras={hazard.extraControls ?? []}
                   disabled={!siteEditable}
                   onOmit={(omittedControls) =>
                     edit((current) => ({
@@ -2154,12 +2165,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                       ),
                     }))
                   }
-                />
-                <ExtraStringList
-                  label="Additional controls"
-                  values={hazard.extraControls ?? []}
-                  disabled={!siteEditable}
-                  onChange={(extraControls) =>
+                  onExtrasChange={(extraControls) =>
                     edit((current) => ({
                       ...current,
                       hazards: current.hazards.map((h) =>
@@ -2968,6 +2974,19 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         </div>
       </div>
 
+      {showDraftMeta ? (
+        <div className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm">
+          <p>
+            Held by {heldByName} ({heldByRole}) — {heldByWorkSummary}
+          </p>
+          {status === "draft" ? (
+            <p className="mt-1 text-muted-foreground">
+              Changes are saved as a draft until you submit for approval.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8">
         <p role="status" className="mr-auto text-sm text-muted-foreground">
           {saveState === "saving"
@@ -3215,22 +3234,41 @@ function ConfiguredList({
   items,
   empty,
   omitted = [],
+  extras = [],
   disabled,
   onOmit,
+  onExtrasChange,
 }: {
   title: string;
   items: string[];
   empty: string;
   omitted?: string[];
+  extras?: string[];
   disabled?: boolean;
   onOmit?: (omitted: string[]) => void;
+  onExtrasChange?: (extras: string[]) => void;
 }) {
   const skip = new Set(omitted);
   const visible = items.filter((item) => !skip.has(item));
   const removed = omitted.filter((item) => items.includes(item));
   return (
     <div className="grid gap-1">
-      <p className="text-sm font-medium">{title}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-medium">{title}</p>
+        {onExtrasChange ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="size-8 shrink-0"
+            disabled={disabled}
+            aria-label={`Add ${title.toLowerCase()}`}
+            onClick={() => onExtrasChange([...extras, ""])}
+          >
+            <Plus aria-hidden />
+          </Button>
+        ) : null}
+      </div>
       {visible.length ? (
         <ul className="space-y-1 text-sm">
           {visible.map((item) => (
@@ -3251,9 +3289,35 @@ function ConfiguredList({
             </li>
           ))}
         </ul>
-      ) : (
+      ) : extras.length === 0 ? (
         <p className="text-sm text-muted-foreground">{empty}</p>
-      )}
+      ) : null}
+      {onExtrasChange
+        ? extras.map((value, index) => (
+            <div key={`${title}-extra-${index}`} className="flex gap-2">
+              <input
+                aria-label={`${title} addition ${index + 1}`}
+                className={fieldClassName}
+                value={value}
+                disabled={disabled}
+                onChange={(event) => {
+                  const next = [...extras];
+                  next[index] = event.target.value;
+                  onExtrasChange(next);
+                }}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={disabled}
+                aria-label={`Remove ${title} addition ${index + 1}`}
+                onClick={() => onExtrasChange(extras.filter((_, i) => i !== index))}
+              >
+                <X aria-hidden />
+              </Button>
+            </div>
+          ))
+        : null}
       {removed.length && onOmit ? (
         <div className="grid gap-1">
           <p className="text-xs text-muted-foreground">Removed for this permit only. Catalogue is unchanged.</p>
@@ -3293,7 +3357,20 @@ function ExtraStringList({
 }) {
   return (
     <div className="grid gap-2">
-      <p className="text-sm font-medium">{label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-medium">{label}</p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="size-8 shrink-0"
+          disabled={disabled}
+          aria-label={`Add ${label.toLowerCase()}`}
+          onClick={() => onChange([...values, ""])}
+        >
+          <Plus aria-hidden />
+        </Button>
+      </div>
       {values.map((value, index) => (
         <div key={`${label}-${index}`} className="flex gap-2">
           <input
@@ -3318,9 +3395,6 @@ function ExtraStringList({
           </Button>
         </div>
       ))}
-      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => onChange([...values, ""])}>
-        Add
-      </Button>
     </div>
   );
 }
