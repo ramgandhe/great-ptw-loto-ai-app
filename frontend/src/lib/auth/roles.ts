@@ -206,7 +206,7 @@ export const NOTIFICATION_READ_ROLES = [
   "viewer",
 ] as const;
 
-export const BILLING_READ_ROLES = ["tenant-owner", "platform-admin", "safety-officer", "permit-approver"] as const;
+export const BILLING_READ_ROLES = ["tenant-owner"] as const;
 
 export const CLOSURE_READ_ROLES = [
   "permit-receiver",
