@@ -9,7 +9,14 @@ import {
 import type { PermitDetail } from './permit.service';
 import type { UpdatePermitDto } from './dto/update-permit.dto';
 import { isAssignedSafetyOfficer } from './permit-access';
-import { parseDraftHolder, stepsEditableForHolder } from './permit-draft-handoff';
+import {
+  parseDraftHolder,
+  personForHolder,
+  stagesHeldBySamePerson,
+  stepsEditableForHolder,
+  type DraftHolder,
+  type DraftPeople,
+} from './permit-draft-handoff';
 
 export const ISSUER_ONLY_FIELDS = [
   'permitTypeId',
@@ -133,6 +140,49 @@ const RECEIVER_STAGE_FIELDS = [
   'formSnapshot',
 ] as const satisfies readonly (keyof UpdatePermitDto)[];
 
+export function draftPeople(detail: PermitDetail): DraftPeople {
+  const primary = detail.executors.find((row) => row.isPrimary) ?? detail.executors[0];
+  return {
+    receiverId: detail.permit.createdBy ?? null,
+    operatorId: primary?.workforceUserId ?? null,
+    safetyOfficerId: detail.safetyOfficers[0]?.workforceUserId ?? null,
+    hasSafetyOfficer: detail.safetyOfficers.length > 0,
+  };
+}
+
+function fieldsForSamePerson(holder: DraftHolder, people: DraftPeople, userId: string): Set<string> | null {
+  if (personForHolder(holder, people) !== userId) {
+    return null;
+  }
+  const stages = stagesHeldBySamePerson(holder, people);
+  const allowed = new Set<string>();
+  if (stages.includes('receiver')) {
+    for (const field of RECEIVER_STAGE_FIELDS) {
+      allowed.add(field);
+    }
+    if (!stages.includes('operator')) {
+      for (const field of LOTOTO_ATTACH_FIELDS) {
+        allowed.delete(field);
+      }
+    }
+  }
+  if (stages.includes('operator')) {
+    for (const field of EXECUTOR_FIELDS) {
+      allowed.add(field);
+    }
+  }
+  if (stages.includes('safety_officer')) {
+    for (const field of SAFETY_APPROVAL_FIELDS) {
+      allowed.add(field);
+    }
+  }
+  if (stages.includes('ready_for_review') && !stages.includes('receiver')) {
+    allowed.add('receiverSiteVisited');
+    allowed.add('currentStep');
+  }
+  return allowed;
+}
+
 export function sanitizeDraftUpdateDto(
   user: AuthenticatedUser,
   dto: UpdatePermitDto,
@@ -143,6 +193,12 @@ export function sanitizeDraftUpdateDto(
   }
 
   const holder = parseDraftHolder(detail?.permit.draftHolder);
+  if (detail) {
+    const allowed = fieldsForSamePerson(holder, draftPeople(detail), user.id);
+    if (allowed) {
+      return pickFields(dto, allowed);
+    }
+  }
 
   if (holder === 'operator') {
     const allowed = new Set<string>([...EXECUTOR_FIELDS, ...SAFETY_APPROVAL_FIELDS]);
@@ -196,6 +252,19 @@ export function assertDraftUpdateAllowed(
   }
 
   const holder = parseDraftHolder(detail.permit.draftHolder);
+  const coveredFields = fieldsForSamePerson(holder, draftPeople(detail), user.id);
+  if (coveredFields) {
+    const touched = (Object.keys(dto) as (keyof UpdatePermitDto)[]).filter((field) => dto[field] !== undefined);
+    const blocked = touched.filter((field) => !coveredFields.has(field));
+    if (blocked.some((field) => (ISSUER_ONLY_FIELDS as readonly string[]).includes(field))) {
+      throw new ForbiddenException('Return the draft before changing receiver details');
+    }
+    if (blocked.length > 0) {
+      throw new ForbiddenException('Those fields belong to someone else on this draft');
+    }
+    return;
+  }
+
   if (holder === 'operator' && !isAssignedExecutor(detail, user.id) && !hasAnyRole(user, PERMIT_CREATE_ROLES)) {
     throw new ForbiddenException('Only the assigned operator can update this permit while they hold the draft');
   }
@@ -310,6 +379,10 @@ export function canEditWizardStep(
   }
 
   const holder = parseDraftHolder(detail.permit.draftHolder);
+  const people = draftPeople(detail);
+  if (personForHolder(holder, people) === user.id) {
+    return stagesHeldBySamePerson(holder, people).some((stage) => stepsEditableForHolder(stage).includes(step));
+  }
   if (!stepsEditableForHolder(holder).includes(step)) {
     return false;
   }

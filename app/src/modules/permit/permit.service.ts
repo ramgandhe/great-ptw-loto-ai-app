@@ -74,9 +74,10 @@ import { KeycloakAdminService } from '../../infrastructure/keycloak/keycloak-adm
 import {
   holderNextWork,
   holderStageLabel,
-  nextHandoffTarget,
+  nextDistinctHandoff,
   parseDraftHolder,
-  returnHandoffTarget,
+  returnDistinctHandoff,
+  stageOrder,
   type DraftHolder,
 } from './permit-draft-handoff';
 import { isAssignedSafetyOfficer } from './permit-access';
@@ -109,6 +110,7 @@ import {
   assertPermitSubmitAllowed,
   sanitizeCreatePermitDto,
   sanitizeDraftUpdateDto,
+  draftPeople,
   isAssignedExecutor,
 } from './permit-collaboration';
 import type { PermitLototoDto } from './dto/permit-relations.dto';
@@ -945,13 +947,13 @@ export class PermitService {
       }
       assertExpectedRevision(detail, dto.expectedRevision);
       const holder = parseDraftHolder(detail.permit.draftHolder);
-      const hasSafetyOfficer = detail.safetyOfficers.length > 0;
-      const expected = nextHandoffTarget(holder, hasSafetyOfficer);
+      const people = draftPeople(detail);
+      const expected = nextDistinctHandoff(holder, people);
       if (!expected || dto.to !== expected) {
         throw new BadRequestException('That handoff is not allowed from the current holder');
       }
       this.assertCanMoveDraft(user, detail, 'handoff');
-      this.assertHandoffReady(detail, expected);
+      this.assertHandoffReady(detail, holder, expected);
 
       const heldBy = this.heldByFor(expected, detail);
       const revision = detail.permit.draftRevision + 1;
@@ -986,8 +988,7 @@ export class PermitService {
       }
       assertExpectedRevision(detail, dto.expectedRevision);
       const holder = parseDraftHolder(detail.permit.draftHolder);
-      const hasSafetyOfficer = detail.safetyOfficers.length > 0;
-      const expected = returnHandoffTarget(holder, hasSafetyOfficer);
+      const expected = returnDistinctHandoff(holder, draftPeople(detail));
       if (!expected) {
         throw new BadRequestException('This draft cannot be returned further');
       }
@@ -1031,8 +1032,13 @@ export class PermitService {
       if (!isSubmittablePermitStatus(detail.permit.status)) {
         throw new ConflictException('Permit cannot be submitted in its current status');
       }
-      if (parseDraftHolder(detail.permit.draftHolder) !== 'ready_for_review') {
+      const holder = parseDraftHolder(detail.permit.draftHolder);
+      const handedOn = holder === 'ready_for_review' || nextDistinctHandoff(holder, draftPeople(detail)) === null;
+      if (!handedOn) {
         throw new BadRequestException('Submit after the draft is handed over for review');
+      }
+      if (holder !== 'ready_for_review') {
+        this.assertHandoffReady(detail, holder, 'ready_for_review', 'Complete every section before submitting');
       }
       assertExpectedRevision(detail, dto.expectedRevision);
 
@@ -2191,11 +2197,15 @@ export class PermitService {
         });
       }
 
-      const crewIds = [...new Set((item.crew ?? []).map((row) => row.workforceUserId).filter(Boolean))];
       const [primaryOperator] = await db
         .select({ workforceUserId: permitExecutors.workforceUserId })
         .from(permitExecutors)
         .where(and(eq(permitExecutors.permitId, permitId), eq(permitExecutors.isPrimary, true)));
+      const crewIds = item.crew
+        ? [...new Set(item.crew.map((row) => row.workforceUserId).filter((id): id is string => Boolean(id)))]
+        : primaryOperator
+          ? [primaryOperator.workforceUserId]
+          : [];
       const verifierIds = [
         ...new Set(
           [
@@ -2651,29 +2661,38 @@ export class PermitService {
     throw new ForbiddenException('Only the current holder can return this draft');
   }
 
-  private assertHandoffReady(detail: PermitDetail, to: DraftHolder): void {
+  private assertHandoffReady(
+    detail: PermitDetail,
+    from: DraftHolder,
+    to: DraftHolder,
+    message = 'Complete your sections before handing over',
+  ): void {
     const { permit, executors, hazards, ppe } = detail;
+    const order = stageOrder(draftPeople(detail));
+    const fromIndex = order.indexOf(from);
+    const toIndex = order.indexOf(to);
+    const leaving = order.slice(Math.max(fromIndex, 0), toIndex < 0 ? order.length : toIndex);
     const errors: string[] = [];
-    if (to === 'operator') {
+    if (leaving.includes('receiver')) {
       if (!permit.title?.trim()) errors.push('title is required');
       if (!permit.siteId && !permit.departmentId) errors.push('site is required');
       if (!permit.workLocationId && !permit.locationId) errors.push('work location is required');
       if (!permit.plannedStartAt || !permit.plannedEndAt) errors.push('planned start and end are required');
       if (executors.length === 0) errors.push('assign a primary executor');
     }
-    if (to === 'safety_officer' || to === 'ready_for_review') {
+    if (leaving.includes('operator')) {
       if (!permit.workLocationId && !permit.workstationId) errors.push('work location is required');
       if (hazards.length === 0) errors.push('at least one hazard is required');
       if (ppe.length === 0) errors.push('at least one PPE item is required');
     }
-    if (to === 'ready_for_review' && parseDraftHolder(detail.permit.draftHolder) === 'safety_officer') {
+    if (leaving.includes('safety_officer')) {
       if (!permit.safetyApprovalComment?.trim() || !permit.safetyApprovalSignedName?.trim()) {
         errors.push('Safety Approval comment and typed name are required');
       }
     }
     if (errors.length > 0) {
       throw new BadRequestException({
-        message: 'Complete your sections before handing over',
+        message,
         error: 'VALIDATION_ERROR',
         details: errors,
       });

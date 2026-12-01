@@ -167,6 +167,32 @@ describe('Safety Approval collaboration', () => {
     expect(() => assertDraftUpdateAllowed(receiver, detail(), sanitized)).not.toThrow();
   });
 
+  it('lets the same person edit receiver and operator fields without handing the draft to himself', () => {
+    const receiver: AuthenticatedUser = {
+      id: 'executor-user',
+      username: 'receiver',
+      roles: ['permit-receiver'],
+      tenantId: 'tenant-id',
+    };
+    const held = detail('executor-user', 'receiver');
+    held.permit = { ...held.permit, createdBy: 'executor-user' };
+    const dto = { title: 'Hot work', lototoRequired: true, hazards: [{ hazardCategoryId: 'h1' }] };
+    expect(sanitizeDraftUpdateDto(receiver, dto, held)).toEqual(dto);
+    expect(() => assertDraftUpdateAllowed(receiver, held, dto)).not.toThrow();
+  });
+
+  it('still blocks receiver fields when the operator is a different person', () => {
+    const receiver: AuthenticatedUser = {
+      id: 'issuer',
+      username: 'receiver',
+      roles: ['permit-receiver'],
+      tenantId: 'tenant-id',
+    };
+    const held = detail('executor-user', 'receiver');
+    held.permit = { ...held.permit, createdBy: 'issuer' };
+    expect(sanitizeDraftUpdateDto(receiver, { title: 'Hot work', lototoRequired: true }, held)).toEqual({ title: 'Hot work' });
+  });
+
   it('lets a permit approver assign safety officers only', () => {
     const hod: AuthenticatedUser = {
       id: 'hod-1',

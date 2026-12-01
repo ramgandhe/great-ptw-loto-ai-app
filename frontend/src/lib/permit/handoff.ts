@@ -48,8 +48,8 @@ export function holderNextWork(holder: DraftHolder): string {
   }
 }
 
-export function handoffButtonLabel(to: DraftHolder, selfOperator: boolean): string {
-  if (to === "operator") return selfOperator ? "Continue as operator" : "Hand over to operator";
+export function handoffButtonLabel(to: DraftHolder): string {
+  if (to === "operator") return "Hand over to operator";
   if (to === "safety_officer") return "Hand over to safety officer";
   return "Ready for review";
 }
@@ -85,4 +85,63 @@ export function stepsEditableForHolder(holder: DraftHolder): number[] {
     case "ready_for_review":
       return [6];
   }
+}
+
+export type DraftPeople = {
+  receiverId: string | null;
+  operatorId: string | null;
+  safetyOfficerId: string | null;
+  hasSafetyOfficer: boolean;
+};
+
+export function stageOrder(people: DraftPeople): DraftHolder[] {
+  return DRAFT_HOLDERS.filter((stage) => stage !== "safety_officer" || people.hasSafetyOfficer);
+}
+
+export function personForHolder(holder: DraftHolder, people: DraftPeople): string | null {
+  if (holder === "receiver" || holder === "ready_for_review") {
+    return people.receiverId;
+  }
+  if (holder === "operator") {
+    return people.operatorId;
+  }
+  return people.safetyOfficerId;
+}
+
+/** Stages this holder can fill because they are the same person, with no one else in between. */
+export function stagesHeldBySamePerson(holder: DraftHolder, people: DraftPeople): DraftHolder[] {
+  const order = stageOrder(people);
+  const person = personForHolder(holder, people);
+  const index = order.indexOf(holder);
+  if (!person || index < 0) {
+    return [holder];
+  }
+  const covered: DraftHolder[] = [holder];
+  for (let i = index - 1; i >= 0; i -= 1) {
+    if (personForHolder(order[i], people) !== person) {
+      break;
+    }
+    covered.push(order[i]);
+  }
+  for (let i = index + 1; i < order.length; i += 1) {
+    if (personForHolder(order[i], people) !== person) {
+      break;
+    }
+    covered.push(order[i]);
+  }
+  return covered;
+}
+
+export function nextDistinctHandoff(holder: DraftHolder, people: DraftPeople): DraftHolder | null {
+  const order = stageOrder(people);
+  const covered = stagesHeldBySamePerson(holder, people);
+  const lastIndex = Math.max(...covered.map((stage) => order.indexOf(stage)));
+  return order[lastIndex + 1] ?? null;
+}
+
+export function returnDistinctHandoff(holder: DraftHolder, people: DraftPeople): DraftHolder | null {
+  const order = stageOrder(people);
+  const covered = stagesHeldBySamePerson(holder, people);
+  const firstIndex = Math.min(...covered.map((stage) => order.indexOf(stage)));
+  return firstIndex > 0 ? order[firstIndex - 1] : null;
 }

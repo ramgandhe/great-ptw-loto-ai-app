@@ -176,7 +176,7 @@ export function LototoAttachFields({
               type="button"
               variant="ghost"
               size="icon"
-              disabled={disabled || item.crew.length === 1}
+              disabled={disabled}
               aria-label="Remove crew member"
               onClick={() => onChange({ ...item, crew: item.crew.filter((_, i) => i !== crewIndex) })}
               className="shrink-0 text-muted-foreground hover:text-destructive"

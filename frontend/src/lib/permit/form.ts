@@ -63,7 +63,7 @@ export function emptyPermitLototo(procedureId: string, operatorId?: string): Per
     certificateId: "",
     extraPoints: [],
     stepNa: [],
-    crew: [],
+    crew: operatorId ? [{ workforceUserId: operatorId }] : [],
     verifiers: operatorId ? [{ workforceUserId: operatorId }] : [],
   };
 }
@@ -205,6 +205,8 @@ function toDateInputValue(value: string | null): string {
 
 export function permitDetailToForm(detail: PermitDetail): PermitFormState {
   const { permit, draft, hazards, ppe, lototo, gasTesting, executors, viewers, safetyOfficers } = detail;
+  const primaryOperatorId =
+    executors.find((row) => row.isPrimary)?.workforceUserId || executors[0]?.workforceUserId || "";
 
   return {
     permitTypeId: permit.permitTypeId,
@@ -250,16 +252,24 @@ export function permitDetailToForm(detail: PermitDetail): PermitFormState {
     lototoRequired: permit.lototoRequired === true,
     lototo:
       lototo.length > 0
-        ? lototo.map((item) => ({
-            ...emptyPermitLototo(item.procedureId),
-            frozenAt: item.frozenAt ?? null,
-            certificateId: item.certificateId ?? "",
-            extraPoints: item.extraPoints ?? [],
-            stepNa: item.stepNa ?? [],
-            crew: item.crew ?? [],
-            verifiers: item.verifiers ?? [],
-            verification: item.verification ?? [],
-          }))
+        ? lototo.map((item) => {
+            const crew = item.crew ?? [];
+            const verifiers = item.verifiers?.length
+              ? item.verifiers
+              : primaryOperatorId
+                ? [{ workforceUserId: primaryOperatorId }]
+                : [];
+            return {
+              ...emptyPermitLototo(item.procedureId),
+              frozenAt: item.frozenAt ?? null,
+              certificateId: item.certificateId ?? "",
+              extraPoints: item.extraPoints ?? [],
+              stepNa: item.stepNa ?? [],
+              crew,
+              verifiers,
+              verification: item.verification ?? [],
+            };
+          })
         : [],
     gasTestingRequired: permit.gasTestingRequired === true,
     gasTesting:

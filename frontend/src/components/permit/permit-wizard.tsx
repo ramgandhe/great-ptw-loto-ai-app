@@ -66,11 +66,12 @@ import {
   handoffSectionFor,
   holderNextWork,
   holderStageLabel,
-  nextHandoffTarget,
+  nextDistinctHandoff,
   parseDraftHolder,
   returnButtonLabel,
-  returnHandoffTarget,
+  returnDistinctHandoff,
   returnSectionFor,
+  stagesHeldBySamePerson,
   stepsEditableForHolder,
   type DraftHolder,
 } from "@/lib/permit/handoff";
@@ -773,12 +774,25 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
 
   const persistDraft = async () => {
     const roles = authRoles.length > 0 ? authRoles : userRoles;
+    const coversSafety = stagesHeldBySamePerson(draftHolder, {
+      receiverId: receiverId ?? (mode === "create" ? authProfile?.id ?? null : null),
+      operatorId:
+        prefilled.executors.find((row) => row.isPrimary)?.workforceUserId ||
+        prefilled.executors[0]?.workforceUserId ||
+        null,
+      safetyOfficerId: prefilled.safetyOfficers.find((row) => row.workforceUserId)?.workforceUserId ?? null,
+      hasSafetyOfficer: needsSafetyApproval(prefilled),
+    }).includes("safety_officer");
+    const assignedSafetyOfficer = prefilled.safetyOfficers.some(
+      (row) => row.workforceUserId && row.workforceUserId === authProfile?.id,
+    );
     const payload = formToSavePayload(prefilled, {
       executorOnly: shouldSaveExecutorPayload(roles),
       safetyApprovalOnly: shouldSaveSafetyApprovalOnly(roles),
       includeSafetyApproval:
-        hasAnyRole(roles, ["safety-officer", "tenant-owner", "tenant-admin", "platform-admin"]) &&
-        needsSafetyApproval(prefilled),
+        needsSafetyApproval(prefilled) &&
+        (hasAnyRole(roles, ["tenant-owner", "tenant-admin", "platform-admin"]) ||
+          (coversSafety && (assignedSafetyOfficer || hasAnyRole(roles, ["safety-officer"])))),
     });
     if (!shouldSaveSafetyApprovalOnly(roles)) {
       if (templatesLoaded) {
@@ -953,15 +967,23 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const privilegedEditor = hasAnyRole(userRoles, ["tenant-owner", "tenant-admin", "platform-admin"]);
   const assignedExecutor = form.executors.some((row) => row.workforceUserId && row.workforceUserId === authProfile?.id);
   const primaryExecutorId = form.executors.find((e) => e.isPrimary)?.workforceUserId || form.executors[0]?.workforceUserId || "";
-  const selfOperator = Boolean(authProfile?.id && primaryExecutorId === authProfile.id);
   const hasSafetyOfficer = needsSafetyApproval(form);
-  const nextHold = nextHandoffTarget(draftHolder, hasSafetyOfficer);
-  const returnHold = returnHandoffTarget(draftHolder, hasSafetyOfficer);
+  const draftPeople = {
+    receiverId: receiverId ?? (mode === "create" ? authProfile?.id ?? null : null),
+    operatorId: primaryExecutorId || null,
+    safetyOfficerId: form.safetyOfficers.find((row) => row.workforceUserId)?.workforceUserId ?? null,
+    hasSafetyOfficer,
+  };
+  const coveredStages = stagesHeldBySamePerson(draftHolder, draftPeople);
+  const nextHold = nextDistinctHandoff(draftHolder, draftPeople);
+  const returnHold = returnDistinctHandoff(draftHolder, draftPeople);
   const effectiveHeldBy = draftHeldBy ?? receiverId ?? (mode === "create" ? authProfile?.id : null);
   const isCurrentHolder = Boolean(authProfile?.id && effectiveHeldBy === authProfile.id) || privilegedEditor;
+  const samePersonSteps = coveredStages.flatMap((stage) => stepsEditableForHolder(stage));
   const editable = (step: number) => {
     if (isReadOnly) return false;
     if (privilegedEditor) return true;
+    if (isCurrentHolder && samePersonSteps.includes(step)) return true;
     if (!stepsEditableForHolder(draftHolder).includes(step)) return false;
     if (draftHolder === "operator") return assignedExecutor;
     if (draftHolder === "safety_officer") return hasAnyRole(userRoles, ["safety-officer"]);
@@ -991,21 +1013,27 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     review: [],
   };
   const handoffAtEndOfSiteAssessment = active !== "site" || siteSafetyStep === "notes";
+  const coveredReady =
+    (!coveredStages.includes("receiver") || missing.work.length + missing.place.length === 0) &&
+    (!coveredStages.includes("operator") || missing.site.length + missing.crew.length === 0) &&
+    (!coveredStages.includes("safety_officer") || missing.safety.length === 0);
+  const handoffStage = (["safety_officer", "operator", "receiver"] as const).find((stage) => coveredStages.includes(stage)) ?? null;
   const showHandoff =
     isEditablePermitStatus(status) &&
     Boolean(nextHold) &&
     isCurrentHolder &&
     handoffAtEndOfSiteAssessment &&
-    handoffSectionFor(draftHolder) === active &&
-    (draftHolder === "receiver"
-      ? missing.work.length + missing.place.length === 0
-      : draftHolder === "operator"
-        ? missing.site.length + missing.crew.length === 0
-        : draftHolder === "safety_officer"
-          ? missing.safety.length === 0
-          : false);
+    handoffStage !== null &&
+    handoffSectionFor(handoffStage) === active &&
+    coveredReady;
   const showReturn =
-    isEditablePermitStatus(status) && Boolean(returnHold) && isCurrentHolder && returnSectionFor(draftHolder) === active;
+    isEditablePermitStatus(status) &&
+    Boolean(returnHold) &&
+    isCurrentHolder &&
+    (returnSectionFor(draftHolder) === active ||
+      (handoffStage !== null && handoffSectionFor(handoffStage) === active));
+  const canReviewSubmit =
+    canSubmit && isCurrentHolder && coveredStages.includes("ready_for_review") && nextHold === null;
 
   // Leaving with unsaved changes asks first: tab close and in-app links alike.
   useLeaveGuard(dirty);
@@ -1100,28 +1128,23 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     setDirty(false);
   };
 
-  const holderSectionsComplete = () => {
-    if (draftHolder === "receiver") return missing.work.length + missing.place.length === 0;
-    if (draftHolder === "operator") return missing.site.length + missing.crew.length === 0;
-    if (draftHolder === "safety_officer") return missing.safety.length === 0;
-    return true;
-  };
+  const holderSectionsComplete = () => coveredReady;
 
   const handleHandoff = async () => {
     if (!nextHold) return;
     const stepErrors = holderSectionsComplete() ? [] : [
-      ...(draftHolder === "receiver" ? [...errorsFor("work"), ...errorsFor("place")] : []),
-      ...(draftHolder === "operator" ? [...errorsFor("site"), ...errorsFor("crew")] : []),
-      ...(draftHolder === "safety_officer" ? errorsFor("safety") : []),
+      ...(coveredStages.includes("receiver") ? [...errorsFor("work"), ...errorsFor("place")] : []),
+      ...(coveredStages.includes("operator") ? [...errorsFor("site"), ...errorsFor("crew")] : []),
+      ...(coveredStages.includes("safety_officer") ? errorsFor("safety") : []),
     ];
     setErrors(stepErrors);
     if (stepErrors.length) {
       requestAnimationFrame(() => document.getElementById("validation-summary")?.focus());
       return;
     }
-    const label = handoffButtonLabel(nextHold, selfOperator);
+    const label = handoffButtonLabel(nextHold);
     const nextName = nextHold === "operator" ? personName(primaryExecutorId) : nextHold === "safety_officer" ? "the assigned safety officer" : "the permit receiver";
-    if (!(await confirmAction(`${label}? ${selfOperator && nextHold === "operator" ? "You will continue as operator on this permit." : `${nextName} will be notified. Your sections will lock.`}`))) {
+    if (!(await confirmAction(`${label}? ${nextName} will be notified. Your sections will lock.`))) {
       return;
     }
     setIsSaving(true);
@@ -1129,12 +1152,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     try {
       const saved = await persistDraft();
       const result = await handoffPermitDraft(saved.id, { to: nextHold, expectedRevision: saved.revision });
-      applyHandoffDetail(
-        result,
-        selfOperator && nextHold === "operator"
-          ? "You now hold the draft as operator. Fill Site safety and Crew."
-          : `Your part is done. ${nextName} has been notified.`,
-      );
+      applyHandoffDetail(result, `Your part is done. ${nextName} has been notified.`);
       toast("Draft handed over");
       if (nextHold === "operator") setActive("site");
       else if (nextHold === "safety_officer") setActive("safety");
@@ -1420,7 +1438,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       {status === "draft" || status === "deferred" || status === "rejected" ? (
         <div className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm">
           <p>
-            Held by {effectiveHeldBy ? personName(effectiveHeldBy) : holderStageLabel(draftHolder)} ({holderStageLabel(draftHolder)}) — {holderNextWork(draftHolder)}.
+            Held by {effectiveHeldBy ? personName(effectiveHeldBy) : holderStageLabel(draftHolder)} ({holderStageLabel(draftHolder)}) — {coveredStages.filter((stage) => stage !== "ready_for_review").length > 1
+              ? `${coveredStages.filter((stage) => stage !== "ready_for_review").map((stage) => holderNextWork(stage)).join(", ")}.${nextHold ? "" : " Submit when these are complete."}`
+              : `${holderNextWork(draftHolder)}.`}
           </p>
           {returnReason.trim() ? (
             <p className="mt-1">
@@ -1809,6 +1829,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                       .filter((e) => !e.isPrimary && e.workforceUserId && e.workforceUserId !== workforceUserId)
                       .map((e) => ({ ...e, isPrimary: false })),
                   ],
+                  lototo: current.lototo.map((item) =>
+                    item.frozenAt || (item.crew ?? []).some((row) => row.workforceUserId.trim())
+                      ? item
+                      : { ...item, crew: workforceUserId ? [{ workforceUserId }] : [] },
+                  ),
                 }))
               }
             />
@@ -2841,7 +2866,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       ) : null}
 
       {active === "review" ? (
-      <EditorSection id="review" title="Review" owner="Permit receiver" editable={draftHolder === "ready_for_review" && canSubmit} left={0} note={draftHolder !== "ready_for_review" ? "Submit after the last handoff (Ready for review)." : undefined}>
+      <EditorSection id="review" title="Review" owner="Permit receiver" editable={canReviewSubmit} left={0} note={!canReviewSubmit ? "Submit after the last handoff (Ready for review)." : undefined}>
         <div className="flex flex-wrap gap-2">
           {visibleSections.filter((section) => section.id !== "review").map((section) => (
             <Button key={section.id} type="button" variant="ghost" className="min-h-11" onClick={() => goTo(section.id)}>
@@ -2916,7 +2941,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           />
           Site visited and verified
         </label>
-        {draftHolder === "ready_for_review" && canSubmit ? (
+        {canReviewSubmit ? (
           <FormField label="Typed name" htmlFor="initiatorSignedName">
             <div className="flex gap-2">
               <input
@@ -2990,7 +3015,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         ) : null}
         {showHandoff ? (
           <Button type="button" size="lg" className="min-h-11 px-4" disabled={isSaving || isSubmitting || conflict} onClick={() => void handleHandoff()}>
-            {nextHold ? handoffButtonLabel(nextHold, selfOperator) : "Hand over"}
+            {nextHold ? handoffButtonLabel(nextHold) : "Hand over"}
           </Button>
         ) : null}
         {activeIndex > 0 || (active === "site" && siteSafetyStep !== SITE_SAFETY_STEPS[0].id) ? (
@@ -3004,7 +3029,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             {active === "site" && siteSafetyStep !== SITE_SAFETY_STEPS[SITE_SAFETY_STEPS.length - 1].id ? "Next safety section" : active === "site" ? "Continue to Crew" : "Next"}
             <ChevronRight aria-hidden />
           </Button>
-        ) : canSubmit && draftHolder === "ready_for_review" ? (
+        ) : canReviewSubmit ? (
           <Button type="button" size="lg" className="min-h-11 px-4" onClick={() => void handleSubmit()} disabled={isSubmitting || isSaving || isReadOnly || conflict || !initiatorName.trim()}>
             {isSubmitting ? "Submitting…" : isResubmit ? "Resubmit permit" : "Submit permit"}
           </Button>
