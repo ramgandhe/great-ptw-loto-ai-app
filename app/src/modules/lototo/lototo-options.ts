@@ -7,12 +7,15 @@ export type LototoTenantOptions = {
   requireEvidencePhoto: boolean;
   requireDistinctProver: boolean;
   requireSecondApprovalBeforeIsolate: boolean;
+  /** When true, procedure Save draft can offer creating a missing work location/asset. Default on. */
+  allowCreatePlaceOnProcedure: boolean;
 };
 
 const DEFAULTS: LototoTenantOptions = {
   requireEvidencePhoto: false,
   requireDistinctProver: false,
   requireSecondApprovalBeforeIsolate: false,
+  allowCreatePlaceOnProcedure: true,
 };
 
 export async function loadLototoOptions(
@@ -28,6 +31,7 @@ export async function loadLototoOptions(
     requireEvidencePhoto: row.requireEvidencePhoto,
     requireDistinctProver: row.requireDistinctProver,
     requireSecondApprovalBeforeIsolate: row.requireSecondApprovalBeforeIsolate,
+    allowCreatePlaceOnProcedure: row.allowCreatePlaceOnProcedure,
   };
 }
 
@@ -43,6 +47,8 @@ export async function saveLototoOptions(
     requireDistinctProver: patch.requireDistinctProver ?? current.requireDistinctProver,
     requireSecondApprovalBeforeIsolate:
       patch.requireSecondApprovalBeforeIsolate ?? current.requireSecondApprovalBeforeIsolate,
+    allowCreatePlaceOnProcedure:
+      patch.allowCreatePlaceOnProcedure ?? current.allowCreatePlaceOnProcedure,
   };
   const [existing] = await db
     .select({ tenantId: lototoTenantOptions.tenantId })

@@ -24,6 +24,7 @@ import {
   UpdateIsolationCertificateDto,
 } from './dto/isolation-certificate.dto';
 import {
+  APP_SETTINGS_ROLES,
   LOTOTO_LIBRARY_READ_ROLES,
   LOTOTO_OPTIONS_WRITE_ROLES,
   LOTOTO_WRITE_ROLES,
@@ -58,6 +59,19 @@ export class IsolationCertificateController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.certificateService.saveOptions(body, user);
+  }
+
+  /** Tenant-owner App Settings: LOTOTO flags that are not site operational rules. */
+  @Roles(...APP_SETTINGS_ROLES)
+  @Patch('app-settings')
+  saveAppSettings(
+    @Body()
+    body: {
+      allowCreatePlaceOnProcedure?: boolean;
+    },
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.certificateService.saveAppSettings(body, user);
   }
 
   @Roles(...LOTOTO_LIBRARY_READ_ROLES)

@@ -28,6 +28,9 @@ export const lototoTenantOptions = pgTable('lototo_tenant_options', {
   )
     .notNull()
     .default(false),
+  allowCreatePlaceOnProcedure: boolean('allow_create_place_on_procedure')
+    .notNull()
+    .default(true),
 });
 
 export const isolationPointEvidence = pgTable(

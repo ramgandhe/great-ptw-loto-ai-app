@@ -9,7 +9,8 @@
 - Existing procedure code without confirm pauses the job (`awaiting_override`). Confirm resumes the **same** job (no second model call). Cancel deletes the temp PDF immediately.
 - Abandoned jobs expire after 24 hours and their temp objects are deleted.
 - Source PDF is discarded after success, failure cleanup, cancel, or expiry. It is not stored on the procedure.
-- Missing asset / work location: draft is created with empty links and warnings.
+- Missing asset / work location: draft is created with empty links and warnings listed on the draft editor.
+- Save draft may stay unlinked. When the place is missing, Save draft warns and can open short dialogs to add a work location, then optionally an asset; cancelling the asset step keeps the location only. Clearing the place fields and saving unlinks. Publish requires a linked place and does not open create dialogs.
 - Invalid enums from the model are cleared (or mapped to `other` for energy) with warnings.
 - A missing field does not stop the draft. The draft keeps what the PDF contained, and a warning names each blank the user should fill. A PDF with no code or title still opens a draft so the user can enter them.
 - Images: a cropped photo includes arrows drawn on it. It is attached to the lockout point on the same page whose label is closest to the photo. A picture that covers the page, and logos or icons, are not stored. A photo that is not beside a lockout point stays unassigned. Photos are not attached to sequence steps.

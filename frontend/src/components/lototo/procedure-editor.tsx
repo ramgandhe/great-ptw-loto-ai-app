@@ -12,11 +12,17 @@ import { deleteWithAssignmentConfirm } from "@/lib/confirm-delete";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
 import { hasAnyRole } from "@/lib/auth/rbac";
-import { LOTOTO_LIBRARY_WRITE_ROLES, LOTOTO_PROCEDURE_IMPORT_ROLES } from "@/lib/auth/roles";
+import { LOTOTO_LIBRARY_WRITE_ROLES, LOTOTO_PROCEDURE_IMPORT_ROLES, ORGANISATION_WRITE_ROLES } from "@/lib/auth/roles";
 import { ProcedureExcelImport } from "@/components/lototo/procedure-excel-import";
 import { ProcedurePdfImport } from "@/components/lototo/procedure-pdf-import";
+import { ProcedurePlaceCreateDialog } from "@/components/lototo/procedure-place-create-dialog";
 import { energySourceChoices, useEnergySourceOptions } from "@/lib/lototo/energy-sources";
 import { energyLevelHint, ISOLATION_METHODS, proofsForEnergy } from "@/lib/lototo/point-fields";
+import {
+  DEFAULT_WORK_LOCATION_CODE,
+  DEFAULT_WORK_LOCATION_NAME,
+  generatePlaceCode,
+} from "@/lib/lototo/place-code";
 import {
   createLototoProcedure,
   deactivateLototoProcedure,
@@ -32,6 +38,7 @@ import {
   uploadLototoPointPhoto,
   uploadLototoStepPhoto,
 } from "@/lib/lototo/api";
+import { getLototoOptions } from "@/lib/lototo/certificates";
 import type {
   LototoLockoutPoint,
   LototoProcedure,
@@ -39,6 +46,7 @@ import type {
   LototoSequenceStep,
 } from "@/lib/lototo/types";
 import { sitesApi } from "@/lib/organisation/api";
+import type { OrgRecord } from "@/lib/organisation/types";
 import { placeApi, type AssetRecord, type WorkLocationRecord } from "@/lib/place/api";
 
 const FIELD =
@@ -143,9 +151,10 @@ function fromProcedure(detail: LototoProcedure): FormState {
 
 function payloadOf(form: FormState): LototoProcedurePayload {
   return {
-    assetId: form.assetId || undefined,
-    workLocationId: form.assetId ? undefined : form.workLocationId || undefined,
-    machineryId: form.assetId || form.workLocationId ? undefined : form.machineryId || undefined,
+    // Always send place fields so clearing the dropdown unlinks on save.
+    assetId: form.assetId || null,
+    workLocationId: form.assetId ? null : form.workLocationId || null,
+    machineryId: form.assetId || form.workLocationId ? null : form.machineryId || null,
     workstationId: form.workstationId || undefined,
     code: form.code.trim(),
     title: form.title.trim(),
@@ -208,6 +217,9 @@ export function LototoProcedureEditor({
   const { roles } = useAuthProfile();
   const canWrite = hasAnyRole(roles, LOTOTO_LIBRARY_WRITE_ROLES);
   const canImport = !procedureId && hasAnyRole(roles, LOTOTO_PROCEDURE_IMPORT_ROLES);
+  const canCreatePlace = hasAnyRole(roles, ORGANISATION_WRITE_ROLES);
+  const [allowCreatePlaceOnProcedure, setAllowCreatePlaceOnProcedure] = useState(true);
+  const [sites, setSites] = useState<OrgRecord[]>([]);
   const [assets, setAssets] = useState<AssetRecord[]>([]);
   const [locations, setLocations] = useState<WorkLocationRecord[]>([]);
   const [detail, setDetail] = useState<LototoProcedure | null>(null);
@@ -235,23 +247,52 @@ export function LototoProcedureEditor({
   const [reviewNotes, setReviewNotes] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(procedureId));
   const [saving, setSaving] = useState(false);
+  const [placeDialog, setPlaceDialog] = useState<"workLocation" | "asset" | null>(null);
+  const [placeDialogError, setPlaceDialogError] = useState<string | null>(null);
+  const [placeDialogBusy, setPlaceDialogBusy] = useState(false);
+  const [pendingLocationId, setPendingLocationId] = useState<string>("");
+  const [pendingSiteId, setPendingSiteId] = useState<string>("");
 
   const locked = Boolean(detail && !detail.draftVersion && (detail.status === "published" || detail.status === "inactive"));
   const readOnly = !canWrite || locked;
+  const placeMissing = !form.workLocationId && !form.assetId && !form.machineryId;
 
-  useEffect(() => {
-    sitesApi.list().then(async (sites) => {
-      const active = sites.filter((site) => site.status !== "archived");
+  async function reloadPlaces() {
+    try {
+      const listed = await sitesApi.list();
+      const active = listed.filter((site) => site.status !== "archived");
+      setSites(active);
       const [assetGroups, locationGroups] = await Promise.all([
         Promise.all(active.map((site) => placeApi.listAssets(site.id).catch(() => []))),
         Promise.all(active.map((site) => placeApi.listWorkLocations(site.id).catch(() => []))),
       ]);
       setAssets(assetGroups.flat());
       setLocations(locationGroups.flat());
-    }).catch(() => {
+      return active;
+    } catch {
+      setSites([]);
       setAssets([]);
       setLocations([]);
-    });
+      return [] as OrgRecord[];
+    }
+  }
+
+  useEffect(() => {
+    void reloadPlaces();
+  }, []);
+
+  useEffect(() => {
+    getLototoOptions()
+      .then((opts) => setAllowCreatePlaceOnProcedure(opts.allowCreatePlaceOnProcedure !== false))
+      .catch(() => setAllowCreatePlaceOnProcedure(true));
+  }, []);
+
+  useEffect(() => {
+    const onFocus = () => {
+      void reloadPlaces();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, []);
 
   useEffect(() => {
@@ -282,6 +323,15 @@ export function LototoProcedureEditor({
     [assets, form.assetId],
   );
   const locationAssets = assets.filter((item) => item.workLocationId === form.workLocationId);
+  const defaultSiteId = pendingSiteId || sites[0]?.id || "";
+  const suggestedLocationName =
+    form.locationText.trim() || form.facility.trim() || DEFAULT_WORK_LOCATION_NAME;
+  const suggestedLocationCode =
+    suggestedLocationName === DEFAULT_WORK_LOCATION_NAME
+      ? DEFAULT_WORK_LOCATION_CODE
+      : generatePlaceCode(suggestedLocationName, "LOC");
+  const suggestedAssetName = form.title.trim() || form.code.trim() || "Asset";
+  const suggestedAssetCode = generatePlaceCode(suggestedAssetName, "ASSET");
 
   function setPoint(index: number, patch: Partial<LototoLockoutPoint>) {
     setForm((current) => ({
@@ -304,38 +354,111 @@ export function LototoProcedureEditor({
     }));
   }
 
-  async function save() {
+  async function save(options?: { quiet?: boolean; nextForm?: FormState }) {
+    const next = options?.nextForm ?? form;
     setSaving(true);
     setError(null);
-    if (!form.workLocationId && !form.assetId && !form.machineryId) {
-      setError("Choose a work location.");
-      setSaving(false);
-      return;
-    }
     try {
       const saved = procedureId
-        ? await updateLototoProcedure(procedureId, payloadOf(form))
-        : await createLototoProcedure(payloadOf(form));
+        ? await updateLototoProcedure(procedureId, payloadOf(next))
+        : await createLototoProcedure(payloadOf(next));
       setDetail(saved);
       setForm(fromProcedure(saved));
-      toast("Procedure saved");
+      if (!options?.quiet) toast("Procedure saved");
       if (!procedureId) router.replace(`/lototo/procedures/${saved.id}`);
+      return saved;
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Could not save the procedure.";
       setError(msg);
       toast(msg, "error");
+      return null;
     } finally {
       setSaving(false);
     }
   }
 
-  async function publish() {
-    if (!procedureId) {
+  function closePlaceDialog() {
+    setPlaceDialog(null);
+    setPlaceDialogError(null);
+    setPlaceDialogBusy(false);
+    setPendingLocationId("");
+    setPendingSiteId("");
+  }
+
+  async function cancelPlaceDialog() {
+    if (placeDialog === "asset" && pendingLocationId) {
+      const linked: FormState = {
+        ...form,
+        workLocationId: pendingLocationId,
+        assetId: "",
+        machineryId: "",
+      };
+      closePlaceDialog();
+      await save({ nextForm: linked });
+      return;
+    }
+    closePlaceDialog();
+    toast("Procedure kept as draft");
+  }
+
+  /** Save draft; if place is missing, offer to add work location (then optional asset) when allowed. */
+  async function saveDraft() {
+    setError(null);
+    if (!placeMissing) {
       await save();
       return;
     }
-    setSaving(true);
+
+    if (canCreatePlace && allowCreatePlaceOnProcedure) {
+      const activeSites = sites.length > 0 ? sites : await reloadPlaces();
+      if (activeSites.length > 0) {
+        const confirmed = await confirmAction(
+          "This procedure has no work location or asset in the organisation. Do you want to add them now?",
+          {
+            title: "Place missing",
+            confirmLabel: "Add now",
+            cancelLabel: "Save without place",
+            intent: "warning",
+          },
+        );
+        if (confirmed) {
+          const saved = await save({ quiet: true });
+          if (!saved) return;
+          setPendingSiteId(activeSites[0]?.id ?? "");
+          setPendingLocationId("");
+          setPlaceDialogError(null);
+          setPlaceDialog("workLocation");
+          return;
+        }
+        await save();
+        return;
+      }
+    }
+
+    const continueWithoutPlace = await confirmAction(
+      "This procedure has no work location or asset assigned. It will be saved as a draft without a place link. Publish will require a link later.",
+      {
+        title: "Place not assigned",
+        confirmLabel: "Save without place",
+        cancelLabel: "Cancel",
+        intent: "warning",
+      },
+    );
+    if (!continueWithoutPlace) return;
+    await save();
+  }
+
+  async function publish() {
     setError(null);
+    if (!procedureId) {
+      await saveDraft();
+      return;
+    }
+    if (placeMissing) {
+      setError("Link a work location or asset on this draft (Save draft can add one), then publish.");
+      return;
+    }
+    setSaving(true);
     try {
       await updateLototoProcedure(procedureId, payloadOf(form));
       const published = await publishLototoProcedure(procedureId);
@@ -348,6 +471,75 @@ export function LototoProcedureEditor({
       toast(msg, "error");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function submitPlaceDialog(values: {
+    siteId: string;
+    name: string;
+    code: string;
+    workLocationId?: string;
+  }) {
+    setPlaceDialogBusy(true);
+    setPlaceDialogError(null);
+    try {
+      if (placeDialog === "workLocation") {
+        const existingDefault =
+          values.name.trim() === DEFAULT_WORK_LOCATION_NAME
+            ? locations.find(
+                (row) =>
+                  row.siteId === values.siteId &&
+                  row.status !== "archived" &&
+                  (row.name === DEFAULT_WORK_LOCATION_NAME || row.code === DEFAULT_WORK_LOCATION_CODE),
+              )
+            : undefined;
+        const location =
+          existingDefault ??
+          (await placeApi.createWorkLocation({
+            siteId: values.siteId,
+            code: values.code.trim(),
+            name: values.name.trim(),
+          }));
+        await reloadPlaces();
+        const linked: FormState = {
+          ...form,
+          workLocationId: location.id,
+          assetId: "",
+          machineryId: "",
+        };
+        setForm(linked);
+        await save({ quiet: true, nextForm: linked });
+        setPendingSiteId(values.siteId);
+        setPendingLocationId(location.id);
+        setPlaceDialog("asset");
+        return;
+      }
+
+      if (placeDialog === "asset") {
+        const workLocationId = values.workLocationId || pendingLocationId;
+        if (!workLocationId) {
+          setPlaceDialogError("Choose a work location for this asset.");
+          return;
+        }
+        const asset = await placeApi.createAsset({
+          tag: values.code.trim(),
+          name: values.name.trim(),
+          workLocationId,
+        });
+        await reloadPlaces();
+        const linked: FormState = {
+          ...form,
+          workLocationId,
+          assetId: asset.id,
+          machineryId: "",
+        };
+        closePlaceDialog();
+        await save({ nextForm: linked });
+      }
+    } catch (err) {
+      setPlaceDialogError(err instanceof ApiError ? err.message : "Could not save this record.");
+    } finally {
+      setPlaceDialogBusy(false);
     }
   }
 
@@ -427,6 +619,23 @@ export function LototoProcedureEditor({
 
   return (
     <main className="flex flex-1 flex-col gap-6 px-4 pb-8 sm:px-8">
+      {placeDialog ? (
+        <ProcedurePlaceCreateDialog
+          kind={placeDialog}
+          sites={sites}
+          locations={locations}
+          defaultSiteId={defaultSiteId}
+          defaultName={placeDialog === "workLocation" ? suggestedLocationName : suggestedAssetName}
+          defaultCode={placeDialog === "workLocation" ? suggestedLocationCode : suggestedAssetCode}
+          workLocationId={placeDialog === "asset" ? pendingLocationId : undefined}
+          busy={placeDialogBusy}
+          error={placeDialogError}
+          cancelLabel={placeDialog === "asset" ? "Skip asset — keep location" : "Cancel"}
+          submitLabel={placeDialog === "asset" ? "Add and save draft" : "Add and continue"}
+          onCancel={() => void cancelPlaceDialog()}
+          onSubmit={(values) => void submitPlaceDialog(values)}
+        />
+      ) : null}
       <PageHeader
         title={procedureId ? form.title || "LOTOTO procedure" : "New LOTOTO procedure"}
         description="The method for one work location, or for one asset. Publishing freezes this version for jobs that use it."
@@ -438,7 +647,7 @@ export function LototoProcedureEditor({
                 <Button type="button" onClick={() => void revise()} disabled={saving}>New revision</Button>
               ) : detail?.status !== "inactive" ? (
                 <>
-                  <Button type="button" variant="outline" onClick={() => void save()} disabled={saving}>Save draft</Button>
+                  <Button type="button" variant="outline" onClick={() => void saveDraft()} disabled={saving}>Save draft</Button>
                   <Button type="button" onClick={() => void publish()} disabled={saving}>Publish</Button>
                 </>
               ) : null}
@@ -457,10 +666,13 @@ export function LototoProcedureEditor({
       />
 
       {error ? <p role="alert" className="whitespace-pre-wrap text-sm text-destructive">{error}</p> : null}
-      {reviewNotes ? (
+      {reviewNotes || (placeMissing && !locked) ? (
         <section role="status" className="rounded-lg border border-border bg-muted/50 p-3 text-sm">
           <p className="font-medium">Fix these on the draft</p>
-          <p className="mt-2 whitespace-pre-wrap">{reviewNotes}</p>
+          {placeMissing ? (
+            <p className="mt-2">Work location or asset is not linked. Select one below, or add it when you save the draft.</p>
+          ) : null}
+          {reviewNotes ? <p className="mt-2 whitespace-pre-wrap">{reviewNotes}</p> : null}
         </section>
       ) : null}
       {detail?.publishedVersion ? (

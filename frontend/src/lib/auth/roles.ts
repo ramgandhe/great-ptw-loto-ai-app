@@ -208,6 +208,9 @@ export const NOTIFICATION_READ_ROLES = [
 
 export const BILLING_READ_ROLES = ["tenant-owner"] as const;
 
+/** Organisation → App Settings — tenant-owner only (hidden from tenant-admin and platform-admin). */
+export const APP_SETTINGS_ROLES = ["tenant-owner"] as const;
+
 export const CLOSURE_READ_ROLES = [
   "permit-receiver",
   "permit-approver",

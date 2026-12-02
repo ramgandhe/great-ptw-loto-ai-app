@@ -67,7 +67,9 @@ export class LototoProcedureService {
   async create(dto: CreateLototoProcedureDto, user: AuthenticatedUser, options?: { allowUnlinked?: boolean }) {
     const tenantId = this.validationService.requireTenant(user);
     await this.assertEnergyTypes(tenantId, dto.lockoutPoints);
-    const target = await this.resolveTarget(tenantId, dto, options?.allowUnlinked);
+    const hasPlace = Boolean(dto.assetId || dto.machineryId || dto.workLocationId);
+    // Drafts may stay unlinked until publish; PDF import already uses allowUnlinked.
+    const target = await this.resolveTarget(tenantId, dto, options?.allowUnlinked ?? !hasPlace);
     if (dto.workstationId) {
       await this.validationService.assertWorkstationExists(tenantId, dto.workstationId);
     }
@@ -191,12 +193,16 @@ export class LototoProcedureService {
     await this.assertEnergyTypes(tenantId, dto.lockoutPoints);
     const procedure = await this.requireProcedure(id, tenantId);
     this.assertMutable(procedure);
-    const target =
-      dto.assetId || dto.machineryId || dto.workLocationId
-        ? await this.resolveTarget(tenantId, dto)
-        : options?.allowUnlinked
-          ? { assetId: null, machineryId: null, workLocationId: null }
-          : null;
+    const placeTouched =
+      dto.assetId !== undefined || dto.workLocationId !== undefined || dto.machineryId !== undefined;
+    const hasPlace = Boolean(dto.assetId || dto.machineryId || dto.workLocationId);
+    const target = !placeTouched
+      ? null
+      : await this.resolveTarget(
+          tenantId,
+          dto,
+          options?.allowUnlinked ?? !hasPlace,
+        );
     if (dto.workstationId) {
       await this.validationService.assertWorkstationExists(tenantId, dto.workstationId);
     }
@@ -264,6 +270,9 @@ export class LototoProcedureService {
     const tenantId = this.validationService.requireTenant(user);
     const procedure = await this.requireProcedure(id, tenantId);
     this.assertMutable(procedure);
+    if (!procedure.assetId && !procedure.workLocationId && !procedure.machineryId) {
+      throw new BadRequestException('Link a work location or an asset before publishing');
+    }
     const draft = await this.latestUnpublishedVersion(procedure.id);
     if (!draft) {
       throw new ConflictException('No unpublished version to publish');

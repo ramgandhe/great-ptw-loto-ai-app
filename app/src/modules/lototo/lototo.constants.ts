@@ -4,6 +4,9 @@ export const LOTOTO_OPTIONS_WRITE_ROLES = [
   'platform-admin',
 ] as const;
 
+/** Organisation → App Settings (tenant-owner only). */
+export const APP_SETTINGS_ROLES = ['tenant-owner'] as const;
+
 /** Procedure Excel template download + import (tenant configurers). */
 export const LOTOTO_PROCEDURE_IMPORT_ROLES = [...LOTOTO_OPTIONS_WRITE_ROLES] as const;
 

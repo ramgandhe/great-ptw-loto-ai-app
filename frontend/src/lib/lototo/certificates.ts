@@ -147,7 +147,10 @@ export type LototoTenantOptions = {
   requireEvidencePhoto: boolean;
   requireDistinctProver: boolean;
   requireSecondApprovalBeforeIsolate: boolean;
+  allowCreatePlaceOnProcedure: boolean;
 };
+
+export type LototoAppSettings = Pick<LototoTenantOptions, "allowCreatePlaceOnProcedure">;
 
 export function listIsolationCertificates() {
   return fetchApi<IsolationCertificateListRow[]>("/lototo/certificates");
@@ -157,8 +160,17 @@ export function getLototoOptions() {
   return fetchApi<LototoTenantOptions>("/lototo/certificates/options");
 }
 
-export function saveLototoOptions(payload: Partial<LototoTenantOptions>) {
+export function saveLototoOptions(
+  payload: Partial<Omit<LototoTenantOptions, "allowCreatePlaceOnProcedure">>,
+) {
   return fetchApi<LototoTenantOptions>("/lototo/certificates/options", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function saveLototoAppSettings(payload: Partial<LototoAppSettings>) {
+  return fetchApi<LototoTenantOptions>("/lototo/certificates/app-settings", {
     method: "PATCH",
     body: JSON.stringify(payload),
   });

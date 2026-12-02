@@ -170,7 +170,9 @@ export class IsolationCertificateService {
 
   async saveOptions(patch: Partial<LototoTenantOptions>, user: AuthenticatedUser) {
     const tenantId = this.validationService.requireTenant(user);
-    const saved = await saveLototoOptions(this.db, tenantId, patch, user.id);
+    // App Settings flags are tenant-owner only — strip them from site-rule updates.
+    const { allowCreatePlaceOnProcedure: _ignored, ...siteRules } = patch;
+    const saved = await saveLototoOptions(this.db, tenantId, siteRules, user.id);
     await this.auditService.log({
       action: 'lototo.options.updated',
       entityType: 'lototo_tenant_options',
@@ -178,6 +180,28 @@ export class IsolationCertificateService {
       userId: optionalUuid(user.id),
       tenantId,
       metadata: saved,
+    });
+    return saved;
+  }
+
+  async saveAppSettings(
+    patch: Partial<Pick<LototoTenantOptions, 'allowCreatePlaceOnProcedure'>>,
+    user: AuthenticatedUser,
+  ) {
+    const tenantId = this.validationService.requireTenant(user);
+    const saved = await saveLototoOptions(
+      this.db,
+      tenantId,
+      { allowCreatePlaceOnProcedure: patch.allowCreatePlaceOnProcedure },
+      user.id,
+    );
+    await this.auditService.log({
+      action: 'lototo.app_settings.updated',
+      entityType: 'lototo_tenant_options',
+      entityId: tenantId,
+      userId: optionalUuid(user.id),
+      tenantId,
+      metadata: { allowCreatePlaceOnProcedure: saved.allowCreatePlaceOnProcedure },
     });
     return saved;
   }

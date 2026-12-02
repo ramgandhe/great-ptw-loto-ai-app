@@ -1,5 +1,6 @@
 import {
   AUTHENTICATED_ROLES,
+  APP_SETTINGS_ROLES,
   BILLING_READ_ROLES,
   DASHBOARD_ANALYTICS_ROLES,
   DASHBOARD_READ_ROLES,
@@ -44,6 +45,10 @@ const ROUTE_RULES: RouteRule[] = [
   { test: (p) => p.startsWith("/platform/tenants"), roles: PLATFORM_ADMIN_ROLES },
   { test: (p) => p.startsWith("/platform/configuration"), roles: PLATFORM_ADMIN_ROLES },
   { test: (p) => p === "/billing", roles: BILLING_READ_ROLES },
+  {
+    test: (p) => p === "/organisation/app-settings" || p.startsWith("/organisation/app-settings/"),
+    roles: APP_SETTINGS_ROLES,
+  },
   { test: (p) => p === "/analytics", roles: DASHBOARD_ANALYTICS_ROLES },
   { test: (p) => p === "/reports", roles: DASHBOARD_REPORT_ROLES },
   { test: (p) => p === "/workforce/roles" || p.startsWith("/workforce/roles/"), roles: WORKFORCE_WRITE_ROLES },

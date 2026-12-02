@@ -223,20 +223,24 @@ export class UpdateLototoProcedureDto extends LototoProcedureContentDto {
   @IsDateString()
   reviewDueOn?: string | null;
   @IsOptional()
+  @ValidateIf((_, value) => value != null)
   @IsUUID()
-  machineryId?: string;
+  machineryId?: string | null;
 
   @IsOptional()
+  @ValidateIf((_, value) => value != null)
   @IsUUID()
-  assetId?: string;
+  assetId?: string | null;
 
   @IsOptional()
+  @ValidateIf((_, value) => value != null)
   @IsUUID()
-  workLocationId?: string;
+  workLocationId?: string | null;
 
   @IsOptional()
+  @ValidateIf((_, value) => value != null)
   @IsUUID()
-  workstationId?: string;
+  workstationId?: string | null;
 
   @IsOptional()
   @IsString()
