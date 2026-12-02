@@ -46,6 +46,7 @@ export const isolationCertificatePoints = pgTable(
     appliedAt: timestamp('applied_at', { withTimezone: true }),
     restoredBy: uuid('restored_by'),
     restoredAt: timestamp('restored_at', { withTimezone: true }),
+    restoreNote: text('restore_note'),
   },
   (table) => [
     index('isolation_certificate_points_cert_id_idx').on(table.certificateId),

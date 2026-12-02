@@ -68,12 +68,16 @@ export type IsolationCertificateSequenceStep = {
   infoPhoto?: IsolationInfoPhoto | null;
 };
 
+export type LototoExecutionMode = "standard" | "simple";
+
 export type IsolationCertificate = {
   id: string;
   certificateNumber: string;
   title: string;
   status: string;
   description: string | null;
+  /** Frozen at isolation start; before start may reflect tenant default from options. */
+  executionMode?: LototoExecutionMode | null;
   asset: { name: string; tag?: string | null } | null;
   workLocation: { name: string; pathText?: string | null } | null;
   points: IsolationCertificatePoint[];
@@ -82,6 +86,7 @@ export type IsolationCertificate = {
     requireEvidencePhoto: boolean;
     requireDistinctProver: boolean;
     requireSecondApprovalBeforeIsolate: boolean;
+    executionMode?: LototoExecutionMode;
   };
 };
 
@@ -148,9 +153,10 @@ export type LototoTenantOptions = {
   requireDistinctProver: boolean;
   requireSecondApprovalBeforeIsolate: boolean;
   allowCreatePlaceOnProcedure: boolean;
+  executionMode: LototoExecutionMode;
 };
 
-export type LototoAppSettings = Pick<LototoTenantOptions, "allowCreatePlaceOnProcedure">;
+export type LototoAppSettings = LototoTenantOptions;
 
 export function listIsolationCertificates() {
   return fetchApi<IsolationCertificateListRow[]>("/lototo/certificates");
@@ -160,9 +166,7 @@ export function getLototoOptions() {
   return fetchApi<LototoTenantOptions>("/lototo/certificates/options");
 }
 
-export function saveLototoOptions(
-  payload: Partial<Omit<LototoTenantOptions, "allowCreatePlaceOnProcedure">>,
-) {
+export function saveLototoOptions(payload: Partial<LototoTenantOptions>) {
   return fetchApi<LototoTenantOptions>("/lototo/certificates/options", {
     method: "PATCH",
     body: JSON.stringify(payload),
@@ -227,10 +231,34 @@ export function recordCertificateProof(
   });
 }
 
-export function restoreCertificatePoint(certificateId: string, pointId: string) {
+export function completeSimpleCertificatePoint(
+  certificateId: string,
+  pointId: string,
+  payload: {
+    confirmed: boolean;
+    comment?: string;
+    positionConfirmed?: string;
+    lockNumber?: string;
+    tagNumber?: string;
+  },
+) {
+  return fetchApi<IsolationCertificate>(
+    `/lototo/certificates/${certificateId}/points/${pointId}/complete-simple`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function restoreCertificatePoint(
+  certificateId: string,
+  pointId: string,
+  payload?: { confirmed?: boolean; comment?: string },
+) {
   return fetchApi<IsolationCertificate>(`/lototo/certificates/${certificateId}/points/${pointId}/restore`, {
     method: "POST",
-    body: JSON.stringify({}),
+    body: JSON.stringify(payload ?? {}),
   });
 }
 

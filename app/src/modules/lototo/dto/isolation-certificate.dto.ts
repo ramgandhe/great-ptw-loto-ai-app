@@ -144,6 +144,43 @@ export class ApplyCertificatePointDto {
   tagNumber!: string;
 }
 
+/** Simple mode: one action completes apply + prove for a point. */
+export class CompleteSimplePointDto {
+  @IsBoolean()
+  confirmed!: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  comment?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  positionConfirmed?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  lockNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  tagNumber?: string;
+}
+
+export class RestoreCertificatePointDto {
+  @IsOptional()
+  @IsBoolean()
+  confirmed?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  comment?: string;
+}
+
 export class RecordPointProofDto {
   @IsIn(['pass', 'fail'])
   result!: 'pass' | 'fail';

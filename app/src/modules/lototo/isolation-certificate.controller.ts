@@ -18,18 +18,20 @@ import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.in
 import { UploadedFilePayload } from '../permit/uploaded-file.interface';
 import {
   ApplyCertificatePointDto,
+  CompleteSimplePointDto,
   CreateIsolationCertificateDto,
   RecordPointProofDto,
+  RestoreCertificatePointDto,
   TransitionIsolationCertificateDto,
   UpdateIsolationCertificateDto,
 } from './dto/isolation-certificate.dto';
 import {
   APP_SETTINGS_ROLES,
   LOTOTO_LIBRARY_READ_ROLES,
-  LOTOTO_OPTIONS_WRITE_ROLES,
   LOTOTO_WRITE_ROLES,
 } from './lototo.constants';
 import { IsolationCertificateService } from './isolation-certificate.service';
+import type { LototoTenantOptions } from './lototo-options';
 
 @Controller('lototo/certificates')
 export class IsolationCertificateController {
@@ -47,30 +49,17 @@ export class IsolationCertificateController {
     return this.certificateService.getOptions(user);
   }
 
-  @Roles(...LOTOTO_OPTIONS_WRITE_ROLES)
+  /** Prefer Organisation → App Settings. Kept for compatibility. */
+  @Roles(...APP_SETTINGS_ROLES)
   @Patch('options')
-  saveOptions(
-    @Body()
-    body: {
-      requireEvidencePhoto?: boolean;
-      requireDistinctProver?: boolean;
-      requireSecondApprovalBeforeIsolate?: boolean;
-    },
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
+  saveOptions(@Body() body: Partial<LototoTenantOptions>, @CurrentUser() user: AuthenticatedUser) {
     return this.certificateService.saveOptions(body, user);
   }
 
-  /** Tenant-owner App Settings: LOTOTO flags that are not site operational rules. */
+  /** Tenant-owner App Settings: LOTOTO mode and site rules. */
   @Roles(...APP_SETTINGS_ROLES)
   @Patch('app-settings')
-  saveAppSettings(
-    @Body()
-    body: {
-      allowCreatePlaceOnProcedure?: boolean;
-    },
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
+  saveAppSettings(@Body() body: Partial<LototoTenantOptions>, @CurrentUser() user: AuthenticatedUser) {
     return this.certificateService.saveAppSettings(body, user);
   }
 
@@ -130,6 +119,17 @@ export class IsolationCertificateController {
     return this.certificateService.applyPoint(id, pointId, dto, user);
   }
 
+  @Roles(...LOTOTO_WRITE_ROLES, 'permit-operator')
+  @Post(':id/points/:pointId/complete-simple')
+  completeSimplePoint(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('pointId', ParseUUIDPipe) pointId: string,
+    @Body() dto: CompleteSimplePointDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.certificateService.completeSimplePoint(id, pointId, dto, user);
+  }
+
   @Roles(...LOTOTO_WRITE_ROLES, 'permit-operator', 'safety-officer')
   @Post(':id/points/:pointId/proofs')
   recordProof(
@@ -146,9 +146,10 @@ export class IsolationCertificateController {
   restorePoint(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('pointId', ParseUUIDPipe) pointId: string,
+    @Body() dto: RestoreCertificatePointDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.certificateService.restorePoint(id, pointId, user);
+    return this.certificateService.restorePoint(id, pointId, user, dto ?? {});
   }
 
   @Roles(...LOTOTO_WRITE_ROLES, 'permit-operator', 'safety-officer')

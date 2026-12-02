@@ -35,11 +35,14 @@ export type IsolationCertificatePoint = {
   infoPhoto?: { id: string; fileName: string; url: string } | null;
 };
 
+export type LototoExecutionMode = "standard" | "simple";
+
 export type IsolationCertificate = {
   id: string;
   certificateNumber: string;
   title: string;
   status: string;
+  executionMode?: LototoExecutionMode | null;
   asset: { name: string; tag?: string | null } | null;
   workLocation: { name: string; pathText?: string | null } | null;
   points: IsolationCertificatePoint[];
@@ -56,6 +59,7 @@ export type IsolationCertificate = {
     requireEvidencePhoto: boolean;
     requireDistinctProver: boolean;
     requireSecondApprovalBeforeIsolate: boolean;
+    executionMode?: LototoExecutionMode;
   };
 };
 
@@ -122,10 +126,34 @@ export function recordCertificateProof(
   });
 }
 
-export function restoreCertificatePoint(certificateId: string, pointId: string) {
+export function completeSimpleCertificatePoint(
+  certificateId: string,
+  pointId: string,
+  payload: {
+    confirmed: boolean;
+    comment?: string;
+    positionConfirmed?: string;
+    lockNumber?: string;
+    tagNumber?: string;
+  },
+) {
+  return fetchApi<IsolationCertificate>(
+    `/lototo/certificates/${certificateId}/points/${pointId}/complete-simple`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function restoreCertificatePoint(
+  certificateId: string,
+  pointId: string,
+  payload?: { confirmed?: boolean; comment?: string },
+) {
   return fetchApi<IsolationCertificate>(`/lototo/certificates/${certificateId}/points/${pointId}/restore`, {
     method: "POST",
-    body: JSON.stringify({}),
+    body: JSON.stringify(payload ?? {}),
   });
 }
 

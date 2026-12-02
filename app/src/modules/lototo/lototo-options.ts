@@ -3,12 +3,17 @@ import { optionalUuid } from '../../common/helpers/optional-uuid';
 import { Database } from '../../database/database.module';
 import { lototoTenantOptions } from '../../database/schema';
 
+export const LOTOTO_EXECUTION_MODES = ['standard', 'simple'] as const;
+export type LototoExecutionMode = (typeof LOTOTO_EXECUTION_MODES)[number];
+
 export type LototoTenantOptions = {
   requireEvidencePhoto: boolean;
   requireDistinctProver: boolean;
   requireSecondApprovalBeforeIsolate: boolean;
   /** When true, procedure Save draft can offer creating a missing work location/asset. Default on. */
   allowCreatePlaceOnProcedure: boolean;
+  /** Tenant default isolation job mode. Frozen onto each certificate when isolation starts. */
+  executionMode: LototoExecutionMode;
 };
 
 const DEFAULTS: LototoTenantOptions = {
@@ -16,7 +21,12 @@ const DEFAULTS: LototoTenantOptions = {
   requireDistinctProver: false,
   requireSecondApprovalBeforeIsolate: false,
   allowCreatePlaceOnProcedure: true,
+  executionMode: 'standard',
 };
+
+function normalizeMode(value: string | null | undefined): LototoExecutionMode {
+  return value === 'simple' ? 'simple' : 'standard';
+}
 
 export async function loadLototoOptions(
   db: Pick<Database, 'select'>,
@@ -32,6 +42,7 @@ export async function loadLototoOptions(
     requireDistinctProver: row.requireDistinctProver,
     requireSecondApprovalBeforeIsolate: row.requireSecondApprovalBeforeIsolate,
     allowCreatePlaceOnProcedure: row.allowCreatePlaceOnProcedure,
+    executionMode: normalizeMode(row.executionMode),
   };
 }
 
@@ -49,6 +60,7 @@ export async function saveLototoOptions(
       patch.requireSecondApprovalBeforeIsolate ?? current.requireSecondApprovalBeforeIsolate,
     allowCreatePlaceOnProcedure:
       patch.allowCreatePlaceOnProcedure ?? current.allowCreatePlaceOnProcedure,
+    executionMode: patch.executionMode ? normalizeMode(patch.executionMode) : current.executionMode,
   };
   const [existing] = await db
     .select({ tenantId: lototoTenantOptions.tenantId })

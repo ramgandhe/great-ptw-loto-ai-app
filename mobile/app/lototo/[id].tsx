@@ -22,6 +22,7 @@ import { getProfile } from "@/lib/auth/api";
 import {
   applyCertificatePoint,
   applyPersonalLock,
+  completeSimpleCertificatePoint,
   getIsolationCertificate,
   getPersonalLocks,
   pointPassed,
@@ -91,6 +92,8 @@ export default function LototoCertificateScreen() {
   const [confirmed, setConfirmed] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [didNotRun, setDidNotRun] = useState(false);
+  const [simpleConfirmed, setSimpleConfirmed] = useState(false);
+  const [simpleComment, setSimpleComment] = useState("");
 
   function resetProofFields() {
     setMeterProved(false);
@@ -214,6 +217,12 @@ export default function LototoCertificateScreen() {
   const nextRestore = restoreOrder.find((point) => !point.restoredAt);
   const place = certificate.asset?.name || certificate.workLocation?.pathText || certificate.workLocation?.name || "";
   const requireEvidence = Boolean(certificate.options?.requireEvidencePhoto);
+  // Frozen mode wins; before start use tenant default; mid-flight legacy (null) → standard.
+  const simpleMode =
+    certificate.executionMode === "simple" ||
+    (!certificate.executionMode &&
+      beforeStart &&
+      certificate.options?.executionMode === "simple");
   const shared =
     (locks?.personCount ?? 0) >= 2 || (locks?.attachedPermitCount ?? 0) >= 2 || Boolean(locks?.lockbox);
   const mine = locks?.locks.find((lock) => lock.workforceUserId === profile?.id && !lock.removedAt);
@@ -264,6 +273,36 @@ export default function LototoCertificateScreen() {
                     await transitionIsolationCertificate(certificate.id, "isolation_in_progress");
                   }
                 }, "Isolation started")
+              }
+            />
+          </ActionBar>
+        ) : isolating && current && simpleMode ? (
+          <ActionBar>
+            <Button
+              label={busy ? "Saving…" : "Complete this point"}
+              size="lg"
+              loading={busy}
+              onPress={() =>
+                void run(async () => {
+                  if (!simpleConfirmed) throw new ApiError("Confirm this point is done before saving.");
+                  if (requireEvidence) {
+                    const photo = await capturePhoto();
+                    if (!photo) throw new ApiError("An evidence photo is required.");
+                    await uploadCertificateEvidence(certificate.id, current.id, "apply", photo);
+                  }
+                  await completeSimpleCertificatePoint(certificate.id, current.id, {
+                    confirmed: true,
+                    comment: simpleComment.trim() || undefined,
+                    positionConfirmed: positionConfirmed.trim() || undefined,
+                    lockNumber: lockNumber.trim() || undefined,
+                    tagNumber: tagNumber.trim() || undefined,
+                  });
+                  setSimpleConfirmed(false);
+                  setSimpleComment("");
+                  setLockNumber("");
+                  setTagNumber("");
+                  setPositionConfirmed("");
+                }, "Point completed")
               }
             />
           </ActionBar>
@@ -338,12 +377,23 @@ export default function LototoCertificateScreen() {
               loading={busy}
               onPress={() =>
                 void run(async () => {
+                  if (simpleMode && !simpleConfirmed) {
+                    throw new ApiError("Confirm this point is restored before saving.");
+                  }
                   if (requireEvidence) {
                     const photo = await capturePhoto();
                     if (!photo) throw new ApiError("An evidence photo is required.");
                     await uploadCertificateEvidence(certificate.id, nextRestore.id, "restore", photo);
                   }
-                  await restoreCertificatePoint(certificate.id, nextRestore.id);
+                  await restoreCertificatePoint(
+                    certificate.id,
+                    nextRestore.id,
+                    simpleMode
+                      ? { confirmed: true, comment: simpleComment.trim() || undefined }
+                      : undefined,
+                  );
+                  setSimpleConfirmed(false);
+                  setSimpleComment("");
                 }, "Point restored")
               }
             />
@@ -477,7 +527,21 @@ export default function LototoCertificateScreen() {
         <View style={{ gap: tokens.space[3] }}>
           <SectionTitle title={`Point ${openIndex + 1} of ${points.length}`} />
           <InfoBlock point={current} />
-          {!current.appliedAt ? (
+          {simpleMode ? (
+            <Card>
+              <CheckRow label="This point is done" value={simpleConfirmed} onChange={setSimpleConfirmed} />
+              <TextField label="Note (optional)" value={simpleComment} onChangeText={setSimpleComment} />
+              <TextField
+                label="Position confirmed (optional)"
+                value={positionConfirmed}
+                onChangeText={setPositionConfirmed}
+                placeholder={current.isolatedPosition || "Isolated"}
+              />
+              <TextField label="Lock number (optional)" value={lockNumber} onChangeText={setLockNumber} />
+              <TextField label="Tag number (optional)" value={tagNumber} onChangeText={setTagNumber} />
+              {requireEvidence ? <AppText variant="caption">An evidence photo will be taken when you complete.</AppText> : null}
+            </Card>
+          ) : !current.appliedAt ? (
             <Card>
               <TextField
                 label="Position confirmed"
@@ -538,6 +602,13 @@ export default function LototoCertificateScreen() {
         <View style={{ gap: tokens.space[3] }}>
           <SectionTitle title={`Restore ${nextRestore.pointCode}`} />
           <InfoBlock point={nextRestore} />
+          {simpleMode ? (
+            <Card>
+              <CheckRow label="This point is restored" value={simpleConfirmed} onChange={setSimpleConfirmed} />
+              <TextField label="Note (optional)" value={simpleComment} onChangeText={setSimpleComment} />
+              {requireEvidence ? <AppText variant="caption">An evidence photo will be taken when you restore.</AppText> : null}
+            </Card>
+          ) : null}
         </View>
       ) : null}
 

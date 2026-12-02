@@ -16,6 +16,7 @@ import {
   CERTIFICATE_WRITE_ROLES,
   applyCertificatePoint,
   certificateStatusLabel,
+  completeSimpleCertificatePoint,
   getIsolationCertificate,
   pointPassed,
   recordCertificateProof,
@@ -226,24 +227,112 @@ function EvidenceField({
 function RestoreForm({
   busy,
   requireEvidence,
+  simple,
   onRestore,
 }: {
   busy: boolean;
   requireEvidence: boolean;
-  onRestore: (evidence: File | null) => void;
+  simple?: boolean;
+  onRestore: (payload: { evidence: File | null; confirmed?: boolean; comment?: string }) => void;
 }) {
   const [evidence, setEvidence] = useState<File | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [comment, setComment] = useState("");
   return (
     <form
       className="grid gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        onRestore(evidence);
+        if (simple && !confirmed) return;
+        onRestore({
+          evidence,
+          confirmed: simple ? confirmed : undefined,
+          comment: comment.trim() || undefined,
+        });
       }}
     >
+      {simple ? (
+        <>
+          <Check label="This point is restored" checked={confirmed} onChange={setConfirmed} />
+          <label className="grid gap-1 text-sm">
+            <span className="font-medium">Note (optional)</span>
+            <textarea className={`${FIELD} min-h-16`} value={comment} onChange={(event) => setComment(event.target.value)} />
+          </label>
+        </>
+      ) : null}
       <EvidenceField required={requireEvidence} file={evidence} onChange={setEvidence} />
       <div>
-        <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Restore this point"}</Button>
+        <Button type="submit" disabled={busy || (simple && !confirmed)}>
+          {busy ? "Saving…" : "Restore this point"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function SimpleCompleteForm({
+  point,
+  busy,
+  requireEvidence,
+  onComplete,
+}: {
+  point: IsolationCertificatePoint;
+  busy: boolean;
+  requireEvidence: boolean;
+  onComplete: (payload: {
+    confirmed: boolean;
+    comment?: string;
+    positionConfirmed?: string;
+    lockNumber?: string;
+    tagNumber?: string;
+    evidence?: File | null;
+  }) => void;
+}) {
+  const [confirmed, setConfirmed] = useState(false);
+  const [comment, setComment] = useState("");
+  const [positionConfirmed, setPositionConfirmed] = useState(point.isolatedPosition ?? "");
+  const [lockNumber, setLockNumber] = useState("");
+  const [tagNumber, setTagNumber] = useState("");
+  const [evidence, setEvidence] = useState<File | null>(null);
+
+  return (
+    <form
+      className="grid gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!confirmed) return;
+        onComplete({
+          confirmed,
+          comment: comment.trim() || undefined,
+          positionConfirmed: positionConfirmed.trim() || undefined,
+          lockNumber: lockNumber.trim() || undefined,
+          tagNumber: tagNumber.trim() || undefined,
+          evidence,
+        });
+      }}
+    >
+      <Check label="This point is done" checked={confirmed} onChange={setConfirmed} />
+      <label className="grid gap-1 text-sm">
+        <span className="font-medium">Note (optional)</span>
+        <textarea className={`${FIELD} min-h-16`} value={comment} onChange={(event) => setComment(event.target.value)} />
+      </label>
+      <label className="grid gap-1 text-sm">
+        <span className="font-medium">Position confirmed (optional)</span>
+        <input className={FIELD} value={positionConfirmed} onChange={(event) => setPositionConfirmed(event.target.value)} placeholder={point.isolatedPosition || "Isolated"} />
+      </label>
+      <label className="grid gap-1 text-sm">
+        <span className="font-medium">Lock number (optional)</span>
+        <input className={FIELD} value={lockNumber} onChange={(event) => setLockNumber(event.target.value)} />
+      </label>
+      <label className="grid gap-1 text-sm">
+        <span className="font-medium">Tag number (optional)</span>
+        <input className={FIELD} value={tagNumber} onChange={(event) => setTagNumber(event.target.value)} />
+      </label>
+      <EvidenceField required={requireEvidence} file={evidence} onChange={setEvidence} />
+      <div>
+        <Button type="submit" disabled={busy || !confirmed}>
+          {busy ? "Saving…" : "Complete this point"}
+        </Button>
       </div>
     </form>
   );
@@ -542,13 +631,19 @@ export function CertificateJob({ id }: { id: string }) {
   const proved = points.filter(pointPassed).length;
   const latestFail = current?.proofs[current.proofs.length - 1]?.result === "fail";
   const requireEvidence = Boolean(certificate.options?.requireEvidencePhoto);
+  // Frozen mode wins; before start use tenant default; mid-flight legacy (null) → standard.
+  const simpleMode =
+    certificate.executionMode === "simple" ||
+    (!certificate.executionMode &&
+      beforeStart &&
+      certificate.options?.executionMode === "simple");
 
   return (
     <main className="flex flex-1 flex-col gap-6 px-4 pb-8 sm:px-8">
       <div className="flex flex-col gap-6 print:hidden">
       <PageHeader
         title={certificate.title}
-        description={`${certificate.certificateNumber}${place ? ` · ${place}` : ""} · ${certificateStatusLabel(certificate.status)}`}
+        description={`${certificate.certificateNumber}${place ? ` · ${place}` : ""} · ${certificateStatusLabel(certificate.status)}${simpleMode ? " · Simple mode" : ""}`}
         back={{ href: "/lototo", label: "Isolations" }}
         actions={points.length > 0 ? <IsolationPrintButtons points={points} /> : undefined}
       />
@@ -560,7 +655,11 @@ export function CertificateJob({ id }: { id: string }) {
       ) : null}
       {beforeStart && points.length > 0 ? (
         <section className="grid max-w-3xl gap-4">
-          <p className="text-sm text-muted-foreground">{points.length} points copied from the procedure. Apply them in order, then prove each one.</p>
+          <p className="text-sm text-muted-foreground">
+            {simpleMode
+              ? `${points.length} points copied from the procedure. Complete them one by one.`
+              : `${points.length} points copied from the procedure. Apply them in order, then prove each one.`}
+          </p>
           <SequenceGuidance steps={certificate.sequenceSteps ?? []} phase="apply" />
           <PointSummary points={points} />
           {canProve && certificate.options?.requireSecondApprovalBeforeIsolate ? (
@@ -594,7 +693,25 @@ export function CertificateJob({ id }: { id: string }) {
           <div className="rounded-xl border border-border bg-card p-4">
             <PointFacts point={current} />
           </div>
-          {current.appliedAt ? (
+          {simpleMode ? (
+            canApply ? (
+              <SimpleCompleteForm
+                key={current.id}
+                point={current}
+                busy={busy}
+                requireEvidence={requireEvidence}
+                onComplete={(payload) =>
+                  void run(async () => {
+                    const { evidence, ...body } = payload;
+                    if (evidence) await uploadCertificateEvidence(id, current.id, "apply", evidence);
+                    return completeSimpleCertificatePoint(id, current.id, body);
+                  })
+                }
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">Waiting for this point to be completed.</p>
+            )
+          ) : current.appliedAt ? (
             canProve ? (
               <ProofForm
                 key={current.id}
@@ -672,10 +789,14 @@ export function CertificateJob({ id }: { id: string }) {
             <RestoreForm
               busy={busy}
               requireEvidence={requireEvidence}
-              onRestore={(evidence) =>
+              simple={simpleMode}
+              onRestore={(payload) =>
                 void run(async () => {
-                  if (evidence) await uploadCertificateEvidence(id, nextRestore.id, "restore", evidence);
-                  return restoreCertificatePoint(id, nextRestore.id);
+                  if (payload.evidence) await uploadCertificateEvidence(id, nextRestore.id, "restore", payload.evidence);
+                  return restoreCertificatePoint(id, nextRestore.id, {
+                    confirmed: payload.confirmed,
+                    comment: payload.comment,
+                  });
                 })
               }
             />

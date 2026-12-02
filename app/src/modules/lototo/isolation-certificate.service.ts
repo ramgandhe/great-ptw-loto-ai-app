@@ -38,8 +38,10 @@ import { UploadedFilePayload } from '../permit/uploaded-file.interface';
 import { MAX_ATTACHMENT_SIZE_BYTES } from '../permit/permit.constants';
 import {
   ApplyCertificatePointDto,
+  CompleteSimplePointDto,
   CreateIsolationCertificateDto,
   RecordPointProofDto,
+  RestoreCertificatePointDto,
   TransitionIsolationCertificateDto,
   UpdateIsolationCertificateDto,
 } from './dto/isolation-certificate.dto';
@@ -47,7 +49,12 @@ import { LototoValidationService } from './lototo-validation.service';
 import { NotificationService } from './notification.service';
 import { assertProofAcceptable, earlierUnappliedPoint } from './certificate-points';
 import { copyProcedurePoints } from './issue-permit-certificates';
-import { loadLototoOptions, saveLototoOptions, type LototoTenantOptions } from './lototo-options';
+import {
+  loadLototoOptions,
+  saveLototoOptions,
+  type LototoExecutionMode,
+  type LototoTenantOptions,
+} from './lototo-options';
 
 const VALID_TRANSITIONS: Record<IsolationCertificateStatus, IsolationCertificateStatus[]> = {
   draft: ['pending_approval', 'approved'],
@@ -170,9 +177,7 @@ export class IsolationCertificateService {
 
   async saveOptions(patch: Partial<LototoTenantOptions>, user: AuthenticatedUser) {
     const tenantId = this.validationService.requireTenant(user);
-    // App Settings flags are tenant-owner only — strip them from site-rule updates.
-    const { allowCreatePlaceOnProcedure: _ignored, ...siteRules } = patch;
-    const saved = await saveLototoOptions(this.db, tenantId, siteRules, user.id);
+    const saved = await saveLototoOptions(this.db, tenantId, patch, user.id);
     await this.auditService.log({
       action: 'lototo.options.updated',
       entityType: 'lototo_tenant_options',
@@ -184,26 +189,38 @@ export class IsolationCertificateService {
     return saved;
   }
 
-  async saveAppSettings(
-    patch: Partial<Pick<LototoTenantOptions, 'allowCreatePlaceOnProcedure'>>,
-    user: AuthenticatedUser,
-  ) {
+  async saveAppSettings(patch: Partial<LototoTenantOptions>, user: AuthenticatedUser) {
     const tenantId = this.validationService.requireTenant(user);
-    const saved = await saveLototoOptions(
-      this.db,
-      tenantId,
-      { allowCreatePlaceOnProcedure: patch.allowCreatePlaceOnProcedure },
-      user.id,
-    );
+    const saved = await saveLototoOptions(this.db, tenantId, patch, user.id);
     await this.auditService.log({
       action: 'lototo.app_settings.updated',
       entityType: 'lototo_tenant_options',
       entityId: tenantId,
       userId: optionalUuid(user.id),
       tenantId,
-      metadata: { allowCreatePlaceOnProcedure: saved.allowCreatePlaceOnProcedure },
+      metadata: saved,
     });
     return saved;
+  }
+
+  private resolveExecutionMode(
+    certificate: { executionMode: string | null; status?: string },
+    tenantOptions: LototoTenantOptions,
+  ): LototoExecutionMode {
+    if (certificate.executionMode === 'simple' || certificate.executionMode === 'standard') {
+      return certificate.executionMode;
+    }
+    // Not frozen yet: tenant default only before isolation starts.
+    const beforeStart =
+      !certificate.status ||
+      certificate.status === 'draft' ||
+      certificate.status === 'pending_approval' ||
+      certificate.status === 'approved';
+    if (beforeStart) {
+      return tenantOptions.executionMode;
+    }
+    // Legacy in-flight jobs (no freeze column yet): keep prior standard behaviour.
+    return 'standard';
   }
 
   async findAll(
@@ -404,13 +421,19 @@ export class IsolationCertificateService {
       }),
     );
 
+    const executionMode = this.resolveExecutionMode(row.certificate, options);
     return {
       ...row.certificate,
+      executionMode,
       asset: row.asset,
       workLocation: row.location,
       points: pointsWithInfo,
       sequenceSteps: stepsWithInfo,
-      options,
+      options: {
+        ...options,
+        // Distinct prover only applies in standard mode.
+        requireDistinctProver: executionMode === 'standard' && options.requireDistinctProver,
+      },
     };
   }
 
@@ -582,6 +605,11 @@ export class IsolationCertificateService {
       updatedAt: now,
     };
 
+    if (targetStatus === 'isolation_in_progress' && !certificate.executionMode) {
+      const options = await loadLototoOptions(this.db, tenantId);
+      updates.executionMode = options.executionMode;
+    }
+
     if (targetStatus === 'approved') {
       updates.approvedAt = now;
       updates.approverId = optionalUuid(user.id);
@@ -747,6 +775,10 @@ export class IsolationCertificateService {
     if (certificate.status !== 'isolation_in_progress') {
       throw new ConflictException('Start isolation before applying a point');
     }
+    const options = await loadLototoOptions(this.db, tenantId);
+    if (this.resolveExecutionMode(certificate, options) === 'simple') {
+      throw new ConflictException('This isolation uses simple mode. Complete the point in one step.');
+    }
     const points = await this.loadPoints(certificateId);
     const point = points.find((row) => row.id === pointId);
     if (!point) {
@@ -768,7 +800,6 @@ export class IsolationCertificateService {
     if (tagOnly && !dto.tagNumber.trim()) {
       throw new BadRequestException('A tag number is required for tag-only points');
     }
-    const options = await loadLototoOptions(this.db, tenantId);
     if (options.requireEvidencePhoto) {
       await this.assertPointEvidence(pointId, 'apply');
     }
@@ -789,11 +820,21 @@ export class IsolationCertificateService {
     return this.findOne(certificateId, user);
   }
 
-  async restorePoint(certificateId: string, pointId: string, user: AuthenticatedUser) {
+  async restorePoint(
+    certificateId: string,
+    pointId: string,
+    user: AuthenticatedUser,
+    dto: RestoreCertificatePointDto = {},
+  ) {
     const tenantId = this.validationService.requireTenant(user);
     const certificate = await this.requireCertificate(certificateId, tenantId);
     if (certificate.status !== 'restoration_in_progress') {
       throw new ConflictException('Start restoration before returning a point');
+    }
+    const options = await loadLototoOptions(this.db, tenantId);
+    const mode = this.resolveExecutionMode(certificate, options);
+    if (mode === 'simple' && dto.confirmed !== true) {
+      throw new BadRequestException('Confirm this point is restored before saving');
     }
     const points = await this.loadPoints(certificateId);
     const ordered = [...points].sort(
@@ -811,7 +852,6 @@ export class IsolationCertificateService {
       throw new ConflictException('This point is already restored');
     }
 
-    const options = await loadLototoOptions(this.db, tenantId);
     if (options.requireEvidencePhoto) {
       await this.assertPointEvidence(pointId, 'restore');
     }
@@ -821,10 +861,96 @@ export class IsolationCertificateService {
       .set({
         restoredBy: optionalUuid(user.id),
         restoredAt: new Date(),
+        restoreNote: dto.comment?.trim() || null,
         updatedBy: optionalUuid(user.id),
         updatedAt: new Date(),
       })
       .where(eq(isolationCertificatePoints.id, pointId));
+
+    return this.findOne(certificateId, user);
+  }
+
+  async completeSimplePoint(
+    certificateId: string,
+    pointId: string,
+    dto: CompleteSimplePointDto,
+    user: AuthenticatedUser,
+  ) {
+    const tenantId = this.validationService.requireTenant(user);
+    const certificate = await this.requireCertificate(certificateId, tenantId);
+    if (certificate.status !== 'isolation_in_progress') {
+      throw new ConflictException('Start isolation before completing a point');
+    }
+    const options = await loadLototoOptions(this.db, tenantId);
+    if (this.resolveExecutionMode(certificate, options) !== 'simple') {
+      throw new ConflictException('Simple complete is only for simple-mode isolations');
+    }
+    if (dto.confirmed !== true) {
+      throw new BadRequestException('Confirm this point is done before saving');
+    }
+
+    const points = await this.loadPoints(certificateId);
+    const point = points.find((row) => row.id === pointId);
+    if (!point) {
+      throw new NotFoundException('Isolation point not found');
+    }
+    if (!point.appliedAt) {
+      const earlier = earlierUnappliedPoint(points, pointId);
+      if (earlier) {
+        throw new ConflictException(`Complete ${earlier.pointCode} first`);
+      }
+    }
+    if (options.requireEvidencePhoto) {
+      await this.assertPointEvidence(pointId, 'apply');
+    }
+
+    const positionConfirmed =
+      (dto.positionConfirmed ?? '').trim() || point.isolatedPosition || point.positionConfirmed || 'Isolated';
+    const lockNumber = (dto.lockNumber ?? '').trim() || point.lockNumber || '';
+    const tagNumber = (dto.tagNumber ?? '').trim() || point.tagNumber || '';
+
+    if (!point.appliedAt) {
+      await this.db
+        .update(isolationCertificatePoints)
+        .set({
+          positionConfirmed,
+          lockNumber: lockNumber || null,
+          tagNumber: tagNumber || null,
+          appliedBy: optionalUuid(user.id),
+          appliedAt: new Date(),
+          updatedBy: optionalUuid(user.id),
+          updatedAt: new Date(),
+        })
+        .where(eq(isolationCertificatePoints.id, pointId));
+    }
+
+    // Always append a proof (same as standard recordProof) so sanction re-prove can add a new pass.
+    const [proof] = await this.db
+      .insert(isolationPointProofs)
+      .values({
+        tenantId,
+        certificateId,
+        pointId,
+        proof: point.proof || 'visual',
+        result: 'pass',
+        readings: { confirmed: true, simpleMode: true },
+        comment: dto.comment?.trim() || null,
+        verifiedBy: user.id,
+        createdBy: optionalUuid(user.id),
+        updatedBy: optionalUuid(user.id),
+      })
+      .returning();
+
+    await this.db
+      .update(isolationPointEvidence)
+      .set({ proofId: proof.id, updatedBy: optionalUuid(user.id), updatedAt: new Date() })
+      .where(
+        and(
+          eq(isolationPointEvidence.pointId, pointId),
+          eq(isolationPointEvidence.kind, 'apply'),
+          isNull(isolationPointEvidence.proofId),
+        ),
+      );
 
     return this.findOne(certificateId, user);
   }
@@ -834,6 +960,10 @@ export class IsolationCertificateService {
     const certificate = await this.requireCertificate(certificateId, tenantId);
     if (certificate.status !== 'isolation_in_progress') {
       throw new ConflictException('Start isolation before proving a point');
+    }
+    const options = await loadLototoOptions(this.db, tenantId);
+    if (this.resolveExecutionMode(certificate, options) === 'simple') {
+      throw new ConflictException('This isolation uses simple mode. Complete the point in one step.');
     }
     const points = await this.loadPoints(certificateId);
     const point = points.find((row) => row.id === pointId);
@@ -846,7 +976,6 @@ export class IsolationCertificateService {
     if (!point.proof) {
       throw new ConflictException('This point has no proof type');
     }
-    const options = await loadLototoOptions(this.db, tenantId);
     if (options.requireDistinctProver && point.appliedBy && point.appliedBy === user.id) {
       throw new ConflictException('A different person must prove this point');
     }

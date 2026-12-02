@@ -84,6 +84,9 @@ export const isolationCertificates = pgTable(
 
     description: text('description'),
     safetyPrecautions: text('safety_precautions'),
+
+    /** Frozen when isolation starts: standard | simple. Null until freeze. */
+    executionMode: varchar('execution_mode', { length: 16 }),
   },
   (table) => [
     uniqueIndex('isolation_certificates_tenant_number_unique').on(

@@ -10,15 +10,11 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
 import { hasAnyRole } from "@/lib/auth/rbac";
-import { LOTOTO_OPTIONS_WRITE_ROLES } from "@/lib/auth/roles";
 import {
   CERTIFICATE_WRITE_ROLES,
   certificateStatusLabel,
-  getLototoOptions,
   listIsolationCertificates,
-  saveLototoOptions,
   type IsolationCertificateListRow,
-  type LototoTenantOptions,
 } from "@/lib/lototo/certificates";
 
 const FILTERS = [
@@ -57,23 +53,15 @@ export default function LototoBoardPage() {
   const router = useRouter();
   const { roles } = useAuthProfile();
   const canWrite = hasAnyRole(roles, CERTIFICATE_WRITE_ROLES);
-  const canEditSiteRules = hasAnyRole(roles, LOTOTO_OPTIONS_WRITE_ROLES);
   const [rows, setRows] = useState<IsolationCertificateListRow[] | null>(null);
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState<string | null>(null);
-  const [options, setOptions] = useState<LototoTenantOptions | null>(null);
-  const [optionsBusy, setOptionsBusy] = useState(false);
 
   useEffect(() => {
     listIsolationCertificates()
       .then(setRows)
       .catch((err) => setError(err instanceof ApiError ? err.message : "Isolations could not be loaded."));
-    if (canEditSiteRules) {
-      getLototoOptions()
-        .then(setOptions)
-        .catch(() => setOptions(null));
-    }
-  }, [canEditSiteRules]);
+  }, []);
 
   const visible = (rows ?? []).filter((row) => matchesFilter(row, filter));
 
@@ -103,38 +91,6 @@ export default function LototoBoardPage() {
         </AppSelect>
       </PageHeader>
       <ErrorNote message={error} />
-      {canEditSiteRules && options ? (
-        <section className="grid max-w-3xl gap-3 rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold">Site LOTOTO rules</h2>
-          <p className="text-sm text-muted-foreground">All switches default off. Turn on only when the site rule requires it.</p>
-          {(
-            [
-              ["requireEvidencePhoto", "Require evidence photo on apply, pass proof, and restore"],
-              ["requireDistinctProver", "Prover must differ from the person who applied the lock"],
-              ["requireSecondApprovalBeforeIsolate", "Second authorised approval before isolation starts"],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={options[key]}
-                disabled={optionsBusy}
-                onChange={(event) => {
-                  const next = { ...options, [key]: event.target.checked };
-                  setOptions(next);
-                  setOptionsBusy(true);
-                  void saveLototoOptions({ [key]: event.target.checked })
-                    .then(setOptions)
-                    .catch((err) => setError(err instanceof ApiError ? err.message : "Could not save site rules."))
-                    .finally(() => setOptionsBusy(false));
-                }}
-              />
-              <span>{label}</span>
-            </label>
-          ))}
-        </section>
-      ) : null}
       {rows === null ? (
         <p className="text-sm text-muted-foreground">Loading isolations…</p>
       ) : visible.length === 0 ? (

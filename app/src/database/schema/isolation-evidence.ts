@@ -31,6 +31,8 @@ export const lototoTenantOptions = pgTable('lototo_tenant_options', {
   allowCreatePlaceOnProcedure: boolean('allow_create_place_on_procedure')
     .notNull()
     .default(true),
+  /** Tenant default: standard (apply+prove) or simple (one-shot per point). */
+  executionMode: varchar('execution_mode', { length: 16 }).notNull().default('standard'),
 });
 
 export const isolationPointEvidence = pgTable(
