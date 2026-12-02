@@ -113,6 +113,8 @@ export function permitDetailToForm(detail: PermitDetail): PermitFormState {
       lototo.length > 0
         ? lototo.map((item) => ({
             procedureId: item.procedureId,
+            certificateId: item.certificateId ?? "",
+            isolationTitle: item.isolationTitle ?? "",
             extraPoints: [],
             stepNa: [],
             crew: [],
@@ -201,7 +203,19 @@ export function formToSavePayload(form: PermitFormState, options?: { executorOnl
         };
       }),
     ppe: form.ppe.filter((p) => p.ppeCatalogueId.trim()),
-    lototo: form.lototo.filter((item) => item.procedureId.trim()),
+    lototo: form.lototo
+      .filter((item) => item.procedureId.trim())
+      .map((item) => ({
+        procedureId: item.procedureId,
+        ...(item.certificateId?.trim() ? { certificateId: item.certificateId.trim() } : {}),
+        ...(!item.certificateId?.trim()
+          ? { isolationTitle: (item.isolationTitle ?? "").trim() }
+          : {}),
+        extraPoints: item.extraPoints ?? [],
+        stepNa: item.stepNa ?? [],
+        crew: item.crew ?? [],
+        verifiers: item.verifiers ?? [],
+      })),
     gasTestingRequired: form.gasTestingRequired,
     gasTesting: form.gasTesting.filter((item) => (item.gasTestingCatalogueId ?? "").trim() || (item.parameter ?? "").trim()),
     executors: form.executors.filter((e) => (e.workforceUserId ?? "").trim()),
@@ -251,6 +265,13 @@ export function validateStep(form: PermitFormState, step: number): string[] {
     if (form.lototoRequired) {
       if (!form.lototo.some((item) => item.procedureId.trim())) {
         errors.push("Select at least one LOTOTO procedure");
+      }
+      for (const item of form.lototo) {
+        if (!item.procedureId.trim() || item.certificateId?.trim()) continue;
+        if (!item.isolationTitle?.trim()) {
+          errors.push("Give each new isolation a name");
+          break;
+        }
       }
     }
     if (

@@ -73,6 +73,8 @@ export type PermitPpeInput = {
 
 export type PermitLototoInput = {
   procedureId: string;
+  certificateId?: string;
+  isolationTitle?: string;
   extraPoints?: unknown[];
   stepNa?: unknown[];
   crew?: unknown[];
@@ -160,7 +162,11 @@ export type PermitDetail = {
     omittedControls?: string[] | null;
   }>;
   ppe: Array<{ ppeCatalogueId: string; quantity: number | null }>;
-  lototo?: Array<{ procedureId: string }>;
+  lototo?: Array<{
+    procedureId: string;
+    certificateId?: string | null;
+    isolationTitle?: string | null;
+  }>;
   gasTesting?: PermitGasTestingInput[];
   assets?: Array<{ assetId: string }>;
   executors: Array<{ workforceUserId: string; isPrimary: boolean | null }>;

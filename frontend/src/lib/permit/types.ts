@@ -118,6 +118,8 @@ export type PermitLototoInput = {
   procedureId: string;
   procedureVersionId?: string;
   certificateId?: string;
+  /** Name for a new isolation; ignored when certificateId is set. */
+  isolationTitle?: string;
   frozenAt?: string | null;
   extraPoints: PermitLototoExtraInput[];
   stepNa: PermitLototoStepNaInput[];

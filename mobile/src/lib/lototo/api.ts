@@ -16,6 +16,7 @@ export type IsolationCertificateListRow = {
     certificateNumber: string;
     title: string;
     status: string;
+    procedureId?: string | null;
   };
   assetName: string | null;
   locationName: string | null;

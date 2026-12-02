@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppSelect } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { FormField, fieldClassName } from "./form-field";
@@ -12,6 +12,7 @@ import {
   listIsolationCertificates,
   type IsolationCertificateListRow,
 } from "@/lib/lototo/certificates";
+import { defaultIsolationTitle } from "@/lib/permit/isolation-title";
 import type { PermitLototoInput } from "@/lib/permit/types";
 import type { WorkforceRecord } from "@/lib/workforce/types";
 import { X } from "lucide-react";
@@ -54,6 +55,7 @@ export function LototoAttachFields({
   index,
   procedures,
   people,
+  permitTitle,
   disabled,
   onChange,
   onRemove,
@@ -62,11 +64,14 @@ export function LototoAttachFields({
   index: number;
   procedures: LototoProcedureListItem[];
   people: WorkforceRecord[];
+  permitTitle: string;
   disabled: boolean;
   onChange: (next: PermitLototoInput) => void;
   onRemove: () => void;
 }) {
   const [certificates, setCertificates] = useState<IsolationCertificateListRow[]>([]);
+  const lastDefaultRef = useRef<string>("");
+
   useEffect(() => {
     let cancelled = false;
     void listIsolationCertificates()
@@ -81,6 +86,31 @@ export function LototoAttachFields({
     };
   }, []);
 
+  const procedure = procedures.find((row) => row.id === item.procedureId);
+  const creatingNew = Boolean(item.procedureId) && !(item.certificateId ?? "").trim();
+  const suggested = defaultIsolationTitle({
+    permitTitle,
+    procedureCode: procedure?.code,
+    procedureTitle: procedure?.title,
+  });
+
+  useEffect(() => {
+    if (!creatingNew || !item.procedureId || disabled) return;
+    const current = item.isolationTitle?.trim() ?? "";
+    const previousDefault = lastDefaultRef.current;
+    const untouched = !current || current === previousDefault;
+    // Customized names stay put; do not move the "last default" marker to the new suggestion.
+    if (!untouched) return;
+    if (current === suggested) {
+      lastDefaultRef.current = suggested;
+      return;
+    }
+    lastDefaultRef.current = suggested;
+    onChange({ ...item, isolationTitle: suggested });
+    // Intentionally sync when permit title / procedure / create-new mode changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creatingNew, item.procedureId, permitTitle, procedure?.code, procedure?.title, disabled]);
+
   const matches = certificates.filter(
     (row) => row.certificate.procedureId === item.procedureId && row.certificate.status !== "closed",
   );
@@ -92,20 +122,28 @@ export function LototoAttachFields({
           <MasterDataSelect
             id={`lototo-${index}`}
             value={item.procedureId}
-            options={procedures.map((procedure) => ({
-              id: procedure.id,
-              name: procedure.title,
-              code: procedure.code,
+            options={procedures.map((row) => ({
+              id: row.id,
+              name: row.title,
+              code: row.code,
             }))}
             disabled={disabled}
             placeholder="Select published procedure"
-            onChange={(procedureId) =>
+            onChange={(procedureId) => {
+              const next = procedures.find((row) => row.id === procedureId);
+              const nextDefault = defaultIsolationTitle({
+                permitTitle,
+                procedureCode: next?.code,
+                procedureTitle: next?.title,
+              });
+              lastDefaultRef.current = nextDefault;
               onChange({
                 ...item,
                 procedureId,
                 certificateId: "",
-              })
-            }
+                isolationTitle: nextDefault,
+              });
+            }}
           />
         </FormField>
         <Button
@@ -128,17 +166,50 @@ export function LototoAttachFields({
             className={fieldClassName}
             value={item.certificateId ?? ""}
             disabled={disabled}
-            onChange={(event) => onChange({ ...item, certificateId: event.target.value })}
+            onChange={(event) => {
+              const certificateId = event.target.value;
+              if (certificateId) {
+                onChange({ ...item, certificateId, isolationTitle: "" });
+                return;
+              }
+              const nextDefault = defaultIsolationTitle({
+                permitTitle,
+                procedureCode: procedure?.code,
+                procedureTitle: procedure?.title,
+              });
+              lastDefaultRef.current = nextDefault;
+              onChange({ ...item, certificateId: "", isolationTitle: nextDefault });
+            }}
           >
             <option value="">Create a new isolation when this permit is approved</option>
             {matches.map((row) => (
               <option key={row.certificate.id} value={row.certificate.id}>
-                {row.certificate.certificateNumber} · {certificateStatusLabel(row.certificate.status)} · {row.certificate.title}
+                {row.certificate.certificateNumber} · {certificateStatusLabel(row.certificate.status)} ·{" "}
+                {row.certificate.title}
               </option>
             ))}
           </AppSelect>
           <p className="text-xs text-muted-foreground">
-            Pick an existing isolation to share it. Apply steps already passed stay passed; this permit adds its own personal lock. Extra points are recorded on the isolation by the isolator.
+            Pick an existing isolation to share it. Apply steps already passed stay passed; this permit adds its own
+            personal lock. Extra points are recorded on the isolation by the isolator.
+          </p>
+        </FormField>
+      ) : null}
+
+      {creatingNew ? (
+        <FormField label="Isolation name" htmlFor={`lototo-title-${index}`} required>
+          <input
+            id={`lototo-title-${index}`}
+            className={fieldClassName}
+            value={item.isolationTitle ?? ""}
+            disabled={disabled}
+            maxLength={255}
+            required
+            onChange={(event) => onChange({ ...item, isolationTitle: event.target.value })}
+            placeholder={suggested}
+          />
+          <p className="text-xs text-muted-foreground">
+            This becomes the isolation title when the permit is approved. Edit it if the default is unclear.
           </p>
         </FormField>
       ) : null}

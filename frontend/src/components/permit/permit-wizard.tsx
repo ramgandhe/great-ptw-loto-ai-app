@@ -2428,6 +2428,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     index={index}
                     procedures={machineryLototo}
                     people={sodExecutorOptions}
+                    permitTitle={form.title}
                     disabled={!siteEditable || Boolean(item.frozenAt)}
                     onChange={(next) =>
                       edit((current) => ({

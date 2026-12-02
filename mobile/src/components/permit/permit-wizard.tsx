@@ -30,9 +30,10 @@ import * as DocumentPicker from "expo-document-picker";
 import { SelectField } from "@/components/ui/select-field";
 import { TemplateFormFill } from "@/components/permit/template-form-fill";
 import { applicableTemplates, missingFormAnswers, withPrefill, type TemplatePrefillSource } from "@/lib/permit/forms";
-import { listLototoProcedures } from "@/lib/lototo/api";
+import { listIsolationCertificates, listLototoProcedures, type IsolationCertificateListRow } from "@/lib/lototo/api";
 import type { LototoProcedureListItem } from "@/lib/lototo/types";
 import { gasDefaults, type GasDefault } from "@/lib/master-data/api";
+import { defaultIsolationTitle } from "@/lib/permit/isolation-title";
 import { placeLototoPlan } from "@/lib/permit/place-lototo";
 import { loadAssetDirectory, loadSiteDirectory, loadWorkLocationDirectory } from "@/lib/organisation/offline";
 import type { AssetRecord, PlaceSite, WorkLocationRecord } from "@/lib/place/api";
@@ -76,6 +77,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   );
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [assetProcedures, setAssetProcedures] = useState<LototoProcedureListItem[]>([]);
+  const [isolationCertificates, setIsolationCertificates] = useState<IsolationCertificateListRow[]>([]);
   const [gasOptions, setGasOptions] = useState<GasDefault[]>([]);
   const [sites, setSites] = useState<PlaceSite[]>([]);
   const [workLocations, setWorkLocations] = useState<WorkLocationRecord[]>([]);
@@ -85,6 +87,8 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   const [gasLimitError, setGasLimitError] = useState<string | null>(null);
   const [extraGas, setExtraGas] = useState({ parameter: "", unit: "", minimum: "", maximum: "" });
   const placeSelectionRef = useRef<string | null>(null);
+  /** Last auto-applied isolation title per procedure id (for smart refresh). */
+  const isolationDefaultRef = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     loadPermitFormOptions()
@@ -170,12 +174,15 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
       assets,
       assetIds: form.assetIds,
     });
+    isolationDefaultRef.current = new Map();
     setForm((current) => ({
       ...current,
       lototoRequired: plan.required,
       lototo: plan.required
         ? plan.procedureIds.map((procedureId) => ({
             procedureId,
+            certificateId: "",
+            isolationTitle: "",
             extraPoints: [],
             stepNa: [],
             crew: [],
@@ -184,6 +191,42 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
         : [],
     }));
   }, [placeSelectionKey, workLocations, assets, form.workLocationId, form.assetIds]);
+
+  useEffect(() => {
+    listIsolationCertificates()
+      .then(setIsolationCertificates)
+      .catch(() => setIsolationCertificates([]));
+  }, []);
+
+  const lototoProcedureKey = form.lototo.map((item) => item.procedureId).join(",");
+  useEffect(() => {
+    if (!form.lototoRequired) return;
+    setForm((current) => {
+      let changed = false;
+      const lototo = current.lototo.map((item) => {
+        if (item.certificateId?.trim() || !item.procedureId) return item;
+        const procedure = assetProcedures.find((row) => row.id === item.procedureId);
+        if (!procedure) return item;
+        const suggested = defaultIsolationTitle({
+          permitTitle: current.title,
+          procedureCode: procedure.code,
+          procedureTitle: procedure.title,
+        });
+        const previous = isolationDefaultRef.current.get(item.procedureId) ?? "";
+        const currentTitle = item.isolationTitle?.trim() ?? "";
+        const untouched = !currentTitle || currentTitle === previous;
+        if (!untouched) return item;
+        if (currentTitle === suggested) {
+          isolationDefaultRef.current.set(item.procedureId, suggested);
+          return item;
+        }
+        isolationDefaultRef.current.set(item.procedureId, suggested);
+        changed = true;
+        return { ...item, isolationTitle: suggested };
+      });
+      return changed ? { ...current, lototo } : current;
+    });
+  }, [form.title, form.lototoRequired, assetProcedures, lototoProcedureKey]);
 
   useEffect(() => {
     if (!form.workLocationId) {
@@ -821,29 +864,132 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               }
               value={form.lototoRequired}
               disabled={isReadOnly || (!form.workLocationId && form.assetIds.length === 0)}
-              onChange={(on) => setForm({ ...form, lototoRequired: on, lototo: on ? form.lototo : [] })}
+              onChange={(on) => {
+                if (!on) isolationDefaultRef.current = new Map();
+                setForm({ ...form, lototoRequired: on, lototo: on ? form.lototo : [] });
+              }}
             />
             {form.lototoRequired ? (
               assetProcedures.length === 0 ? (
                 <AppText variant="caption">No published LOTOTO procedures for this place.</AppText>
               ) : (
-                <ChoiceGroup
-                  label="Procedures"
-                  options={assetProcedures.map((plan) => ({ key: plan.id, label: plan.title }))}
-                  value={form.lototo.map((l) => l.procedureId).filter(Boolean)}
-                  disabled={isReadOnly}
-                  onChange={(id) =>
-                    setForm({
-                      ...form,
-                      lototo: toggleRow(form.lototo, "procedureId", id, {
-                        extraPoints: [],
-                        stepNa: [],
-                        crew: [],
-                        verifiers: [],
-                      }),
-                    })
-                  }
-                />
+                <View style={{ gap: tokens.space[3] }}>
+                  <ChoiceGroup
+                    label="Procedures"
+                    options={assetProcedures.map((plan) => ({ key: plan.id, label: `${plan.code} — ${plan.title}` }))}
+                    value={form.lototo.map((l) => l.procedureId).filter(Boolean)}
+                    disabled={isReadOnly}
+                    onChange={(id) => {
+                      const procedure = assetProcedures.find((row) => row.id === id);
+                      const removing = form.lototo.some((row) => row.procedureId === id);
+                      if (removing) {
+                        isolationDefaultRef.current.delete(id);
+                        setForm({
+                          ...form,
+                          lototo: toggleRow(form.lototo, "procedureId", id, {
+                            certificateId: "",
+                            isolationTitle: "",
+                            extraPoints: [],
+                            stepNa: [],
+                            crew: [],
+                            verifiers: [],
+                          }),
+                        });
+                        return;
+                      }
+                      const suggested = defaultIsolationTitle({
+                        permitTitle: form.title,
+                        procedureCode: procedure?.code,
+                        procedureTitle: procedure?.title,
+                      });
+                      isolationDefaultRef.current.set(id, suggested);
+                      setForm({
+                        ...form,
+                        lototo: toggleRow(form.lototo, "procedureId", id, {
+                          certificateId: "",
+                          isolationTitle: suggested,
+                          extraPoints: [],
+                          stepNa: [],
+                          crew: [],
+                          verifiers: [],
+                        }),
+                      });
+                    }}
+                  />
+                  {form.lototo
+                    .filter((item) => item.procedureId)
+                    .map((item) => {
+                      const procedure = assetProcedures.find((row) => row.id === item.procedureId);
+                      const matches = isolationCertificates.filter(
+                        (row) =>
+                          row.certificate.procedureId === item.procedureId && row.certificate.status !== "closed",
+                      );
+                      const creatingNew = !(item.certificateId ?? "").trim();
+                      return (
+                        <Card key={item.procedureId} style={{ gap: tokens.space[2] }}>
+                          <AppText variant="subheading">{procedure ? `${procedure.code} — ${procedure.title}` : "Procedure"}</AppText>
+                          <SelectField
+                            label="Existing isolation"
+                            value={item.certificateId || ""}
+                            options={[
+                              { value: "", label: "Create a new isolation when approved" },
+                              ...matches.map((row) => ({
+                                value: row.certificate.id,
+                                label: `${row.certificate.certificateNumber} · ${row.certificate.title}`,
+                              })),
+                            ]}
+                            placeholder="Create new"
+                            disabled={isReadOnly}
+                            onChange={(certificateId) => {
+                              if (certificateId) {
+                                setForm({
+                                  ...form,
+                                  lototo: form.lototo.map((row) =>
+                                    row.procedureId === item.procedureId
+                                      ? { ...row, certificateId, isolationTitle: "" }
+                                      : row,
+                                  ),
+                                });
+                                return;
+                              }
+                              const suggested = defaultIsolationTitle({
+                                permitTitle: form.title,
+                                procedureCode: procedure?.code,
+                                procedureTitle: procedure?.title,
+                              });
+                              isolationDefaultRef.current.set(item.procedureId, suggested);
+                              setForm({
+                                ...form,
+                                lototo: form.lototo.map((row) =>
+                                  row.procedureId === item.procedureId
+                                    ? { ...row, certificateId: "", isolationTitle: suggested }
+                                    : row,
+                                ),
+                              });
+                            }}
+                          />
+                          {creatingNew ? (
+                            <TextField
+                              label="Isolation name"
+                              required
+                              value={item.isolationTitle ?? ""}
+                              editable={!isReadOnly}
+                              maxLength={255}
+                              onChangeText={(isolationTitle) =>
+                                setForm({
+                                  ...form,
+                                  lototo: form.lototo.map((row) =>
+                                    row.procedureId === item.procedureId ? { ...row, isolationTitle } : row,
+                                  ),
+                                })
+                              }
+                              hint="Used as the isolation title when this permit is approved."
+                            />
+                          ) : null}
+                        </Card>
+                      );
+                    })}
+                </View>
               )
             ) : null}
             <ToggleRow

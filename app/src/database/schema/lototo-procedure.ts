@@ -195,6 +195,8 @@ export const permitLototoInstances = pgTable(
       .notNull()
       .references(() => lototoProcedureVersions.id, { onDelete: 'restrict' }),
     certificateId: uuid('certificate_id'),
+    /** Draft name for a new isolation; used as certificate title when issued. */
+    isolationTitle: varchar('isolation_title', { length: 255 }),
     frozenAt: timestamp('frozen_at', { withTimezone: true }),
     startedAt: timestamp('started_at', { withTimezone: true }),
     startedBy: uuid('started_by'),

@@ -61,6 +61,7 @@ export function emptyPermitLototo(procedureId: string, operatorId?: string): Per
   return {
     procedureId,
     certificateId: "",
+    isolationTitle: "",
     extraPoints: [],
     stepNa: [],
     crew: operatorId ? [{ workforceUserId: operatorId }] : [],
@@ -263,6 +264,7 @@ export function permitDetailToForm(detail: PermitDetail): PermitFormState {
               ...emptyPermitLototo(item.procedureId),
               frozenAt: item.frozenAt ?? null,
               certificateId: item.certificateId ?? "",
+              isolationTitle: item.isolationTitle ?? "",
               extraPoints: item.extraPoints ?? [],
               stepNa: item.stepNa ?? [],
               crew,
@@ -377,7 +379,9 @@ export function formToSavePayload(
       .filter((item) => item.procedureId.trim())
       .map((item) => ({
         procedureId: item.procedureId,
-        ...(item.certificateId ? { certificateId: item.certificateId } : {}),
+        ...(item.certificateId?.trim()
+          ? { certificateId: item.certificateId.trim() }
+          : { isolationTitle: (item.isolationTitle ?? "").trim() }),
         extraPoints: (item.extraPoints ?? [])
           .filter((point) => point.pointCode.trim())
           .map((point) => ({
@@ -586,6 +590,13 @@ export function validateStep(
     if (form.lototoRequired) {
       if (!form.lototo.some((item) => item.procedureId.trim())) {
         errors.push("Select at least one LOTOTO procedure");
+      }
+      for (const item of form.lototo) {
+        if (!item.procedureId.trim() || item.certificateId?.trim()) continue;
+        if (!item.isolationTitle?.trim()) {
+          errors.push("Give each new isolation a name");
+          break;
+        }
       }
     }
     if (form.gasTestingRequired) {

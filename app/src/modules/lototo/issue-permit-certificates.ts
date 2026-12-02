@@ -88,12 +88,13 @@ export async function issueCertificatesForApprovedPermit(
         throw new ConflictException('Publish the procedure before the permit can be approved');
       }
       const certificateNumber = await generateCertificateReference(tx, permit.tenantId);
+      const isolationTitle = instance.isolationTitle?.trim() || procedure.title;
       const [certificate] = await tx
         .insert(isolationCertificates)
         .values({
           tenantId: permit.tenantId,
           certificateNumber,
-          title: procedure.title,
+          title: isolationTitle,
           discipline: 'combined',
           status: 'draft',
           procedureId: procedure.id,

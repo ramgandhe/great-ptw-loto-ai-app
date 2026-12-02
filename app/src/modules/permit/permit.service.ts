@@ -175,6 +175,7 @@ export type PermitLototoDetail = {
   crew: Array<{ workforceUserId: string }>;
   verifiers: Array<{ workforceUserId: string }>;
   certificateId: string | null;
+  isolationTitle: string | null;
   verification: Array<{
     phase: string;
     result: string | null;
@@ -2016,6 +2017,7 @@ export class PermitService {
         .filter((row) => row.instanceId === instance.id)
         .map((row) => ({ workforceUserId: row.workforceUserId })),
       certificateId: instance.certificateId,
+      isolationTitle: instance.isolationTitle,
       verification: verificationRuns
         .filter((row) => row.instanceId === instance.id && row.signedName)
         .map((row) => ({
@@ -2126,6 +2128,16 @@ export class PermitService {
         throw new BadRequestException(`${certificate.certificateNumber} belongs to a different procedure`);
       }
     }
+    for (const item of lototoItems) {
+      if (item.certificateId) continue;
+      const title = item.isolationTitle?.trim() ?? '';
+      if (!title) {
+        throw new BadRequestException('Give each new isolation a name');
+      }
+      if (title.length > 255) {
+        throw new BadRequestException('Isolation name must be 255 characters or fewer');
+      }
+    }
 
     for (const item of lototoItems) {
       const procedure = byId.get(item.procedureId)!;
@@ -2136,6 +2148,7 @@ export class PermitService {
           procedureId: procedure.id,
           procedureVersionId: procedure.publishedVersionId!,
           certificateId: item.certificateId ?? null,
+          isolationTitle: item.certificateId ? null : (item.isolationTitle?.trim() || null),
           createdBy: userId,
           updatedBy: userId,
         })
