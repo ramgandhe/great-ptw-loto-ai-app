@@ -327,8 +327,8 @@ export function assignPhotosByPosition(
       code: 'UNASSIGNED',
       message:
         unassigned === 1
-          ? '1 photo could not be matched to a lockout point. Place it under Unassigned photos.'
-          : `${unassigned} photos could not be matched to a lockout point. Place them under Unassigned photos.`,
+          ? '1 photo could not be matched to a lockout point. Add it on the point if needed.'
+          : `${unassigned} photos could not be matched to a lockout point. Add them on the points if needed.`,
     });
   }
   return { refs, warnings };

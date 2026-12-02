@@ -13,7 +13,7 @@
 - Save draft may stay unlinked. When the place is missing, Save draft warns and can open short dialogs to add a work location, then optionally an asset; cancelling the asset step keeps the location only. Clearing the place fields and saving unlinks. Publish requires a linked place and does not open create dialogs.
 - Invalid enums from the model are cleared (or mapped to `other` for energy) with warnings.
 - A missing field does not stop the draft. The draft keeps what the PDF contained, and a warning names each blank the user should fill. A PDF with no code or title still opens a draft so the user can enter them.
-- Images: a cropped photo includes arrows drawn on it. It is attached to the lockout point on the same page whose label is closest to the photo. A picture that covers the page, and logos or icons, are not stored. A photo that is not beside a lockout point stays unassigned. Photos are not attached to sequence steps.
+- Images: a cropped photo includes arrows drawn on it. It is attached to the lockout point on the same page whose label is closest to the photo. A picture that covers the page, and logos or icons, are not stored. A photo that is not beside a lockout point is skipped (soft warning); the user can add it on the point later. Photos are not attached to sequence steps.
 - Model is configured by env. v1 default: `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`. The extraction module is the only caller.
 
 ## API

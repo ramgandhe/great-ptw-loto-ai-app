@@ -16,7 +16,6 @@ import { DATABASE_CONNECTION, Database } from '../../database/database.module';
 import {
   assets,
   lototoProcedurePdfImportJobs,
-  lototoProcedurePhotos,
   workLocations,
 } from '../../database/schema';
 import { StorageService } from '../../infrastructure/storage/storage.service';
@@ -234,22 +233,8 @@ export class LototoProcedurePdfImportService {
       const point = ref.pointCode
         ? draft?.lockoutPoints.find((item) => item.pointCode === ref.pointCode)
         : undefined;
-      if (point?.id) {
-        procedure = await this.procedureService.uploadPointPhoto(procedureId, point.id, file, user);
-        continue;
-      }
-      if (!draft?.id) continue;
-      const key = `${user.tenantId}/lototo/${procedureId}/unassigned/${randomUUID()}-${image.fileName}`;
-      await this.storageService.putObject(key, image.bytes, image.contentType, image.bytes.length);
-      await this.db.insert(lototoProcedurePhotos).values({
-        versionId: draft.id,
-        fileName: image.fileName,
-        contentType: image.contentType,
-        storageBucket: this.storageService.getBucket(),
-        storageKey: key,
-        createdBy: optionalUuid(user.id),
-        updatedBy: optionalUuid(user.id),
-      });
+      if (!point?.id) continue;
+      procedure = await this.procedureService.uploadPointPhoto(procedureId, point.id, file, user);
     }
   }
 

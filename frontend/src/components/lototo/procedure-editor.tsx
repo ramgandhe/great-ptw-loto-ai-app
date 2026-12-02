@@ -689,21 +689,6 @@ export function LototoProcedureEditor({
           <ProcedurePdfImport />
         </>
       ) : null}
-      {detail?.draftVersion?.unassignedPhotos?.length ? (
-        <section className="rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold">Unassigned photos</h2>
-          <p className="mt-1 text-sm text-muted-foreground">These came from the PDF and still need a point or step.</p>
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-            {detail.draftVersion.unassignedPhotos.map((photo) => (
-              <li key={photo.id} className="text-sm">
-                <img src={photo.url} alt={photo.fileName} className="mb-1 max-h-40 rounded-lg border border-border" />
-                {photo.fileName}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       <section className="grid gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">
         <h2 className="text-sm font-semibold sm:col-span-2">Procedure</h2>
         <label className="grid gap-1 text-sm">

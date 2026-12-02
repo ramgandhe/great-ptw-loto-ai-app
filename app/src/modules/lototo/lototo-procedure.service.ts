@@ -1047,20 +1047,10 @@ export class LototoProcedureService {
         };
       }),
     );
-    const unassignedPhotos = await Promise.all(
-      photos
-        .filter((row) => !row.lockoutPointId && !row.sequenceStepId)
-        .map(async (photo) => ({
-          id: photo.id,
-          fileName: photo.fileName,
-          url: await this.storageService.presignedGetObject(photo.storageKey, 3600),
-        })),
-    );
     return {
       lockoutPoints: points,
       sequenceSteps: steps,
       authorizedRoles: roles.map((row) => row.role),
-      unassignedPhotos,
     };
   }
 

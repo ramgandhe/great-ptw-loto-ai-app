@@ -256,7 +256,8 @@ describe('LOTOTO procedure PDF import HTTP', () => {
     expect(procedure.body.data.workLocationId).toBeNull();
     expect(procedure.body.data.draftVersion.lockoutPoints[0].pointCode).toBe('E-1');
     expect(procedure.body.data.draftVersion.lockoutPoints[0].photo?.url).toContain('memory://');
-    expect(procedure.body.data.draftVersion.unassignedPhotos).toHaveLength(1);
+    expect(procedure.body.data.draftVersion.unassignedPhotos).toBeUndefined();
+    expect(JSON.stringify(done.body.data.warnings)).toMatch(/photo could not be matched/i);
 
     const again = await startImport();
     await adminApp.get(LototoProcedurePdfImportService).process(again);
