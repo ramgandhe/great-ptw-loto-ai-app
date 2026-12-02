@@ -9,6 +9,7 @@ import { PersonalLocks } from "@/components/lototo/personal-locks";
 import { PermitReportDialog, downloadPermitReport } from "@/components/permit/permit-report-dialog";
 import { ErrorNote } from "@/components/safety/record-list";
 import { Button } from "@/components/ui/button";
+import { SegmentedToggle } from "@/components/ui/toggle-group";
 import { ApiError } from "@/lib/api";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
 import { hasAnyRole } from "@/lib/auth/rbac";
@@ -566,6 +567,7 @@ export function CertificateJob({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [secondApproverId, setSecondApproverId] = useState("");
+  const [sectionTab, setSectionTab] = useState<"work" | "locks" | "handover" | "longTerm" | "test">("work");
   const [reportOpen, setReportOpen] = useState(false);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
@@ -695,6 +697,20 @@ export function CertificateJob({ id }: { id: string }) {
       beforeStart &&
       certificate.options?.executionMode === "simple");
   const canReport = canGenerateIsolationCertificateReport(certificate.status);
+  const isolated = readyToRestore;
+  const custodyActive = certificate.status !== "draft" && certificate.status !== "pending_approval" && certificate.status !== "closed";
+  const hasBlindPoints = points.some((point) => point.method === "blind");
+  const homeLabel = restoring || readyToRestore ? "Restore" : isolating || beforeStart ? "Apply" : "Isolation";
+  const sectionOptions: { value: "work" | "locks" | "handover" | "longTerm" | "test"; label: string }[] = [
+    { value: "work", label: homeLabel },
+  ];
+  if (!beforeStart) sectionOptions.push({ value: "locks", label: "Personal locks" });
+  if (custodyActive && !beforeStart) sectionOptions.push({ value: "handover", label: "Handover" });
+  if (isolated) {
+    sectionOptions.push({ value: "longTerm", label: "Long-term isolation" });
+    sectionOptions.push({ value: "test", label: "Test" });
+  }
+  const activeSection = sectionOptions.some((option) => option.value === sectionTab) ? sectionTab : "work";
 
   return (
     <main className="flex flex-1 flex-col gap-6 px-4 pb-8 sm:px-8">
@@ -718,180 +734,215 @@ export function CertificateJob({ id }: { id: string }) {
         }
       />
       <ErrorNote message={error} />
-      <PersonalLocks certificateId={id} status={certificate.status} canOpen={canApply} />
-      <CertificateCustody certificateId={id} status={certificate.status} points={points} canWrite={canApply} />
       {points.length === 0 ? (
         <p className="text-sm text-muted-foreground">This certificate has no isolation points. Publish a procedure that includes a proof on every point, then start again.</p>
       ) : null}
-      {beforeStart && points.length > 0 ? (
-        <section className="grid max-w-3xl gap-4">
-          <p className="text-sm text-muted-foreground">
-            {simpleMode
-              ? `${points.length} points copied from the procedure. Complete them one by one.`
-              : `${points.length} points copied from the procedure. Apply them in order, then prove each one.`}
-          </p>
-          <SequenceGuidance steps={certificate.sequenceSteps ?? []} phase="apply" />
-          <PointSummary points={points} />
-          {canProve && certificate.options?.requireSecondApprovalBeforeIsolate ? (
-            <label className="grid max-w-md gap-1 text-sm">
-              <span className="font-medium">Second approver (user id)</span>
-              <input
-                className={FIELD}
-                value={secondApproverId}
-                onChange={(event) => setSecondApproverId(event.target.value)}
-                placeholder="Required by site rule before isolation starts"
-              />
-            </label>
-          ) : null}
-          {canProve ? (
-            <div>
-              <Button type="button" disabled={busy} onClick={() => void startIsolation()}>
-                {busy ? "Starting…" : "Start isolation"}
-              </Button>
+      {points.length > 0 ? (
+        <div className="grid gap-4">
+          <SegmentedToggle
+            label="Isolation sections"
+            value={activeSection}
+            onChange={setSectionTab}
+            options={sectionOptions}
+          />
+          {activeSection === "work" ? (
+            <div role="tabpanel" aria-label={homeLabel} className="grid max-w-3xl gap-4">
+              {beforeStart ? (
+                <section className="grid gap-4">
+                  <p className="text-sm text-muted-foreground">
+                    {simpleMode
+                      ? `${points.length} points copied from the procedure. Complete them one by one.`
+                      : `${points.length} points copied from the procedure. Apply them in order, then prove each one.`}
+                  </p>
+                  <SequenceGuidance steps={certificate.sequenceSteps ?? []} phase="apply" />
+                  <PointSummary points={points} />
+                  {canProve && certificate.options?.requireSecondApprovalBeforeIsolate ? (
+                    <label className="grid max-w-md gap-1 text-sm">
+                      <span className="font-medium">Second approver (user id)</span>
+                      <input
+                        className={FIELD}
+                        value={secondApproverId}
+                        onChange={(event) => setSecondApproverId(event.target.value)}
+                        placeholder="Required by site rule before isolation starts"
+                      />
+                    </label>
+                  ) : null}
+                  {canProve ? (
+                    <div>
+                      <Button type="button" disabled={busy} onClick={() => void startIsolation()}>
+                        {busy ? "Starting…" : "Start isolation"}
+                      </Button>
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+              {isolating && current ? (
+                <section className="grid gap-4">
+                  <div>
+                    <p className="text-lg font-semibold">Point {openIndex + 1} of {points.length}</p>
+                    <p className="text-sm text-muted-foreground">{proved} proved · {current.pointCode}</p>
+                  </div>
+                  {latestFail ? <p className="text-sm">The last proof on this point failed. Record a passing proof to move on.</p> : null}
+                  <SequenceGuidance steps={certificate.sequenceSteps ?? []} phase="apply" />
+                  <div className="rounded-xl border border-border bg-card p-4">
+                    <PointFacts point={current} />
+                  </div>
+                  {simpleMode ? (
+                    canApply ? (
+                      <SimpleCompleteForm
+                        key={current.id}
+                        point={current}
+                        busy={busy}
+                        requireEvidence={requireEvidence}
+                        onComplete={(payload) =>
+                          void run(async () => {
+                            const { evidence, ...body } = payload;
+                            if (evidence) await uploadCertificateEvidence(id, current.id, "apply", evidence);
+                            return completeSimpleCertificatePoint(id, current.id, body);
+                          })
+                        }
+                      />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Waiting for this point to be completed.</p>
+                    )
+                  ) : current.appliedAt ? (
+                    canProve ? (
+                      <ProofForm
+                        key={current.id}
+                        point={current}
+                        busy={busy}
+                        requireEvidence={requireEvidence}
+                        onRecord={(result, body) =>
+                          void run(async () => {
+                            const { evidence, ...payload } = body;
+                            if (evidence) await uploadCertificateEvidence(id, current.id, "proof", evidence);
+                            return recordCertificateProof(id, current.id, { result, ...payload });
+                          })
+                        }
+                      />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Applied. A prover records the result.</p>
+                    )
+                  ) : canApply ? (
+                    <ApplyForm
+                      key={current.id}
+                      point={current}
+                      busy={busy}
+                      requireEvidence={requireEvidence}
+                      onApply={(payload) =>
+                        void run(async () => {
+                          const { evidence, ...body } = payload;
+                          if (evidence) await uploadCertificateEvidence(id, current.id, "apply", evidence);
+                          return applyCertificatePoint(id, current.id, body);
+                        })
+                      }
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Waiting for this point to be applied.</p>
+                  )}
+                </section>
+              ) : null}
+              {isolating && !current ? (
+                <section className="grid gap-4">
+                  <p className="text-sm">Every point has a passing proof.</p>
+                  <PointSummary points={points} />
+                  {canProve ? (
+                    <div>
+                      <Button type="button" disabled={busy} onClick={() => void run(() => transitionIsolationCertificate(id, "isolated_verified").then(() => getIsolationCertificate(id)))}>
+                        {busy ? "Saving…" : "Mark isolated"}
+                      </Button>
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+              {readyToRestore ? (
+                <section className="grid gap-4">
+                  <p className="text-sm">Every point is proved. The plant stays isolated until restoration, and restoration waits until every attached permit has finished.</p>
+                  <SequenceGuidance steps={certificate.sequenceSteps ?? []} phase="remove" />
+                  <PointSummary points={points} />
+                  {canApply ? (
+                    <div>
+                      <Button type="button" disabled={busy} onClick={() => void run(() => transitionIsolationCertificate(id, "restoration_in_progress").then(() => getIsolationCertificate(id)))}>
+                        {busy ? "Starting…" : "Start restoration"}
+                      </Button>
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+              {restoring && nextRestore ? (
+                <section className="grid gap-4">
+                  <div>
+                    <p className="text-lg font-semibold">Restore {nextRestore.pointCode}</p>
+                    <p className="text-sm text-muted-foreground">{nextRestore.restoreAction || "Return this device to its normal position and remove the lock."}</p>
+                  </div>
+                  <SequenceGuidance steps={certificate.sequenceSteps ?? []} phase="remove" />
+                  <div className="rounded-xl border border-border bg-card p-4">
+                    <PointFacts point={nextRestore} />
+                  </div>
+                  {canApply ? (
+                    <RestoreForm
+                      busy={busy}
+                      requireEvidence={requireEvidence}
+                      simple={simpleMode}
+                      onRestore={(payload) =>
+                        void run(async () => {
+                          if (payload.evidence) await uploadCertificateEvidence(id, nextRestore.id, "restore", payload.evidence);
+                          return restoreCertificatePoint(id, nextRestore.id, {
+                            confirmed: payload.confirmed,
+                            comment: payload.comment,
+                          });
+                        })
+                      }
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Waiting for the isolation authority to restore this point.</p>
+                  )}
+                </section>
+              ) : null}
+              {restoring && !nextRestore ? (
+                <section className="grid gap-4">
+                  <p className="text-sm">Every point is back in its normal position.</p>
+                  <PointSummary points={points} />
+                  {canApply ? (
+                    <div>
+                      <Button type="button" disabled={busy} onClick={() => void run(() => transitionIsolationCertificate(id, "restored_verified").then(() => getIsolationCertificate(id)))}>
+                        {busy ? "Saving…" : "Mark restored"}
+                      </Button>
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+              {!beforeStart && !isolating && !readyToRestore && !restoring ? (
+                <section className="grid gap-4">
+                  <PointSummary points={points} />
+                </section>
+              ) : null}
+              {hasBlindPoints ? (
+                <CertificateCustody certificateId={id} status={certificate.status} points={points} canWrite={canApply} panel="blinds" />
+              ) : null}
             </div>
           ) : null}
-        </section>
-      ) : null}
-      {isolating && current ? (
-        <section className="grid max-w-3xl gap-4">
-          <div>
-            <p className="text-lg font-semibold">Point {openIndex + 1} of {points.length}</p>
-            <p className="text-sm text-muted-foreground">{proved} proved · {current.pointCode}</p>
-          </div>
-          {latestFail ? <p className="text-sm">The last proof on this point failed. Record a passing proof to move on.</p> : null}
-          <SequenceGuidance steps={certificate.sequenceSteps ?? []} phase="apply" />
-          <div className="rounded-xl border border-border bg-card p-4">
-            <PointFacts point={current} />
-          </div>
-          {simpleMode ? (
-            canApply ? (
-              <SimpleCompleteForm
-                key={current.id}
-                point={current}
-                busy={busy}
-                requireEvidence={requireEvidence}
-                onComplete={(payload) =>
-                  void run(async () => {
-                    const { evidence, ...body } = payload;
-                    if (evidence) await uploadCertificateEvidence(id, current.id, "apply", evidence);
-                    return completeSimpleCertificatePoint(id, current.id, body);
-                  })
-                }
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">Waiting for this point to be completed.</p>
-            )
-          ) : current.appliedAt ? (
-            canProve ? (
-              <ProofForm
-                key={current.id}
-                point={current}
-                busy={busy}
-                requireEvidence={requireEvidence}
-                onRecord={(result, body) =>
-                  void run(async () => {
-                    const { evidence, ...payload } = body;
-                    if (evidence) await uploadCertificateEvidence(id, current.id, "proof", evidence);
-                    return recordCertificateProof(id, current.id, { result, ...payload });
-                  })
-                }
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">Applied. A prover records the result.</p>
-            )
-          ) : canApply ? (
-            <ApplyForm
-              key={current.id}
-              point={current}
-              busy={busy}
-              requireEvidence={requireEvidence}
-              onApply={(payload) =>
-                void run(async () => {
-                  const { evidence, ...body } = payload;
-                  if (evidence) await uploadCertificateEvidence(id, current.id, "apply", evidence);
-                  return applyCertificatePoint(id, current.id, body);
-                })
-              }
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">Waiting for this point to be applied.</p>
-          )}
-        </section>
-      ) : null}
-      {isolating && !current && points.length > 0 ? (
-        <section className="grid max-w-3xl gap-4">
-          <p className="text-sm">Every point has a passing proof.</p>
-          <PointSummary points={points} />
-          {canProve ? (
-            <div>
-              <Button type="button" disabled={busy} onClick={() => void run(() => transitionIsolationCertificate(id, "isolated_verified").then(() => getIsolationCertificate(id)))}>
-                {busy ? "Saving…" : "Mark isolated"}
-              </Button>
+          {activeSection === "locks" ? (
+            <div role="tabpanel" aria-label="Personal locks">
+              <PersonalLocks certificateId={id} status={certificate.status} canOpen={canApply} showEmpty />
             </div>
           ) : null}
-        </section>
-      ) : null}
-      {readyToRestore && points.length > 0 ? (
-        <section className="grid max-w-3xl gap-4">
-          <p className="text-sm">Every point is proved. The plant stays isolated until restoration, and restoration waits until every attached permit has finished.</p>
-          <SequenceGuidance steps={certificate.sequenceSteps ?? []} phase="remove" />
-          <PointSummary points={points} />
-          {canApply ? (
-            <div>
-              <Button type="button" disabled={busy} onClick={() => void run(() => transitionIsolationCertificate(id, "restoration_in_progress").then(() => getIsolationCertificate(id)))}>
-                {busy ? "Starting…" : "Start restoration"}
-              </Button>
+          {activeSection === "handover" ? (
+            <div role="tabpanel" aria-label="Handover">
+              <CertificateCustody certificateId={id} status={certificate.status} points={points} canWrite={canApply} panel="handover" />
             </div>
           ) : null}
-        </section>
-      ) : null}
-      {restoring && nextRestore ? (
-        <section className="grid max-w-3xl gap-4">
-          <div>
-            <p className="text-lg font-semibold">Restore {nextRestore.pointCode}</p>
-            <p className="text-sm text-muted-foreground">{nextRestore.restoreAction || "Return this device to its normal position and remove the lock."}</p>
-          </div>
-          <SequenceGuidance steps={certificate.sequenceSteps ?? []} phase="remove" />
-          <div className="rounded-xl border border-border bg-card p-4">
-            <PointFacts point={nextRestore} />
-          </div>
-          {canApply ? (
-            <RestoreForm
-              busy={busy}
-              requireEvidence={requireEvidence}
-              simple={simpleMode}
-              onRestore={(payload) =>
-                void run(async () => {
-                  if (payload.evidence) await uploadCertificateEvidence(id, nextRestore.id, "restore", payload.evidence);
-                  return restoreCertificatePoint(id, nextRestore.id, {
-                    confirmed: payload.confirmed,
-                    comment: payload.comment,
-                  });
-                })
-              }
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">Waiting for the isolation authority to restore this point.</p>
-          )}
-        </section>
-      ) : null}
-      {restoring && !nextRestore && points.length > 0 ? (
-        <section className="grid max-w-3xl gap-4">
-          <p className="text-sm">Every point is back in its normal position.</p>
-          <PointSummary points={points} />
-          {canApply ? (
-            <div>
-              <Button type="button" disabled={busy} onClick={() => void run(() => transitionIsolationCertificate(id, "restored_verified").then(() => getIsolationCertificate(id)))}>
-                {busy ? "Saving…" : "Mark restored"}
-              </Button>
+          {activeSection === "longTerm" ? (
+            <div role="tabpanel" aria-label="Long-term isolation">
+              <CertificateCustody certificateId={id} status={certificate.status} points={points} canWrite={canApply} panel="longTerm" />
             </div>
           ) : null}
-        </section>
-      ) : null}
-      {!beforeStart && !isolating && !readyToRestore && !restoring && points.length > 0 ? (
-        <section className="grid max-w-3xl gap-4">
-          <PointSummary points={points} />
-        </section>
+          {activeSection === "test" ? (
+            <div role="tabpanel" aria-label="Test">
+              <CertificateCustody certificateId={id} status={certificate.status} points={points} canWrite={canApply} panel="test" />
+            </div>
+          ) : null}
+        </div>
       ) : null}
       </div>
       <IsolationPrint certificate={certificate} points={points} place={place} />

@@ -29,10 +29,13 @@ export function PersonalLocks({
   certificateId,
   status,
   canOpen,
+  showEmpty = false,
 }: {
   certificateId: string;
   status: string;
   canOpen: boolean;
+  /** When true, show a quiet note if personal locks are not required (tabbed jobs). */
+  showEmpty?: boolean;
 }) {
   const { profile } = useAuthProfile();
   const [detail, setDetail] = useState<PersonalLocks | null>(null);
@@ -89,7 +92,11 @@ export function PersonalLocks({
   if (!detail) return error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null;
   const shared =
     detail.personCount >= 2 || (detail.attachedPermitCount ?? 0) >= 2 || Boolean(detail.lockbox);
-  if (!shared) return null;
+  if (!shared) {
+    return showEmpty ? (
+      <p className="text-sm text-muted-foreground">Personal locks are not required for this isolation.</p>
+    ) : null;
+  }
 
   const mine = detail.locks.find((lock) => lock.workforceUserId === profile?.id && !lock.removedAt);
   const stillOn = detail.locks.filter((lock) => !lock.removedAt);
@@ -100,7 +107,7 @@ export function PersonalLocks({
   return (
     <section className="grid max-w-3xl gap-3 rounded-xl border border-border bg-card p-4">
       <div>
-        <h2 className="text-sm font-semibold">Personal locks</h2>
+        {showEmpty ? null : <h2 className="text-sm font-semibold">Personal locks</h2>}
         <p className="text-sm text-muted-foreground">
           The device lock stays on the plant until restoration. Each person adds their own lock, and takes it off when they are clear.
         </p>

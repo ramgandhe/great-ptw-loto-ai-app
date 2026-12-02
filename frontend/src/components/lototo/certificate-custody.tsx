@@ -23,17 +23,23 @@ import type { IsolationCertificatePoint } from "@/lib/lototo/certificates";
 const FIELD =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
+export type CustodyPanel = "blinds" | "test" | "handover" | "longTerm";
+
 export function CertificateCustody({
   certificateId,
   status,
   points,
   canWrite,
+  panel,
 }: {
   certificateId: string;
   status: string;
   points: IsolationCertificatePoint[];
   canWrite: boolean;
+  /** When set, only that custody block is shown (for tabbed isolation jobs). */
+  panel?: CustodyPanel;
 }) {
+  const show = (key: CustodyPanel) => !panel || panel === key;
   const { profile } = useAuthProfile();
   const blindPoints = points.filter((point) => point.method === "blind");
   const isolated = status === "isolated_verified" || status === "sanction_for_test";
@@ -53,29 +59,44 @@ export function CertificateCustody({
   const [ltiReason, setLtiReason] = useState("");
   const [interval, setInterval] = useState("30");
   const [walkNotes, setWalkNotes] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  const needsCustody = show("test") || show("handover") || show("longTerm");
+  const needsBlinds = show("blinds") && blindPoints.length > 0;
 
   function load() {
-    const jobs: Array<Promise<unknown>> = [
-      getCustody(certificateId).then((next) => {
-        setCustody(next);
-        setLongTerm(next.isLongTerm);
-        setLtiReason(next.ltiReason ?? "");
-        setInterval(String(next.ltiAuditIntervalDays || 30));
-      }),
-    ];
-    if (blindPoints.length > 0) jobs.push(listBlinds(certificateId).then(setBlinds));
+    const jobs: Array<Promise<unknown>> = [];
+    if (needsCustody) {
+      jobs.push(
+        getCustody(certificateId).then((next) => {
+          setCustody(next);
+          setLongTerm(next.isLongTerm);
+          setLtiReason(next.ltiReason ?? "");
+          setInterval(String(next.ltiAuditIntervalDays || 30));
+        }),
+      );
+    }
+    if (needsBlinds) jobs.push(listBlinds(certificateId).then(setBlinds));
     return Promise.all(jobs);
   }
 
   useEffect(() => {
     let cancelled = false;
-    load().catch((err) => {
-      if (!cancelled) setError(err instanceof ApiError ? err.message : "Isolation details could not be loaded.");
-    });
+    setLoaded(false);
+    load()
+      .then(() => {
+        if (!cancelled) setLoaded(true);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoaded(true);
+          setError(err instanceof ApiError ? err.message : "Isolation details could not be loaded.");
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [certificateId, blindPoints.length]);
+  }, [certificateId, blindPoints.length, needsCustody, needsBlinds]);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);
@@ -92,13 +113,24 @@ export function CertificateCustody({
 
   const openTest = custody?.tests.find((test) => test.status === "in_test");
   const active = status !== "draft" && status !== "pending_approval" && status !== "closed";
+  const panelWaiting = Boolean(panel) && !loaded && !error;
+  const panelEmpty =
+    Boolean(panel) &&
+    loaded &&
+    !error &&
+    ((panel === "blinds" && blindPoints.length === 0) ||
+      (panel === "test" && !isolated) ||
+      (panel === "handover" && !(active && custody)) ||
+      (panel === "longTerm" && !(active && custody)));
 
   return (
     <div className="grid max-w-3xl gap-4">
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      {blindPoints.length > 0 ? (
+      {panelWaiting ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+      {panelEmpty ? <p className="text-sm text-muted-foreground">Nothing to show for this section yet.</p> : null}
+      {show("blinds") && blindPoints.length > 0 ? (
         <section className="grid gap-3 rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold">Blinds</h2>
+          {panel ? null : <h2 className="text-sm font-semibold">Blinds</h2>}
           <p className="text-sm text-muted-foreground">Restoration stays blocked while a blind is installed.</p>
           <ul className="grid gap-1 text-sm">
             {blinds.map((blind) => (
@@ -151,9 +183,9 @@ export function CertificateCustody({
           ) : null}
         </section>
       ) : null}
-      {isolated ? (
+      {show("test") && isolated ? (
         <section className="grid gap-3 rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold">Test</h2>
+          {panel ? null : <h2 className="text-sm font-semibold">Test</h2>}
           <p className="text-sm text-muted-foreground">The isolation stays Isolated while a test is open.</p>
           {openTest ? (
             canWrite ? (
@@ -241,9 +273,9 @@ export function CertificateCustody({
           ) : null}
         </section>
       ) : null}
-      {active && custody ? (
+      {show("handover") && active && custody ? (
         <section className="grid gap-3 rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold">Handover</h2>
+          {panel ? null : <h2 className="text-sm font-semibold">Handover</h2>}
           {custody.authorityId === profile?.id ? (
             <p className="text-sm text-muted-foreground">Someone else accepts this isolation after the joint inspection.</p>
           ) : canWrite ? (
@@ -271,9 +303,9 @@ export function CertificateCustody({
           )}
         </section>
       ) : null}
-      {active && custody ? (
+      {show("longTerm") && active && custody ? (
         <section className="grid gap-3 rounded-xl border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold">Long-term isolation</h2>
+          {panel ? null : <h2 className="text-sm font-semibold">Long-term isolation</h2>}
           <p className="text-sm text-muted-foreground">
             {custody.isLongTerm
               ? `Walk every ${custody.ltiAuditIntervalDays} days.${custody.nextAuditDueDate ? ` Next walk ${custody.nextAuditDueDate.slice(0, 10)}.` : ""} A missed reminder leaves the status unchanged.`

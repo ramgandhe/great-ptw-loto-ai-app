@@ -8,6 +8,7 @@ type WorkPauseFormProps = {
   work: WorkCycleSnapshot;
   disabled?: boolean;
   isSubmitting?: boolean;
+  hideTitle?: boolean;
   onSubmit: (payload: {
     summary: string;
     checklist: Record<string, boolean>;
@@ -18,7 +19,7 @@ type WorkPauseFormProps = {
   }) => Promise<void>;
 };
 
-export function WorkPauseForm({ work, disabled, isSubmitting, onSubmit }: WorkPauseFormProps) {
+export function WorkPauseForm({ work, disabled, isSubmitting, hideTitle, onSubmit }: WorkPauseFormProps) {
   const items = work.pauseTemplate.items;
   const [summary, setSummary] = useState("");
   const [notes, setNotes] = useState("");
@@ -57,7 +58,7 @@ export function WorkPauseForm({ work, disabled, isSubmitting, onSubmit }: WorkPa
         });
       }}
     >
-      <h2 className="text-sm font-semibold">Pause work</h2>
+      {hideTitle ? null : <h2 className="text-sm font-semibold">Pause work</h2>}
       <p className="text-xs text-muted-foreground">
         Full leave-safe package (not shift handover). Work stays on this permit; resume before progress or complete.
       </p>

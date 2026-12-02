@@ -55,11 +55,14 @@ import { DayCycleBadge } from "@/components/multi-day/day-cycle-badge";
 import { MultiDayPolicySummary } from "@/components/multi-day/multi-day-policy-summary";
 import { PermitStatusBadge } from "@/components/permit/permit-status-badge";
 import { Button } from "@/components/ui/button";
+import { SegmentedToggle } from "@/components/ui/toggle-group";
 import { toast } from "@/components/ui/toast";
 import type { DayCycleSnapshot } from "@/lib/multi-day/types";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
 import { hasAnyRole } from "@/lib/auth/rbac";
+
+type ExecutionSectionTab = "progress" | "pause" | "handover" | "time" | "activity";
 
 const START_RESUME_ROLES = [
   "permit-operator",
@@ -118,12 +121,25 @@ export default function PermitExecutionPage() {
   const [detailsCorrect, setDetailsCorrect] = useState(false);
   const [completeComment, setCompleteComment] = useState("");
   const [completeEvidence, setCompleteEvidence] = useState<File | null>(null);
+  const [sectionTab, setSectionTab] = useState<ExecutionSectionTab>("progress");
   const [completeChecklist, setCompleteChecklist] = useState({
     workDescribedComplete: false,
     procedureFollowed: false,
     lototoDone: false,
     gasTestingDone: false,
   });
+
+  const pendingHandoverId = handovers.find((row) => row.status === "pending_acceptance")?.id ?? null;
+  useEffect(() => {
+    if (pendingHandoverId) setSectionTab("handover");
+  }, [pendingHandoverId]);
+
+  const pauseRequired =
+    workCycle?.workUiState === "in_progress" &&
+    ((workCycle.missingPriorSecureDates?.length ?? 0) > 0 || workCycle.pastCutoff === true);
+  useEffect(() => {
+    if (pauseRequired) setSectionTab("pause");
+  }, [pauseRequired]);
 
   async function loadData() {
     const permitDetail = await getPermit(permitId);
@@ -561,6 +577,30 @@ export default function PermitExecutionPage() {
     !pendingHandover &&
     Boolean(profile) &&
     (!handovers[0]?.custodyHeldBy || handovers[0].custodyHeldBy === profile?.id);
+  const showPauseTab = isActive && workInProgress && canWriteProgress;
+  const showHandoverTab = isActive || isSuspended;
+  const showTimeTab = isActive || isSuspended;
+  const sectionOptions: { value: ExecutionSectionTab; label: string; count?: number }[] = [
+    { value: "progress", label: "Recent progress" },
+  ];
+  if (showPauseTab) sectionOptions.push({ value: "pause", label: "Pause work" });
+  if (showHandoverTab) {
+    sectionOptions.push({
+      value: "handover",
+      label: "Shift handover",
+      count: pendingHandover ? 1 : undefined,
+    });
+  }
+  if (showTimeTab) sectionOptions.push({ value: "time", label: "Time requests" });
+  sectionOptions.push({ value: "activity", label: "Activity log" });
+  const fallbackSection: ExecutionSectionTab = pendingHandover
+    ? "handover"
+    : workWriteBlocked && showPauseTab
+      ? "pause"
+      : "progress";
+  const activeSection = sectionOptions.some((option) => option.value === sectionTab)
+    ? sectionTab
+    : fallbackSection;
 
   return (
     <PermitPageShell>
@@ -744,14 +784,22 @@ export default function PermitExecutionPage() {
           {isActive && workInProgress && canWriteProgress ? (
             <>
               {lateSecureBlocked ? (
-                <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">
-                  Progress, evidence, and complete are blocked until you pause. Missed days: {missedSecureDates.join(", ")}.
-                </p>
+                <div className="grid gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">
+                  <p>Progress, evidence, and complete are blocked until you pause. Missed days: {missedSecureDates.join(", ")}.</p>
+                  <button type="button" className="justify-self-start font-medium underline underline-offset-4" onClick={() => setSectionTab("pause")}>
+                    Open Pause work
+                  </button>
+                </div>
               ) : null}
               {cutoffBlocked ? (
-                <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">
-                  The operational day cut-off has passed. Pause and leave the area safe before logging more progress or completing. This pause does not close the day unless it is still open tomorrow.
-                </p>
+                <div className="grid gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">
+                  <p>
+                    The operational day cut-off has passed. Pause and leave the area safe before logging more progress or completing. This pause does not close the day unless it is still open tomorrow.
+                  </p>
+                  <button type="button" className="justify-self-start font-medium underline underline-offset-4" onClick={() => setSectionTab("pause")}>
+                    Open Pause work
+                  </button>
+                </div>
               ) : null}
               <section className="grid gap-3">
                 <h2 className="text-sm font-semibold">Add progress update</h2>
@@ -785,6 +833,12 @@ export default function PermitExecutionPage() {
                     {isSubmitting ? "Saving..." : "Save progress"}
                   </Button>
                 </form>
+                {progress.length > 0 ? (
+                  <div className="grid gap-1.5 rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
+                    <p className="text-xs font-medium text-muted-foreground">Latest</p>
+                    <ProgressFeed items={progress.slice().reverse().slice(0, 2)} />
+                  </div>
+                ) : null}
               </section>
 
               <section className="grid gap-3">
@@ -814,22 +868,6 @@ export default function PermitExecutionPage() {
                   </div>
                 ) : null}
               </section>
-
-              {workCycle ? (
-                <WorkPauseForm
-                  work={workCycle}
-                  disabled={!canRunThisPermit}
-                  isSubmitting={isSubmitting}
-                  onSubmit={handlePauseWork}
-                />
-              ) : (
-                <section className="rounded-lg border border-border p-4">
-                  <h2 className="text-sm font-semibold">Pause work</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Work cycle could not be loaded. Refresh the page before pausing.
-                  </p>
-                </section>
-              )}
 
               {canComplete || completeOff ? (
                 <section className="grid gap-3 rounded-lg border border-border p-4">
@@ -905,54 +943,84 @@ export default function PermitExecutionPage() {
             </>
           ) : null}
 
-          <section className="grid gap-3">
-            <h2 className="text-sm font-semibold">Recent progress</h2>
-            <ProgressFeed items={progress.slice().reverse().slice(0, 5)} />
-          </section>
-
-          {(isActive || isSuspended) ? (
-            <section className="grid gap-3">
-              <h2 className="text-sm font-semibold">Shift handover</h2>
-              <p className="text-xs text-muted-foreground">
-                Separate from Pause. Use Pause to leave the job safe; use handover to transfer shift custody.
-                Accepting may require LOTOTO custody acknowledgement when isolations remain open.
-              </p>
-              {canCreateHandover ? (
-                <HandoverForm
-                  permitId={permitId}
-                  progressRecords={[]}
-                  executorIds={handoverExecutorIds}
-                  currentUserId={profile?.id}
-                  hideTitle
-                  onSaved={() => void loadData()}
-                />
-              ) : null}
-              <HandoverList
-                permitId={permitId}
-                handovers={handovers}
-                currentUserId={profile?.id}
-                onChanged={() => void loadData()}
-              />
-            </section>
-          ) : null}
-
-          {(isActive || isSuspended) && detail?.multiDay?.isMultiDay ? (
-            <DayRecordHistory
-              pauses={(workCycle?.history ?? []).filter((row) => row.kind === "paused")}
-              secures={daySecures}
-              reopens={reopenHistory}
-              handovers={handovers}
+          <div className="grid gap-4">
+            <SegmentedToggle
+              label="Execution sections"
+              value={activeSection}
+              onChange={(value) => setSectionTab(value)}
+              options={sectionOptions}
             />
-          ) : null}
-
-          {isActive || isSuspended ? (
-            <TimeRequests permitId={permitId} onUpdated={() => void loadData()} />
-          ) : null}
-
-          <section className="grid gap-3">
-            <h2 className="text-sm font-semibold">Activity log</h2>
-            <ActivityLog execution={execution} progress={progress} evidence={evidence} />
-          </section>
+            {activeSection === "progress" ? (
+              <section role="tabpanel" aria-label="Recent progress" className="grid gap-3">
+                {progress.length > 0 ? (
+                  <ProgressFeed items={progress.slice().reverse().slice(0, 5)} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">No progress updates yet.</p>
+                )}
+              </section>
+            ) : null}
+            {activeSection === "pause" ? (
+              <div role="tabpanel" aria-label="Pause work">
+                {workCycle ? (
+                  <WorkPauseForm
+                    work={workCycle}
+                    disabled={!canRunThisPermit}
+                    isSubmitting={isSubmitting}
+                    hideTitle
+                    onSubmit={handlePauseWork}
+                  />
+                ) : (
+                  <section className="rounded-lg border border-border p-4">
+                    <p className="text-sm text-muted-foreground">
+                      Work cycle could not be loaded. Refresh the page before pausing.
+                    </p>
+                  </section>
+                )}
+              </div>
+            ) : null}
+            {activeSection === "handover" ? (
+              <section role="tabpanel" aria-label="Shift handover" className="grid gap-3">
+                <p className="text-xs text-muted-foreground">
+                  Separate from Pause. Use Pause to leave the job safe; use handover to transfer shift custody.
+                  Accepting may require LOTOTO custody acknowledgement when isolations remain open.
+                </p>
+                {canCreateHandover ? (
+                  <HandoverForm
+                    permitId={permitId}
+                    progressRecords={[]}
+                    executorIds={handoverExecutorIds}
+                    currentUserId={profile?.id}
+                    hideTitle
+                    onSaved={() => void loadData()}
+                  />
+                ) : null}
+                <HandoverList
+                  permitId={permitId}
+                  handovers={handovers}
+                  currentUserId={profile?.id}
+                  onChanged={() => void loadData()}
+                />
+                {detail?.multiDay?.isMultiDay ? (
+                  <DayRecordHistory
+                    pauses={(workCycle?.history ?? []).filter((row) => row.kind === "paused")}
+                    secures={daySecures}
+                    reopens={reopenHistory}
+                    handovers={handovers}
+                  />
+                ) : null}
+              </section>
+            ) : null}
+            {activeSection === "time" ? (
+              <div role="tabpanel" aria-label="Time requests">
+                <TimeRequests permitId={permitId} onUpdated={() => void loadData()} />
+              </div>
+            ) : null}
+            {activeSection === "activity" ? (
+              <section role="tabpanel" aria-label="Activity log" className="grid gap-3">
+                <ActivityLog execution={execution} progress={progress} evidence={evidence} />
+              </section>
+            ) : null}
+          </div>
         </>
       )}
 
