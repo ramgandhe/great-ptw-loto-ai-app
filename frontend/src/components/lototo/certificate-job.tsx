@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { FileText } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { CertificateCustody } from "@/components/lototo/certificate-custody";
 import { IsolationPrint, IsolationPrintButtons } from "@/components/lototo/certificate-print";
 import { PersonalLocks } from "@/components/lototo/personal-locks";
+import { PermitReportDialog, downloadPermitReport } from "@/components/permit/permit-report-dialog";
 import { ErrorNote } from "@/components/safety/record-list";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
@@ -12,11 +14,14 @@ import { useAuthProfile } from "@/lib/auth/auth-profile-context";
 import { hasAnyRole } from "@/lib/auth/rbac";
 import { ENERGY_SOURCE_OPTIONS } from "@/lib/lototo/form-options";
 import { ISOLATION_METHODS, PROOF_LABELS } from "@/lib/lototo/point-fields";
+import { permitReportOpenPlan } from "@/lib/permit/report-view";
 import {
   CERTIFICATE_WRITE_ROLES,
   applyCertificatePoint,
+  canGenerateIsolationCertificateReport,
   certificateStatusLabel,
   completeSimpleCertificatePoint,
+  fetchIsolationCertificateReport,
   getIsolationCertificate,
   pointPassed,
   recordCertificateProof,
@@ -561,12 +566,25 @@ export function CertificateJob({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [secondApproverId, setSecondApproverId] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportFile, setReportFile] = useState<{ url: string; fileName: string } | null>(null);
+  const reportBusy = useRef(false);
+  const reportKey = useRef<string | null>(null);
+  const reportUrl = useRef<string | null>(null);
 
   useEffect(() => {
     getIsolationCertificate(id)
       .then(setCertificate)
       .catch((err) => setError(err instanceof ApiError ? err.message : "This isolation could not be loaded."));
   }, [id]);
+
+  useEffect(() => {
+    return () => {
+      if (reportUrl.current) URL.revokeObjectURL(reportUrl.current);
+    };
+  }, []);
 
   async function run(action: () => Promise<IsolationCertificate>) {
     setBusy(true);
@@ -607,6 +625,45 @@ export function CertificateJob({ id }: { id: string }) {
     }
   }
 
+  async function openReport() {
+    if (!certificate) return;
+    const key = `${certificate.id}:${certificate.status}:${certificate.updatedAt ?? ""}`;
+    const plan = permitReportOpenPlan({
+      currentKey: reportKey.current,
+      hasFile: Boolean(reportFile),
+      nextKey: key,
+      busy: reportBusy.current,
+    });
+    if (plan === "reuse") {
+      setReportError(null);
+      setReportOpen(true);
+      return;
+    }
+    if (plan === "wait") return;
+    reportBusy.current = true;
+    if (reportFile) {
+      URL.revokeObjectURL(reportFile.url);
+      reportUrl.current = null;
+      setReportFile(null);
+    }
+    setReportOpen(true);
+    setReportLoading(true);
+    setReportError(null);
+    try {
+      const file = await fetchIsolationCertificateReport(certificate.id);
+      if (reportUrl.current) URL.revokeObjectURL(reportUrl.current);
+      const url = URL.createObjectURL(file.blob);
+      reportUrl.current = url;
+      reportKey.current = key;
+      setReportFile({ url, fileName: file.fileName });
+    } catch (err) {
+      setReportError(err instanceof ApiError ? err.message : "The isolation report could not be generated.");
+    } finally {
+      reportBusy.current = false;
+      setReportLoading(false);
+    }
+  }
+
   if (!certificate) {
     return (
       <main className="flex flex-1 flex-col gap-6 px-4 pb-8 sm:px-8">
@@ -637,6 +694,7 @@ export function CertificateJob({ id }: { id: string }) {
     (!certificate.executionMode &&
       beforeStart &&
       certificate.options?.executionMode === "simple");
+  const canReport = canGenerateIsolationCertificateReport(certificate.status);
 
   return (
     <main className="flex flex-1 flex-col gap-6 px-4 pb-8 sm:px-8">
@@ -645,7 +703,19 @@ export function CertificateJob({ id }: { id: string }) {
         title={certificate.title}
         description={`${certificate.certificateNumber}${place ? ` · ${place}` : ""} · ${certificateStatusLabel(certificate.status)}${simpleMode ? " · Simple mode" : ""}`}
         back={{ href: "/lototo", label: "Isolations" }}
-        actions={points.length > 0 ? <IsolationPrintButtons points={points} /> : undefined}
+        actions={
+          points.length > 0 || canReport ? (
+            <>
+              {canReport ? (
+                <Button type="button" variant="outline" disabled={reportLoading} onClick={() => void openReport()}>
+                  <FileText aria-hidden />
+                  {reportLoading ? "Preparing report…" : "Generate report"}
+                </Button>
+              ) : null}
+              {points.length > 0 ? <IsolationPrintButtons points={points} /> : null}
+            </>
+          ) : undefined
+        }
       />
       <ErrorNote message={error} />
       <PersonalLocks certificateId={id} status={certificate.status} canOpen={canApply} />
@@ -825,6 +895,21 @@ export function CertificateJob({ id }: { id: string }) {
       ) : null}
       </div>
       <IsolationPrint certificate={certificate} points={points} place={place} />
+      <PermitReportDialog
+        open={reportOpen}
+        title="Isolation report"
+        preparingLabel="Preparing the isolation report…"
+        previewTitle="Isolation report preview"
+        edition={certificateStatusLabel(certificate.status)}
+        fileName={reportFile?.fileName ?? null}
+        previewUrl={reportFile?.url ?? null}
+        loading={reportLoading}
+        error={reportError}
+        onDownload={() => {
+          if (reportFile) downloadPermitReport(reportFile.url, reportFile.fileName);
+        }}
+        onClose={() => setReportOpen(false)}
+      />
     </main>
   );
 }

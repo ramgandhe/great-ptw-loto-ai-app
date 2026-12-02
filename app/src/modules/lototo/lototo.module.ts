@@ -19,6 +19,7 @@ import { LototoPdfExtractionModule } from '../lototo-pdf-extraction/lototo-pdf-e
 import { LototoProcedureImportService } from './lototo-procedure-import.service';
 import { LototoProcedurePdfImportService } from './lototo-procedure-pdf-import.service';
 import { LototoProcedureTemplateService } from './lototo-procedure-template.service';
+import { IsolationCertificateReportService } from './isolation-certificate-report.service';
 import { IsolationCertificateService } from './isolation-certificate.service';
 import { ZveVerificationService } from './zve-verification.service';
 import { IsolationLockboxService } from './isolation-lockbox.service';
@@ -49,6 +50,7 @@ import { SequenceService } from './sequence.service';
     LototoProcedurePdfImportService,
     LototoProcedureTemplateService,
     IsolationCertificateService,
+    IsolationCertificateReportService,
     ZveVerificationService,
     IsolationLockboxService,
     IsolationBlindService,

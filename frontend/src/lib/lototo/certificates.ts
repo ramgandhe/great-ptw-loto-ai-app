@@ -1,7 +1,23 @@
-import { fetchApi } from "@/lib/api";
+import { ApiError, fetchApi, getApiBaseUrl } from "@/lib/api";
+import { refreshAccessToken } from "@/lib/auth/session";
+import { clearTokens, getAccessToken } from "@/lib/auth/token-storage";
 import { CERTIFICATE_WRITE_ROLES } from "@/lib/auth/roles";
+import { permitReportFileNameFromDisposition } from "@/lib/permit/report-file";
 
 export { CERTIFICATE_WRITE_ROLES };
+
+const REPORT_STATUSES = new Set([
+  "isolation_in_progress",
+  "isolated_verified",
+  "sanction_for_test",
+  "restoration_in_progress",
+  "restored_verified",
+  "closed",
+]);
+
+export function canGenerateIsolationCertificateReport(status: string): boolean {
+  return REPORT_STATUSES.has(status);
+}
 
 export type IsolationPointProof = {
   id: string;
@@ -76,6 +92,7 @@ export type IsolationCertificate = {
   title: string;
   status: string;
   description: string | null;
+  updatedAt?: string;
   /** Frozen at isolation start; before start may reflect tenant default from options. */
   executionMode?: LototoExecutionMode | null;
   asset: { name: string; tag?: string | null } | null;
@@ -274,4 +291,32 @@ export function uploadCertificateEvidence(
     `/lototo/certificates/${certificateId}/points/${pointId}/evidence?kind=${kind}`,
     { method: "POST", body: formData },
   );
+}
+
+export async function fetchIsolationCertificateReport(
+  id: string,
+  retried = false,
+): Promise<{ blob: Blob; fileName: string }> {
+  const token = getAccessToken();
+  const response = await fetch(`${getApiBaseUrl()}/lototo/certificates/${id}/report.pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (response.status === 401 && !retried && typeof window !== "undefined") {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) return fetchIsolationCertificateReport(id, true);
+    clearTokens();
+    window.location.assign(`/login?next=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`);
+    throw new ApiError("Session expired. Redirecting to sign in…", "Unauthorized");
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new ApiError(body?.error?.message ?? "The isolation report could not be generated", body?.error?.code);
+  }
+  return {
+    blob: await response.blob(),
+    fileName: permitReportFileNameFromDisposition(
+      response.headers.get("Content-Disposition"),
+      "isolation-report.pdf",
+    ),
+  };
 }

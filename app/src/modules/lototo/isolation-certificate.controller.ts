@@ -8,10 +8,13 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  StreamableFile,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
@@ -30,12 +33,16 @@ import {
   LOTOTO_LIBRARY_READ_ROLES,
   LOTOTO_WRITE_ROLES,
 } from './lototo.constants';
+import { IsolationCertificateReportService } from './isolation-certificate-report.service';
 import { IsolationCertificateService } from './isolation-certificate.service';
 import type { LototoTenantOptions } from './lototo-options';
 
 @Controller('lototo/certificates')
 export class IsolationCertificateController {
-  constructor(private readonly certificateService: IsolationCertificateService) {}
+  constructor(
+    private readonly certificateService: IsolationCertificateService,
+    private readonly reportService: IsolationCertificateReportService,
+  ) {}
 
   @Roles(...LOTOTO_WRITE_ROLES, 'permit-operator')
   @Post()
@@ -80,6 +87,21 @@ export class IsolationCertificateController {
       assetId,
       isLongTerm: isLongTerm !== undefined ? isLongTerm === 'true' : undefined,
     });
+  }
+
+  @Roles(...LOTOTO_LIBRARY_READ_ROLES)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Get(':id/report.pdf')
+  async report(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: import('express').Response,
+  ) {
+    const file = await this.reportService.render(id, user);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${file.fileName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return new StreamableFile(file.buffer);
   }
 
   @Roles(...LOTOTO_LIBRARY_READ_ROLES)

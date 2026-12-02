@@ -14,6 +14,9 @@ type PermitReportDialogProps = {
   error: string | null;
   onDownload: () => void;
   onClose: () => void;
+  title?: string;
+  preparingLabel?: string;
+  previewTitle?: string;
 };
 
 export function PermitReportDialog({
@@ -25,6 +28,9 @@ export function PermitReportDialog({
   error,
   onDownload,
   onClose,
+  title = "Permit report",
+  preparingLabel = "Preparing the permit report…",
+  previewTitle = "Permit report preview",
 }: PermitReportDialogProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -50,7 +56,7 @@ export function PermitReportDialog({
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4">
         <div className="min-w-0">
           <h2 id={titleId} className="text-lg font-semibold">
-            Permit report
+            {title}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {edition}
@@ -68,14 +74,14 @@ export function PermitReportDialog({
         </div>
       </div>
       <div className="min-h-0 flex-1 bg-muted">
-        {view === "preparing" ? <p className="p-6 text-sm text-muted-foreground">Preparing the permit report…</p> : null}
+        {view === "preparing" ? <p className="p-6 text-sm text-muted-foreground">{preparingLabel}</p> : null}
         {view === "error" ? (
           <p role="alert" className="p-6 text-sm text-destructive">
             {error}
           </p>
         ) : null}
         {view === "ready" && previewUrl ? (
-          <iframe title="Permit report preview" src={previewUrl} className="h-full w-full bg-background" />
+          <iframe title={previewTitle} src={previewUrl} className="h-full w-full bg-background" />
         ) : null}
       </div>
     </dialog>

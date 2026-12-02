@@ -31,6 +31,10 @@ export type PermitReportCover = {
   reportStatus: string;
   generatedAt: string;
   logo?: { bytes: Buffer; contentType: string } | null;
+  /** Defaults to PERMIT TO WORK (isolation reports pass ENERGY ISOLATION CERTIFICATE). */
+  documentTitle?: string;
+  /** Left label in document control for the reference field. Defaults to Permit. */
+  referenceLabel?: string;
 };
 
 export type PermitPdfOptions = {
@@ -112,16 +116,16 @@ export class PermitPdfDocument {
     }
     this.doc.y = Math.max(this.doc.y, top + (cover.logo ? 52 : 0)) + 6;
     this.doc.font(FONT_NAME).fontSize(12).fillColor("#111111");
-    this.doc.text("PERMIT TO WORK", MARGIN.left, this.doc.y, {
+    this.doc.text(cover.documentTitle ?? "PERMIT TO WORK", MARGIN.left, this.doc.y, {
       width: this.contentWidth(),
       align: "center",
     });
     this.doc.moveDown(0.4);
     this.section(number, "Document control");
-    this.fieldPair(["Permit", cover.reference], ["Title", cover.title]);
+    this.fieldPair([cover.referenceLabel ?? "Permit", cover.reference], ["Title", cover.title]);
     this.fieldPair(
       ["Version", String(cover.version)],
-      ["Permit status", cover.lifecycleStatus],
+      ["Status", cover.lifecycleStatus],
     );
     this.fieldPair(
       ["Report status", cover.reportStatus],
