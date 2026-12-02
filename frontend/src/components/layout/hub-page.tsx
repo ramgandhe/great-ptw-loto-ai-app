@@ -16,12 +16,15 @@ export function HubPage({
   intro,
   groups,
   children,
+  footer,
 }: {
   title: string;
   intro: React.ReactNode;
   groups: HubGroup[];
-  /** Shown above the groups, e.g. a setup progress card. */
+  /** Shown above the groups, e.g. an incomplete setup progress card. */
   children?: React.ReactNode;
+  /** Shown below the groups, e.g. a completed setup status strip. */
+  footer?: React.ReactNode;
 }) {
   return (
     <main className="flex flex-1 flex-col gap-8 px-4 pb-8 sm:px-8">
@@ -56,6 +59,7 @@ export function HubPage({
           </motion.section>
         ))}
       </motion.div>
+      {footer}
     </main>
   );
 }

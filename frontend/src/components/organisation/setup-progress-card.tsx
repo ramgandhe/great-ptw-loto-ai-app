@@ -13,8 +13,11 @@ import { useAuthProfile } from "@/lib/auth/auth-profile-context";
 import { ORGANISATION_WRITE_ROLES } from "@/lib/auth/roles";
 import { hasAnyRole } from "@/lib/auth/rbac";
 
-/** Organisation hub entry to setup: which required lists are still empty, and which could not be checked. */
-export function SetupProgressCard() {
+/**
+ * Organisation hub entry to setup: which required lists are still empty, and which could not be checked.
+ * Incomplete setup stays above the hub links (`when="incomplete"`). Completed setup sits below them (`when="complete"`).
+ */
+export function SetupProgressCard({ when }: { when: "incomplete" | "complete" }) {
   const [measures, setMeasures] = useState<Partial<Record<SetupStepKey, number>> | null>(null);
   const [org, setOrg] = useState<Organisation | null>(null);
   const [dismissedLocally, setDismissedLocally] = useState<boolean | null>(null);
@@ -32,6 +35,8 @@ export function SetupProgressCard() {
   if (!measures || !org) return null;
   const { missing, unknown } = configurationGaps(measures);
   const ready = missing.length === 0 && unknown.length === 0;
+  if (when === "incomplete" && ready) return null;
+  if (when === "complete" && !ready) return null;
 
   // Hide only when dismissed is explicitly true (either locally or in org.setupProgress).
   // Do not automatically hide based on ready or completed; keep the completed card visible

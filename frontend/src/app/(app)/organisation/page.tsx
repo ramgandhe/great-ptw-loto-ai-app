@@ -70,8 +70,13 @@ export default function OrganisationDashboardPage() {
   ];
 
   return (
-    <HubPage title="Organisation" intro={<TenantName className="font-medium" />} groups={groups}>
-      <SetupProgressCard />
+    <HubPage
+      title="Organisation"
+      intro={<TenantName className="font-medium" />}
+      groups={groups}
+      footer={<SetupProgressCard when="complete" />}
+    >
+      <SetupProgressCard when="incomplete" />
     </HubPage>
   );
 }
