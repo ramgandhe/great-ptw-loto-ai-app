@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { auditColumns } from './base';
 import { locations } from './organisation';
+import { lototoProcedures } from './lototo-procedure';
 import { assets, workLocations } from './place';
 
 export const CHECKLIST_STATUSES = ['draft', 'published'] as const;
@@ -228,6 +229,45 @@ export const assetHazards = pgTable(
   (table) => [
     uniqueIndex('asset_hazards_pair_unique').on(table.assetId, table.hazardCategoryId),
     index('asset_hazards_tenant_id_idx').on(table.tenantId),
+  ],
+);
+
+export const workLocationLototoProcedures = pgTable(
+  'work_location_lototo_procedures',
+  {
+    ...auditColumns,
+    tenantId: uuid('tenant_id').notNull(),
+    workLocationId: uuid('work_location_id')
+      .notNull()
+      .references(() => workLocations.id, { onDelete: 'cascade' }),
+    lototoProcedureId: uuid('lototo_procedure_id')
+      .notNull()
+      .references(() => lototoProcedures.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    uniqueIndex('work_location_lototo_procedures_pair_unique').on(
+      table.workLocationId,
+      table.lototoProcedureId,
+    ),
+    index('work_location_lototo_procedures_tenant_id_idx').on(table.tenantId),
+  ],
+);
+
+export const assetLototoProcedures = pgTable(
+  'asset_lototo_procedures',
+  {
+    ...auditColumns,
+    tenantId: uuid('tenant_id').notNull(),
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => assets.id, { onDelete: 'cascade' }),
+    lototoProcedureId: uuid('lototo_procedure_id')
+      .notNull()
+      .references(() => lototoProcedures.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    uniqueIndex('asset_lototo_procedures_pair_unique').on(table.assetId, table.lototoProcedureId),
+    index('asset_lototo_procedures_tenant_id_idx').on(table.tenantId),
   ],
 );
 

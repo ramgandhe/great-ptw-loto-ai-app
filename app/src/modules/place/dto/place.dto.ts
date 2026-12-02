@@ -1,6 +1,7 @@
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsOptional,
   IsString,
@@ -138,6 +139,16 @@ export class CreateWorkLocationDto {
   @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   hazardIds?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  lototoRequired?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID('4', { each: true })
+  lototoProcedureIds?: string[];
 }
 
 export class UpdateWorkLocationDto {
@@ -178,6 +189,16 @@ export class UpdateWorkLocationDto {
   @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   hazardIds?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  lototoRequired?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID('4', { each: true })
+  lototoProcedureIds?: string[];
 }
 
 export class PutApproversDto {
@@ -229,6 +250,16 @@ export class CreateAssetDto {
   @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   hazardIds?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  lototoRequired?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID('4', { each: true })
+  lototoProcedureIds?: string[];
 }
 
 export class UpdateAssetDto {
@@ -274,4 +305,14 @@ export class UpdateAssetDto {
   @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   hazardIds?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  lototoRequired?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID('4', { each: true })
+  lototoProcedureIds?: string[];
 }

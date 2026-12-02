@@ -48,6 +48,10 @@ export default function NewWorkLocationPage() {
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!siteId) return;
+    if (form.lototoRequired) {
+      setError("Save the location first, publish a LOTOTO procedure for it, then mark LOTOTO required on edit.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -59,6 +63,8 @@ export default function NewWorkLocationPage() {
         ...(form.locationTypeId ? { locationTypeId: form.locationTypeId } : {}),
         ...(form.description.trim() ? { description: form.description.trim() } : {}),
         hazardIds: form.hazardIds,
+        lototoRequired: false,
+        lototoProcedureIds: [],
       });
       toast("Work location added");
       router.push(`/organisation/work-locations/${created.id}`);

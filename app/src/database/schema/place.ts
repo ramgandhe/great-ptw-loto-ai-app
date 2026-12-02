@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   index,
   pgTable,
   text,
@@ -87,6 +88,7 @@ export const workLocations = pgTable(
     /** Path captured for display, e.g. "Refinery A › Pump Area". */
     pathText: text('path_text'),
     legacySource: varchar('legacy_source', { length: 32 }),
+    lototoRequired: boolean('lototo_required').notNull().default(false),
   },
   (table) => [
     uniqueIndex('work_locations_site_code_unique').on(table.siteId, table.code),
@@ -154,6 +156,7 @@ export const assets = pgTable(
       onDelete: 'restrict',
     }),
     status: varchar('status', { length: 32 }).notNull().default('active'),
+    lototoRequired: boolean('lototo_required').notNull().default(false),
   },
   (table) => [
     uniqueIndex('assets_site_tag_unique').on(table.siteId, table.tag),

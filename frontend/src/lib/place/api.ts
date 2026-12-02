@@ -20,6 +20,8 @@ export type WorkLocationRecord = {
   status: string;
   pathText: string | null;
   hazardIds?: string[];
+  lototoRequired?: boolean;
+  lototoProcedureIds?: string[];
 };
 
 export type WorkLocationDetail = WorkLocationRecord & {
@@ -41,6 +43,8 @@ export type AssetRecord = {
   description: string | null;
   status: string;
   hazardIds?: string[];
+  lototoRequired?: boolean;
+  lototoProcedureIds?: string[];
 };
 
 export type SiteMember = { id: string; siteId: string; userId: string };
@@ -57,6 +61,8 @@ export const placeApi = {
     locationTypeId?: string;
     description?: string;
     hazardIds?: string[];
+    lototoRequired?: boolean;
+    lototoProcedureIds?: string[];
   }) => fetchApi<WorkLocationRecord>("/work-locations", { method: "POST", body: JSON.stringify(payload) }),
   updateWorkLocation: (
     id: string,
@@ -67,6 +73,8 @@ export const placeApi = {
       locationTypeId?: string | null;
       description?: string;
       hazardIds?: string[];
+      lototoRequired?: boolean;
+      lototoProcedureIds?: string[];
     },
   ) => fetchApi<WorkLocationRecord>(`/work-locations/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   archiveWorkLocation: (id: string) =>
@@ -99,6 +107,8 @@ export const placeApi = {
     parentAssetId?: string;
     description?: string;
     hazardIds?: string[];
+    lototoRequired?: boolean;
+    lototoProcedureIds?: string[];
   }) => fetchApi<AssetRecord>("/assets", { method: "POST", body: JSON.stringify(payload) }),
   updateAsset: (
     id: string,
@@ -111,6 +121,8 @@ export const placeApi = {
       parentAssetId?: string | null;
       description?: string;
       hazardIds?: string[];
+      lototoRequired?: boolean;
+      lototoProcedureIds?: string[];
     },
   ) => fetchApi<AssetRecord>(`/assets/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   archiveAsset: (id: string) => fetchApi<AssetRecord>(`/assets/${id}/archive`, { method: "POST" }),

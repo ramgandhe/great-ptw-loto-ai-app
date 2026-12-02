@@ -869,6 +869,13 @@
       "when": 1797800000000,
       "tag": "0120_lototo_execution_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1797900000000,
+      "tag": "0121_place_lototo_defaults",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,7 @@ import { RowActions } from "@/components/ui/row-actions";
 import { toast } from "@/components/ui/toast";
 import { AdminPage, AdminPageHeader, FIELD_CLASS } from "@/components/layout/admin-page-header";
 import { HazardLinks } from "@/components/organisation/hazard-links";
+import { LototoPlaceFields } from "@/components/organisation/lototo-place-fields";
 
 const emptyForm = {
   tag: "",
@@ -26,6 +27,8 @@ const emptyForm = {
   parentAssetId: "",
   description: "",
   hazardIds: [] as string[],
+  lototoRequired: false,
+  lototoProcedureIds: [] as string[],
 };
 
 type AssetFieldErrors = {
@@ -122,6 +125,8 @@ export default function AssetsPage() {
       parentAssetId: asset.parentAssetId ?? "",
       description: asset.description ?? "",
       hazardIds: asset.hazardIds ?? [],
+      lototoRequired: asset.lototoRequired === true,
+      lototoProcedureIds: asset.lototoProcedureIds ?? [],
     });
     setFieldErrors({});
     setFormOpen(true);
@@ -160,6 +165,14 @@ export default function AssetsPage() {
       setError(null);
       return;
     }
+    if (!editingId && form.lototoRequired) {
+      setError("Save the asset first, publish a LOTOTO procedure for it, then mark LOTOTO required on edit.");
+      return;
+    }
+    if (form.lototoRequired && form.lototoProcedureIds.length === 0) {
+      setError("Select at least one published LOTOTO procedure, or turn LOTOTO required off.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -173,6 +186,8 @@ export default function AssetsPage() {
           parentAssetId: form.parentAssetId || null,
           description: form.description.trim(),
           hazardIds: form.hazardIds,
+          lototoRequired: form.lototoRequired,
+          lototoProcedureIds: form.lototoRequired ? form.lototoProcedureIds : [],
         });
         toast("Asset saved");
       } else {
@@ -185,6 +200,8 @@ export default function AssetsPage() {
           ...(form.parentAssetId ? { parentAssetId: form.parentAssetId } : {}),
           ...(form.description.trim() ? { description: form.description.trim() } : {}),
           hazardIds: form.hazardIds,
+          lototoRequired: false,
+          lototoProcedureIds: [],
         });
         toast("Asset added");
         setFormOpen(false);
@@ -372,6 +389,13 @@ export default function AssetsPage() {
             hazardIds={form.hazardIds}
             onChange={(hazardIds) => setForm((prev) => ({ ...prev, hazardIds }))}
           />
+          <LototoPlaceFields
+            placeKind="asset"
+            placeId={editingId}
+            value={{ lototoRequired: form.lototoRequired, lototoProcedureIds: form.lototoProcedureIds }}
+            onChange={(lototo) => setForm((prev) => ({ ...prev, ...lototo }))}
+            newProcedureHref={editingId ? `/lototo/procedures/new?assetId=${editingId}` : "/lototo/procedures/new"}
+          />
           <label className="grid gap-1.5 text-sm sm:col-span-2">
             <span className="font-medium">Description</span>
             <textarea className={`${FIELD_CLASS} h-20 py-2`} value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} />
@@ -421,6 +445,7 @@ export default function AssetsPage() {
                 <th className="px-4 py-2.5 font-medium">Tag</th>
                 <th className="px-4 py-2.5 font-medium">Name</th>
                 <th className="px-4 py-2.5 font-medium">Work location</th>
+                <th className="px-4 py-2.5 font-medium">LOTOTO</th>
                 <th className="px-4 py-2.5 text-right font-medium"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -430,6 +455,15 @@ export default function AssetsPage() {
                   <td className="px-4 py-3 font-mono text-xs">{asset.tag}</td>
                   <td className="px-4 py-3 font-medium">{asset.name}</td>
                   <td className="px-4 py-3 text-muted-foreground">{locationName.get(asset.workLocationId) ?? "Unknown location"}</td>
+                  <td className="px-4 py-3">
+                    {asset.lototoRequired ? (
+                      <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                        Required
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <RowActions
                       actions={[

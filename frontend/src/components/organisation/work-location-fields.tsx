@@ -3,6 +3,7 @@
 import { AppSelect } from "@/components/ui/select";
 import { FIELD_CLASS } from "@/components/layout/admin-page-header";
 import { HazardLinks } from "@/components/organisation/hazard-links";
+import { LototoPlaceFields } from "@/components/organisation/lototo-place-fields";
 import type { NamedType, WorkLocationRecord } from "@/lib/place/api";
 import type { TenantUser } from "@/lib/workforce/types";
 
@@ -13,6 +14,8 @@ export type WorkLocationDraft = {
   locationTypeId: string;
   description: string;
   hazardIds: string[];
+  lototoRequired: boolean;
+  lototoProcedureIds: string[];
 };
 
 export const emptyWorkLocationDraft = (): WorkLocationDraft => ({
@@ -22,6 +25,8 @@ export const emptyWorkLocationDraft = (): WorkLocationDraft => ({
   locationTypeId: "",
   description: "",
   hazardIds: [],
+  lototoRequired: false,
+  lototoProcedureIds: [],
 });
 
 export function personName(user: TenantUser): string {
@@ -38,11 +43,13 @@ export function WorkLocationFields({
   parents,
   types,
   onChange,
+  locationId,
 }: {
   form: WorkLocationDraft;
   parents: WorkLocationRecord[];
   types: NamedType[];
   onChange: (next: WorkLocationDraft) => void;
+  locationId?: string | null;
 }) {
   return (
     <>
@@ -95,6 +102,13 @@ export function WorkLocationFields({
         </AppSelect>
       </label>
       <HazardLinks hazardIds={form.hazardIds} onChange={(hazardIds) => onChange({ ...form, hazardIds })} />
+      <LototoPlaceFields
+        placeKind="work-location"
+        placeId={locationId}
+        value={{ lototoRequired: form.lototoRequired, lototoProcedureIds: form.lototoProcedureIds }}
+        onChange={(lototo) => onChange({ ...form, ...lototo })}
+        newProcedureHref={locationId ? `/lototo/procedures/new?workLocationId=${locationId}` : "/lototo/procedures/new"}
+      />
       <label className="grid gap-1.5 text-sm sm:col-span-2">
         <span className="font-medium">Description</span>
         <textarea

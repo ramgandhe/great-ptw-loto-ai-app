@@ -23,6 +23,11 @@ function LocationBranch({ rows, parentId }: { rows: WorkLocationRecord[]; parent
             <div className="flex min-w-0 items-baseline gap-2 text-sm">
               <span className="truncate">{row.name}</span>
               <span className="font-mono text-xs text-muted-foreground">{row.code}</span>
+              {row.lototoRequired ? (
+                <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  LOTOTO required
+                </span>
+              ) : null}
             </div>
             <Link href={`/organisation/work-locations/${row.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
               View

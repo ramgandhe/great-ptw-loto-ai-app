@@ -15,6 +15,8 @@ export type WorkLocationRecord = {
   parentId: string | null;
   pathText: string | null;
   status: string;
+  lototoRequired?: boolean;
+  lototoProcedureIds?: string[];
 };
 
 export type AssetRecord = {
@@ -24,6 +26,8 @@ export type AssetRecord = {
   tag: string;
   name: string;
   status: string;
+  lototoRequired?: boolean;
+  lototoProcedureIds?: string[];
 };
 
 /** Sites the signed-in person can use. Owner and tenant admin receive every site. */

@@ -50,6 +50,8 @@ export default function EditWorkLocationPage() {
           locationTypeId: detail.locationTypeId ?? "",
           description: detail.description ?? "",
           hazardIds: detail.hazardIds ?? [],
+          lototoRequired: detail.lototoRequired === true,
+          lototoProcedureIds: detail.lototoProcedureIds ?? [],
         });
         setParents(locations.filter((row) => row.id !== detail.id));
         setTypes(locationTypes.filter((type) => type.status !== "archived" || type.id === detail.locationTypeId));
@@ -78,6 +80,10 @@ export default function EditWorkLocationPage() {
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!form) return;
+    if (form.lototoRequired && form.lototoProcedureIds.length === 0) {
+      setError("Select at least one published LOTOTO procedure, or turn LOTOTO required off.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -88,6 +94,8 @@ export default function EditWorkLocationPage() {
         locationTypeId: form.locationTypeId || null,
         description: form.description.trim(),
         hazardIds: form.hazardIds,
+        lototoRequired: form.lototoRequired,
+        lototoProcedureIds: form.lototoRequired ? form.lototoProcedureIds : [],
       });
       await placeApi.putApprovers(id, approverIds);
       toast("Work location saved");
@@ -112,7 +120,7 @@ export default function EditWorkLocationPage() {
       {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       {form ? (
         <form onSubmit={(event) => void save(event)} className="grid gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">
-          <WorkLocationFields form={form} parents={parents} types={types} onChange={setForm} />
+          <WorkLocationFields form={form} parents={parents} types={types} onChange={setForm} locationId={id} />
           <fieldset className="grid gap-3 sm:col-span-2">
             <legend className="font-medium">Approvers</legend>
             {approverNote ? <p className="text-sm text-muted-foreground">{approverNote}</p> : null}

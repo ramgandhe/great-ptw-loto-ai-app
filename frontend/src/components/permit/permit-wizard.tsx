@@ -14,6 +14,7 @@ import { hasAnyRole } from "@/lib/auth/rbac";
 import { masterDataApi, type HazardRecord, type MasterDataRecord } from "@/lib/master-data/api";
 import { hazardFitsPermitType } from "@/lib/master-data/hazard-fit";
 import { linkedPpeIds, originLabel, placeHazardPlan, ppeForHazards } from "@/lib/permit/place-hazards";
+import { placeLototoPlan } from "@/lib/permit/place-lototo";
 import {
   departmentsApi,
   locationsApi,
@@ -601,6 +602,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       assetIds: form.assetIds,
       permitTypeCode,
     });
+    const lototoPlan = placeLototoPlan({
+      location: workLocations.find((row) => row.id === form.workLocationId),
+      assets: siteAssets,
+      assetIds: form.assetIds,
+    });
     setPpeManualOff([]);
     setPpeManualOn([]);
     setDirty(true);
@@ -610,6 +616,8 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       );
       const custom = current.hazards.filter((row) => !row.hazardCategoryId && row.customName?.trim());
       const nextHazards = [...[...plan.defaultOn].map((id) => kept.get(id) ?? emptyPermitHazard(id)), ...custom];
+      const operatorId =
+        current.executors.find((row) => row.isPrimary)?.workforceUserId || current.executors[0]?.workforceUserId;
       return {
         ...current,
         hazards: nextHazards.length > 0 ? nextHazards : [emptyPermitHazard()],
@@ -620,6 +628,10 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           manualOn: [],
           previous: current.ppe,
         }),
+        lototoRequired: lototoPlan.required,
+        lototo: lototoPlan.required
+          ? lototoPlan.procedureIds.map((procedureId) => emptyPermitLototo(procedureId, operatorId))
+          : [],
       };
     });
   }, [placeSelectionKey, masterDataLoading, hazards, workLocations, siteAssets, permitTypes, form.permitTypeId, form.workLocationId, form.assetIds]);
@@ -1349,6 +1361,12 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     assetIds: form.assetIds,
     permitTypeCode,
   });
+  const lototoPlan = placeLototoPlan({
+    location: selectedWorkLocation,
+    assets: siteAssets,
+    assetIds: form.assetIds,
+  });
+  const defaultLototoIds = new Set(lototoPlan.procedureIds);
   const offeredHazards = hazards.filter(
     (hazard) => hazardPlan.listedIds.has(hazard.id) || selectedHazardIds.has(hazard.id),
   );
@@ -2340,18 +2358,33 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             className="size-4 shrink-0 accent-primary"
             checked={form.lototoRequired}
             disabled={!siteEditable || !form.workLocationId}
-            onChange={(e) =>
-              edit({
-                ...form,
-                lototoRequired: e.target.checked,
-                // A machine with a single plan: select it straight away.
-                lototo: !e.target.checked
-                  ? []
-                  : form.lototo.length || machineryLototo.length !== 1
-                    ? form.lototo
-                    : [emptyPermitLototo(machineryLototo[0].id, form.executors.find((e) => e.isPrimary)?.workforceUserId || form.executors[0]?.workforceUserId)],
-              })
-            }
+            onChange={(e) => {
+              void (async () => {
+                if (!e.target.checked && lototoPlan.required) {
+                  if (
+                    !(await confirmAction(
+                      "LOTOTO is configured for the selected work location or assets. Turning it off matters for this permit. Turn it off?",
+                    ))
+                  ) {
+                    return;
+                  }
+                }
+                edit({
+                  ...form,
+                  lototoRequired: e.target.checked,
+                  lototo: !e.target.checked
+                    ? []
+                    : form.lototo.length || machineryLototo.length !== 1
+                      ? form.lototo
+                      : [
+                          emptyPermitLototo(
+                            machineryLototo[0].id,
+                            form.executors.find((row) => row.isPrimary)?.workforceUserId || form.executors[0]?.workforceUserId,
+                          ),
+                        ],
+                });
+              })();
+            }}
           />
           LOTOTO required
           {!form.workLocationId && siteEditable ? <span className="text-sm font-normal text-muted-foreground">(choose a work location first)</span> : null}
@@ -2402,12 +2435,23 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                         lototo: current.lototo.map((row, i) => (i === index ? next : row)),
                       }))
                     }
-                    onRemove={() =>
-                      edit((current) => ({
-                        ...current,
-                        lototo: current.lototo.filter((_, i) => i !== index),
-                      }))
-                    }
+                    onRemove={() => {
+                      void (async () => {
+                        if (item.procedureId && defaultLototoIds.has(item.procedureId)) {
+                          if (
+                            !(await confirmAction(
+                              "This LOTOTO procedure is configured for the selected work location or assets. Removing it matters for this permit. Remove it?",
+                            ))
+                          ) {
+                            return;
+                          }
+                        }
+                        edit((current) => ({
+                          ...current,
+                          lototo: current.lototo.filter((_, i) => i !== index),
+                        }));
+                      })();
+                    }}
                   />
                 ))}
                 <Button

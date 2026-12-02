@@ -33,8 +33,10 @@ import {
   workLocationApprovers,
   workLocations,
   assetHazards,
+  assetLototoProcedures,
   hazardCategories,
   workLocationHazards,
+  workLocationLototoProcedures,
 } from '../../database/schema';
 import { AuditService } from '../logging/audit.service';
 import { addActiveUsersToSite } from './site-membership';
@@ -369,8 +371,14 @@ export class PlaceService {
       .select()
       .from(workLocations)
       .where(and(eq(workLocations.tenantId, tenantId), eq(workLocations.siteId, siteId), status));
-    const hazards = await this.locationHazardMap(rows.map((row) => row.id));
-    return rows.map((row) => ({ ...row, hazardIds: hazards.get(row.id) ?? [] }));
+    const ids = rows.map((row) => row.id);
+    const hazards = await this.locationHazardMap(ids);
+    const lototo = await this.locationLototoMap(ids);
+    return rows.map((row) => ({
+      ...row,
+      hazardIds: hazards.get(row.id) ?? [],
+      lototoProcedureIds: lototo.get(row.id) ?? [],
+    }));
   }
 
   async getWorkLocation(id: string, user: AuthenticatedUser) {
@@ -381,11 +389,13 @@ export class PlaceService {
       .from(workLocationApprovers)
       .where(eq(workLocationApprovers.workLocationId, row.id));
     const hazards = await this.locationHazardMap([row.id]);
+    const lototo = await this.locationLototoMap([row.id], true);
     return {
       ...row,
       approvers: resolved,
       ownApproverIds: own.map((item) => item.userId),
       hazardIds: hazards.get(row.id) ?? [],
+      lototoProcedureIds: lototo.get(row.id) ?? [],
     };
   }
 
@@ -395,6 +405,12 @@ export class PlaceService {
     await this.assertSiteAccess(tenantId, dto.siteId, user);
     await this.assertParent(tenantId, dto.siteId, null, dto.parentId ?? null);
     if (dto.locationTypeId) await this.requireActiveType(locationTypes, dto.locationTypeId, tenantId);
+    const lototoRequired = dto.lototoRequired === true;
+    if (lototoRequired) {
+      throw new BadRequestException(
+        'Create the work location first, publish a LOTOTO procedure for it, then mark LOTOTO required',
+      );
+    }
     try {
       const [row] = await this.db
         .insert(workLocations)
@@ -407,6 +423,7 @@ export class PlaceService {
           parentId: dto.parentId ?? null,
           description: dto.description?.trim() || null,
           address: dto.address?.trim() || null,
+          lototoRequired: false,
           createdBy: user.id,
           updatedBy: user.id,
         })
@@ -429,6 +446,12 @@ export class PlaceService {
     const parentId = dto.parentId === undefined ? current.parentId : dto.parentId;
     await this.assertParent(current.tenantId, current.siteId, id, parentId);
     if (dto.locationTypeId) await this.requireActiveType(locationTypes, dto.locationTypeId, current.tenantId);
+    const lototoTouch = dto.lototoRequired !== undefined || dto.lototoProcedureIds !== undefined;
+    const lototoRequired = dto.lototoRequired ?? current.lototoRequired;
+    const lototoProcedureIds = dto.lototoRequired === false ? [] : (dto.lototoProcedureIds ?? []);
+    if (lototoTouch) {
+      await this.assertLocationLototoConfig(current.tenantId, id, lototoRequired, lototoProcedureIds);
+    }
     try {
       const [row] = await this.db
         .update(workLocations)
@@ -439,6 +462,7 @@ export class PlaceService {
           ...(dto.parentId !== undefined ? { parentId: dto.parentId } : {}),
           ...(dto.description !== undefined ? { description: dto.description.trim() || null } : {}),
           ...(dto.address !== undefined ? { address: dto.address.trim() || null } : {}),
+          ...(dto.lototoRequired !== undefined ? { lototoRequired: dto.lototoRequired } : {}),
           updatedBy: user.id,
           updatedAt: new Date(),
         })
@@ -450,6 +474,9 @@ export class PlaceService {
       }
       if (dto.hazardIds !== undefined) {
         await this.replaceLocationHazards(id, current.tenantId, dto.hazardIds, user.id);
+      }
+      if (lototoTouch) {
+        await this.applyLocationLototo(id, current.tenantId, lototoRequired, lototoProcedureIds, user.id);
       }
       await this.audit('work_location.updated', 'work_location', id, user, current.tenantId);
       return this.getWorkLocation(id, user);
@@ -640,14 +667,25 @@ export class PlaceService {
     const where = [eq(assets.tenantId, tenantId), eq(assets.siteId, siteId), status];
     if (locationIds) where.push(inArray(assets.workLocationId, locationIds));
     const rows = await this.db.select().from(assets).where(and(...where));
-    const hazards = await this.assetHazardMap(rows.map((row) => row.id));
-    return rows.map((row) => ({ ...row, hazardIds: hazards.get(row.id) ?? [] }));
+    const ids = rows.map((row) => row.id);
+    const hazards = await this.assetHazardMap(ids);
+    const lototo = await this.assetLototoMap(ids);
+    return rows.map((row) => ({
+      ...row,
+      hazardIds: hazards.get(row.id) ?? [],
+      lototoProcedureIds: lototo.get(row.id) ?? [],
+    }));
   }
 
   async getAsset(id: string, user: AuthenticatedUser) {
     const row = await this.requireAsset(id, user);
     const hazards = await this.assetHazardMap([row.id]);
-    return { ...row, hazardIds: hazards.get(row.id) ?? [] };
+    const lototo = await this.assetLototoMap([row.id], true);
+    return {
+      ...row,
+      hazardIds: hazards.get(row.id) ?? [],
+      lototoProcedureIds: lototo.get(row.id) ?? [],
+    };
   }
 
   async createAsset(dto: CreateAssetDto, user: AuthenticatedUser) {
@@ -655,6 +693,11 @@ export class PlaceService {
     const location = await this.requireLocation(dto.workLocationId, user);
     if (dto.assetTypeId) await this.requireActiveType(assetTypes, dto.assetTypeId, location.tenantId);
     if (dto.parentAssetId) await this.assertAssetParent(location.tenantId, location.siteId, null, dto.parentAssetId);
+    if (dto.lototoRequired === true) {
+      throw new BadRequestException(
+        'Create the asset first, publish a LOTOTO procedure for it, then mark LOTOTO required',
+      );
+    }
     try {
       const [row] = await this.db
         .insert(assets)
@@ -668,13 +711,18 @@ export class PlaceService {
           assetTypeId: dto.assetTypeId ?? null,
           parentAssetId: dto.parentAssetId ?? null,
           description: dto.description?.trim() || null,
+          lototoRequired: false,
           createdBy: user.id,
           updatedBy: user.id,
         })
         .returning();
       await this.replaceAssetHazards(row.id, location.tenantId, dto.hazardIds ?? [], user.id);
       await this.audit('asset.created', 'asset', row.id, user, location.tenantId);
-      return { ...row, hazardIds: dto.hazardIds ?? [] };
+      return {
+        ...row,
+        hazardIds: dto.hazardIds ?? [],
+        lototoProcedureIds: [] as string[],
+      };
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException('This tag or asset number is already used');
       throw error;
@@ -691,6 +739,12 @@ export class PlaceService {
     if (dto.assetTypeId) await this.requireActiveType(assetTypes, dto.assetTypeId, current.tenantId);
     const parentId = dto.parentAssetId === undefined ? current.parentAssetId : dto.parentAssetId;
     if (parentId) await this.assertAssetParent(current.tenantId, location.siteId, id, parentId);
+    const lototoTouch = dto.lototoRequired !== undefined || dto.lototoProcedureIds !== undefined;
+    const lototoRequired = dto.lototoRequired ?? current.lototoRequired;
+    const lototoProcedureIds = dto.lototoRequired === false ? [] : (dto.lototoProcedureIds ?? []);
+    if (lototoTouch) {
+      await this.assertAssetLototoConfig(current.tenantId, id, lototoRequired, lototoProcedureIds);
+    }
     try {
       const [row] = await this.db
         .update(assets)
@@ -702,6 +756,7 @@ export class PlaceService {
           ...(dto.assetTypeId !== undefined ? { assetTypeId: dto.assetTypeId } : {}),
           ...(dto.parentAssetId !== undefined ? { parentAssetId: dto.parentAssetId } : {}),
           ...(dto.description !== undefined ? { description: dto.description.trim() || null } : {}),
+          ...(dto.lototoRequired !== undefined ? { lototoRequired: dto.lototoRequired } : {}),
           updatedBy: user.id,
           updatedAt: new Date(),
         })
@@ -711,9 +766,17 @@ export class PlaceService {
       if (dto.hazardIds !== undefined) {
         await this.replaceAssetHazards(id, current.tenantId, dto.hazardIds, user.id);
       }
+      if (lototoTouch) {
+        await this.applyAssetLototo(id, current.tenantId, lototoRequired, lototoProcedureIds, user.id);
+      }
       await this.audit('asset.updated', 'asset', id, user, current.tenantId);
       const hazards = await this.assetHazardMap([row.id]);
-      return { ...row, hazardIds: hazards.get(row.id) ?? [] };
+      const lototo = await this.assetLototoMap([row.id]);
+      return {
+        ...row,
+        hazardIds: hazards.get(row.id) ?? [],
+        lototoProcedureIds: lototo.get(row.id) ?? [],
+      };
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException('This tag or asset number is already used');
       throw error;
@@ -1040,6 +1103,228 @@ export class PlaceService {
         tenantId,
         assetId,
         hazardCategoryId,
+        createdBy: userId,
+        updatedBy: userId,
+      })),
+    );
+  }
+
+  private async assertLocationLototoConfig(
+    tenantId: string,
+    locationId: string,
+    required: boolean,
+    procedureIds: string[],
+  ) {
+    if (!required) return;
+    if (procedureIds.length === 0) {
+      throw new BadRequestException(
+        'Select at least one published LOTOTO procedure when LOTOTO is required, or create and publish one for this location first',
+      );
+    }
+    await this.assertLocationLototoIds(tenantId, locationId, procedureIds);
+  }
+
+  private async assertAssetLototoConfig(
+    tenantId: string,
+    assetId: string,
+    required: boolean,
+    procedureIds: string[],
+  ) {
+    if (!required) return;
+    if (procedureIds.length === 0) {
+      throw new BadRequestException(
+        'Select at least one published LOTOTO procedure when LOTOTO is required, or create and publish one for this asset first',
+      );
+    }
+    await this.assertAssetLototoIds(tenantId, assetId, procedureIds);
+  }
+
+  private async applyLocationLototo(
+    locationId: string,
+    tenantId: string,
+    required: boolean,
+    procedureIds: string[],
+    userId: string,
+  ) {
+    if (!required) {
+      await this.replaceLocationLototo(locationId, tenantId, [], userId);
+      return;
+    }
+    const unique = await this.assertLocationLototoIds(tenantId, locationId, procedureIds);
+    await this.replaceLocationLototo(locationId, tenantId, unique, userId);
+  }
+
+  private async applyAssetLototo(
+    assetId: string,
+    tenantId: string,
+    required: boolean,
+    procedureIds: string[],
+    userId: string,
+  ) {
+    if (!required) {
+      await this.replaceAssetLototo(assetId, tenantId, [], userId);
+      return;
+    }
+    const unique = await this.assertAssetLototoIds(tenantId, assetId, procedureIds);
+    await this.replaceAssetLototo(assetId, tenantId, unique, userId);
+  }
+
+  private async assertLocationLototoIds(tenantId: string, locationId: string, procedureIds: string[]) {
+    const unique = [...new Set(procedureIds)];
+    const rows = await this.db
+      .select({ id: lototoProcedures.id })
+      .from(lototoProcedures)
+      .where(
+        and(
+          eq(lototoProcedures.tenantId, tenantId),
+          eq(lototoProcedures.workLocationId, locationId),
+          isNull(lototoProcedures.assetId),
+          eq(lototoProcedures.status, 'published'),
+          inArray(lototoProcedures.id, unique),
+        ),
+      );
+    if (rows.length !== unique.length) {
+      throw new BadRequestException(
+        'LOTOTO procedures must be published and defined for this work location',
+      );
+    }
+    return unique;
+  }
+
+  private async assertAssetLototoIds(tenantId: string, assetId: string, procedureIds: string[]) {
+    const unique = [...new Set(procedureIds)];
+    const rows = await this.db
+      .select({ id: lototoProcedures.id })
+      .from(lototoProcedures)
+      .where(
+        and(
+          eq(lototoProcedures.tenantId, tenantId),
+          eq(lototoProcedures.assetId, assetId),
+          eq(lototoProcedures.status, 'published'),
+          inArray(lototoProcedures.id, unique),
+        ),
+      );
+    if (rows.length !== unique.length) {
+      throw new BadRequestException('LOTOTO procedures must be published and defined for this asset');
+    }
+    return unique;
+  }
+
+  private async locationLototoMap(ids: string[], prune = false) {
+    const map = new Map<string, string[]>();
+    if (ids.length === 0) return map;
+    const links = await this.db
+      .select({
+        workLocationId: workLocationLototoProcedures.workLocationId,
+        lototoProcedureId: workLocationLototoProcedures.lototoProcedureId,
+        status: lototoProcedures.status,
+        procedureLocationId: lototoProcedures.workLocationId,
+        procedureAssetId: lototoProcedures.assetId,
+      })
+      .from(workLocationLototoProcedures)
+      .innerJoin(lototoProcedures, eq(lototoProcedures.id, workLocationLototoProcedures.lototoProcedureId))
+      .where(inArray(workLocationLototoProcedures.workLocationId, ids));
+    const staleByLocation = new Map<string, string[]>();
+    for (const link of links) {
+      const valid =
+        link.status === 'published' &&
+        link.procedureLocationId === link.workLocationId &&
+        link.procedureAssetId == null;
+      if (!valid) {
+        const stale = staleByLocation.get(link.workLocationId) ?? [];
+        stale.push(link.lototoProcedureId);
+        staleByLocation.set(link.workLocationId, stale);
+        continue;
+      }
+      const list = map.get(link.workLocationId) ?? [];
+      list.push(link.lototoProcedureId);
+      map.set(link.workLocationId, list);
+    }
+    if (prune) {
+      for (const [locationId, procedureIds] of staleByLocation) {
+        await this.db
+          .delete(workLocationLototoProcedures)
+          .where(
+            and(
+              eq(workLocationLototoProcedures.workLocationId, locationId),
+              inArray(workLocationLototoProcedures.lototoProcedureId, procedureIds),
+            ),
+          );
+      }
+    }
+    return map;
+  }
+
+  private async assetLototoMap(ids: string[], prune = false) {
+    const map = new Map<string, string[]>();
+    if (ids.length === 0) return map;
+    const links = await this.db
+      .select({
+        assetId: assetLototoProcedures.assetId,
+        lototoProcedureId: assetLototoProcedures.lototoProcedureId,
+        status: lototoProcedures.status,
+        procedureAssetId: lototoProcedures.assetId,
+      })
+      .from(assetLototoProcedures)
+      .innerJoin(lototoProcedures, eq(lototoProcedures.id, assetLototoProcedures.lototoProcedureId))
+      .where(inArray(assetLototoProcedures.assetId, ids));
+    const staleByAsset = new Map<string, string[]>();
+    for (const link of links) {
+      const valid = link.status === 'published' && link.procedureAssetId === link.assetId;
+      if (!valid) {
+        const stale = staleByAsset.get(link.assetId) ?? [];
+        stale.push(link.lototoProcedureId);
+        staleByAsset.set(link.assetId, stale);
+        continue;
+      }
+      const list = map.get(link.assetId) ?? [];
+      list.push(link.lototoProcedureId);
+      map.set(link.assetId, list);
+    }
+    if (prune) {
+      for (const [assetId, procedureIds] of staleByAsset) {
+        await this.db
+          .delete(assetLototoProcedures)
+          .where(
+            and(
+              eq(assetLototoProcedures.assetId, assetId),
+              inArray(assetLototoProcedures.lototoProcedureId, procedureIds),
+            ),
+          );
+      }
+    }
+    return map;
+  }
+
+  private async replaceLocationLototo(
+    locationId: string,
+    tenantId: string,
+    procedureIds: string[],
+    userId: string,
+  ) {
+    await this.db
+      .delete(workLocationLototoProcedures)
+      .where(eq(workLocationLototoProcedures.workLocationId, locationId));
+    if (procedureIds.length === 0) return;
+    await this.db.insert(workLocationLototoProcedures).values(
+      procedureIds.map((lototoProcedureId) => ({
+        tenantId,
+        workLocationId: locationId,
+        lototoProcedureId,
+        createdBy: userId,
+        updatedBy: userId,
+      })),
+    );
+  }
+
+  private async replaceAssetLototo(assetId: string, tenantId: string, procedureIds: string[], userId: string) {
+    await this.db.delete(assetLototoProcedures).where(eq(assetLototoProcedures.assetId, assetId));
+    if (procedureIds.length === 0) return;
+    await this.db.insert(assetLototoProcedures).values(
+      procedureIds.map((lototoProcedureId) => ({
+        tenantId,
+        assetId,
+        lototoProcedureId,
         createdBy: userId,
         updatedBy: userId,
       })),

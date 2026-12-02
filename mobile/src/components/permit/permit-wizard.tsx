@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { ActionBar, AppText, Banner, Button, Card, ChoiceGroup, DateTimeField, EmptyState, InfoList, PageHeader, Screen, TextField, ToggleRow } from "@/components/ui";
@@ -33,6 +33,7 @@ import { applicableTemplates, missingFormAnswers, withPrefill, type TemplatePref
 import { listLototoProcedures } from "@/lib/lototo/api";
 import type { LototoProcedureListItem } from "@/lib/lototo/types";
 import { gasDefaults, type GasDefault } from "@/lib/master-data/api";
+import { placeLototoPlan } from "@/lib/permit/place-lototo";
 import { loadAssetDirectory, loadSiteDirectory, loadWorkLocationDirectory } from "@/lib/organisation/offline";
 import type { AssetRecord, PlaceSite, WorkLocationRecord } from "@/lib/place/api";
 import { formatWorkforceOptionLabel, loadPermitFormOptions } from "@/lib/permit/form-options";
@@ -83,6 +84,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   const [gasNotice, setGasNotice] = useState<string | null>(null);
   const [gasLimitError, setGasLimitError] = useState<string | null>(null);
   const [extraGas, setExtraGas] = useState({ parameter: "", unit: "", minimum: "", maximum: "" });
+  const placeSelectionRef = useRef<string | null>(null);
 
   useEffect(() => {
     loadPermitFormOptions()
@@ -133,20 +135,55 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   }, [form.siteId, form.workLocationId, searchWholeSite]);
 
   const assetKey = form.assetIds.join(",");
+  const placeSelectionKey = `${form.workLocationId}|${[...form.assetIds].sort().join(",")}`;
 
   useEffect(() => {
-    if (!assetKey) {
+    const jobs: Promise<LototoProcedureListItem[]>[] = [];
+    if (form.workLocationId) {
+      jobs.push(listLototoProcedures({ workLocationId: form.workLocationId, published: true }).catch(() => []));
+    }
+    for (const id of form.assetIds) {
+      jobs.push(listLototoProcedures({ assetId: id, published: true }).catch(() => []));
+    }
+    if (jobs.length === 0) {
       setAssetProcedures([]);
       return;
     }
-    Promise.all(assetKey.split(",").map((id) => listLototoProcedures({ assetId: id, published: true }).catch(() => [] as LototoProcedureListItem[])))
+    Promise.all(jobs)
       .then((lists) => {
         const byId = new Map<string, LototoProcedureListItem>();
         for (const row of lists.flat()) byId.set(row.id, row);
         setAssetProcedures([...byId.values()]);
       })
       .catch(() => setAssetProcedures([]));
-  }, [assetKey]);
+  }, [form.workLocationId, assetKey, form.assetIds]);
+
+  useEffect(() => {
+    if (placeSelectionRef.current === null) {
+      placeSelectionRef.current = placeSelectionKey;
+      return;
+    }
+    if (placeSelectionRef.current === placeSelectionKey) return;
+    placeSelectionRef.current = placeSelectionKey;
+    const plan = placeLototoPlan({
+      location: workLocations.find((row) => row.id === form.workLocationId),
+      assets,
+      assetIds: form.assetIds,
+    });
+    setForm((current) => ({
+      ...current,
+      lototoRequired: plan.required,
+      lototo: plan.required
+        ? plan.procedureIds.map((procedureId) => ({
+            procedureId,
+            extraPoints: [],
+            stepNa: [],
+            crew: [],
+            verifiers: [],
+          }))
+        : [],
+    }));
+  }, [placeSelectionKey, workLocations, assets, form.workLocationId, form.assetIds]);
 
   useEffect(() => {
     if (!form.workLocationId) {
@@ -669,12 +706,11 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                   disabled={isReadOnly}
                   onChange={(id) => {
                     const assetIds = form.assetIds.includes(id) ? form.assetIds.filter((row) => row !== id) : [...form.assetIds, id];
+                    // LOTOTO reset/re-apply is handled by placeSelectionKey effect (location OR assets).
                     setForm({
                       ...form,
                       assetIds,
                       gasReady: false,
-                      lototo: assetIds.length > 0 ? form.lototo : [],
-                      lototoRequired: assetIds.length > 0 ? form.lototoRequired : false,
                     });
                   }}
                 />
@@ -778,14 +814,18 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
           <StepCard title="Isolation and gas testing">
             <ToggleRow
               label="Isolation (LOTOTO) required"
-              description={form.assetIds.length > 0 ? "Lock out the asset's energy before work starts." : "Choose an asset in the previous step first."}
+              description={
+                form.workLocationId || form.assetIds.length > 0
+                  ? "Defaults come from the work location and selected assets. You can add more procedures."
+                  : "Choose a work location in the previous step first."
+              }
               value={form.lototoRequired}
-              disabled={isReadOnly || form.assetIds.length === 0}
+              disabled={isReadOnly || (!form.workLocationId && form.assetIds.length === 0)}
               onChange={(on) => setForm({ ...form, lototoRequired: on, lototo: on ? form.lototo : [] })}
             />
             {form.lototoRequired ? (
               assetProcedures.length === 0 ? (
-                <AppText variant="caption">No LOTOTO procedures for the selected assets.</AppText>
+                <AppText variant="caption">No published LOTOTO procedures for this place.</AppText>
               ) : (
                 <ChoiceGroup
                   label="Procedures"

@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
 import { hazardsApi, sitesApi } from "@/lib/organisation/api";
 import { personName } from "@/components/organisation/work-location-fields";
+import { listLototoProcedures } from "@/lib/lototo/api";
 import { placeApi, type NamedType, type WorkLocationDetail, type WorkLocationRecord } from "@/lib/place/api";
 import { listTenantUsers } from "@/lib/workforce/api";
 import type { TenantUser } from "@/lib/workforce/types";
@@ -23,6 +24,7 @@ export default function WorkLocationViewPage() {
   const [parentName, setParentName] = useState("");
   const [typeName, setTypeName] = useState("");
   const [hazardNames, setHazardNames] = useState<string[]>([]);
+  const [lototoNames, setLototoNames] = useState<string[]>([]);
   const [approverNames, setApproverNames] = useState<string[]>([]);
   const [approverNote, setApproverNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +51,12 @@ export default function WorkLocationViewPage() {
         setTypeName(types.find((type) => type.id === detail.locationTypeId)?.name ?? "");
         const hazardById = new Map(hazards.map((hazard) => [hazard.id, hazard.name]));
         setHazardNames((detail.hazardIds ?? []).map((hazardId) => hazardById.get(hazardId) ?? "Hazard"));
+        const procedures = detail.lototoRequired
+          ? await listLototoProcedures({ workLocationId: detail.id, published: true }).catch(() => [])
+          : [];
+        if (cancelled) return;
+        const procedureById = new Map(procedures.map((row) => [row.id, `${row.code} — ${row.title}`]));
+        setLototoNames((detail.lototoProcedureIds ?? []).map((procedureId) => procedureById.get(procedureId) ?? "Procedure"));
         const userById = new Map(users.map((user) => [user.id, personName(user)]));
         setApproverNames(detail.approvers.userIds.map((userId) => userById.get(userId) ?? "Person"));
         if (detail.approvers.warning) {
@@ -144,6 +152,21 @@ export default function WorkLocationViewPage() {
             <div className="sm:col-span-2">
               <dt className="text-muted-foreground">Hazards</dt>
               <dd className="mt-1">{hazardNames.length > 0 ? hazardNames.join(", ") : "None"}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-muted-foreground">LOTOTO</dt>
+              <dd className="mt-1">
+                {location.lototoRequired ? (
+                  <div className="grid gap-1">
+                    <span className="inline-flex w-fit rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                      LOTOTO required
+                    </span>
+                    <span>{lototoNames.length > 0 ? lototoNames.join(", ") : "No published procedures linked"}</span>
+                  </div>
+                ) : (
+                  "Not required"
+                )}
+              </dd>
             </div>
             <div className="sm:col-span-2">
               <dt className="text-muted-foreground">Approvers</dt>
