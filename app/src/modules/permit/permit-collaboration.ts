@@ -140,13 +140,34 @@ const RECEIVER_STAGE_FIELDS = [
   'formSnapshot',
 ] as const satisfies readonly (keyof UpdatePermitDto)[];
 
-export function draftPeople(detail: PermitDetail): DraftPeople {
-  const primary = detail.executors.find((row) => row.isPrimary) ?? detail.executors[0];
+/**
+ * People used for same-person stage coverage.
+ * When a draft update includes executors / safety officers, use those so the first
+ * save that assigns self as operator can also persist Site Safety in the same request.
+ */
+export function draftPeople(
+  detail: PermitDetail,
+  dto?: Pick<UpdatePermitDto, 'executors' | 'safetyOfficers'>,
+): DraftPeople {
+  const executorRows =
+    dto?.executors !== undefined
+      ? dto.executors.filter((row) => Boolean(row.workforceUserId?.trim()))
+      : detail.executors;
+  const primary =
+    executorRows.find((row) => Boolean(row.isPrimary)) ?? executorRows[0];
+  const operatorId = primary?.workforceUserId?.trim() || null;
+
+  const safetyRows =
+    dto?.safetyOfficers !== undefined
+      ? dto.safetyOfficers.filter((row) => Boolean(row.workforceUserId?.trim()))
+      : detail.safetyOfficers;
+  const safetyOfficerId = safetyRows[0]?.workforceUserId?.trim() || null;
+
   return {
     receiverId: detail.permit.createdBy ?? null,
-    operatorId: primary?.workforceUserId ?? null,
-    safetyOfficerId: detail.safetyOfficers[0]?.workforceUserId ?? null,
-    hasSafetyOfficer: detail.safetyOfficers.length > 0,
+    operatorId,
+    safetyOfficerId,
+    hasSafetyOfficer: safetyRows.length > 0,
   };
 }
 
@@ -194,7 +215,7 @@ export function sanitizeDraftUpdateDto(
 
   const holder = parseDraftHolder(detail?.permit.draftHolder);
   if (detail) {
-    const allowed = fieldsForSamePerson(holder, draftPeople(detail), user.id);
+    const allowed = fieldsForSamePerson(holder, draftPeople(detail, dto), user.id);
     if (allowed) {
       return pickFields(dto, allowed);
     }
@@ -252,7 +273,7 @@ export function assertDraftUpdateAllowed(
   }
 
   const holder = parseDraftHolder(detail.permit.draftHolder);
-  const coveredFields = fieldsForSamePerson(holder, draftPeople(detail), user.id);
+  const coveredFields = fieldsForSamePerson(holder, draftPeople(detail, dto), user.id);
   if (coveredFields) {
     const touched = (Object.keys(dto) as (keyof UpdatePermitDto)[]).filter((field) => dto[field] !== undefined);
     const blocked = touched.filter((field) => !coveredFields.has(field));

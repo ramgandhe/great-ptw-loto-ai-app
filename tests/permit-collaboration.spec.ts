@@ -181,6 +181,33 @@ describe('Safety Approval collaboration', () => {
     expect(() => assertDraftUpdateAllowed(receiver, held, dto)).not.toThrow();
   });
 
+  it('keeps Site Safety on the first save that assigns self as operator (no prior executors in DB)', () => {
+    const receiver: AuthenticatedUser = {
+      id: 'issuer-1',
+      username: 'receiver',
+      roles: ['permit-receiver'],
+      tenantId: 'tenant-id',
+    };
+    const held = detail('other-op', 'receiver');
+    held.permit = { ...held.permit, createdBy: 'issuer-1' };
+    held.executors = [];
+    const dto = {
+      title: 'Hot work',
+      executors: [{ workforceUserId: 'issuer-1', isPrimary: true }],
+      hazards: [{ hazardCategoryId: 'h1' }],
+      ppe: [{ ppeCatalogueId: 'p1' }],
+      lototoRequired: true,
+      lototo: [{ procedureId: 'proc-1', isolationTitle: 'Isolation A' }],
+    };
+    const sanitized = sanitizeDraftUpdateDto(receiver, dto, held);
+    expect(sanitized.hazards).toEqual(dto.hazards);
+    expect(sanitized.ppe).toEqual(dto.ppe);
+    expect(sanitized.lototoRequired).toBe(true);
+    expect(sanitized.lototo).toEqual(dto.lototo);
+    expect(sanitized.executors).toEqual(dto.executors);
+    expect(() => assertDraftUpdateAllowed(receiver, held, sanitized)).not.toThrow();
+  });
+
   it('still blocks receiver fields when the operator is a different person', () => {
     const receiver: AuthenticatedUser = {
       id: 'issuer',
