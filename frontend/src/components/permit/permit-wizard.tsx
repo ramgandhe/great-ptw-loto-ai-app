@@ -16,6 +16,23 @@ import { hazardFitsPermitType } from "@/lib/master-data/hazard-fit";
 import { linkedPpeIds, originLabel, placeHazardPlan, ppeForHazards } from "@/lib/permit/place-hazards";
 import { placeLototoPlan } from "@/lib/permit/place-lototo";
 import {
+  canAddCustomHazard,
+  canAddGasParameter,
+  canChangeLototoIsolationPick,
+  canEditConfiguredGasRow,
+  canRemoveGasRow,
+  canRestoreGasRow,
+  canToggleGasRequired,
+  canToggleHazard,
+  canToggleLototoProcedure,
+  canToggleLototoRequired,
+  canTogglePpe,
+  effectiveSiteSafetyEditMode,
+  isConfiguredHazardLocked,
+  type SiteSafetyEditMode,
+} from "@/lib/permit/site-safety-edit";
+import { getLototoOptions } from "@/lib/lototo/certificates";
+import {
   departmentsApi,
   locationsApi,
   machineryApi,
@@ -327,6 +344,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [userRoles, setUserRoles] = useState<string[]>(authRoles);
   const [masterDataLoading, setMasterDataLoading] = useState(true);
   const [ppeManualOff, setPpeManualOff] = useState<string[]>([]);
+  const [siteSafetyEditModeSetting, setSiteSafetyEditModeSetting] = useState<SiteSafetyEditMode>("none");
   const [ppeManualOn, setPpeManualOn] = useState<string[]>([]);
   const placeSelectionRef = useRef<string | null>(null);
   // One step at a time. A draft reopens where it was left; the executor's part starts at Site safety.
@@ -504,6 +522,12 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         );
       })
       .finally(() => setMasterDataLoading(false));
+  }, []);
+
+  useEffect(() => {
+    getLototoOptions()
+      .then((options) => setSiteSafetyEditModeSetting(options.siteSafetyEditMode ?? "none"))
+      .catch(() => setSiteSafetyEditModeSetting("none"));
   }, []);
 
   useEffect(() => {
@@ -1373,6 +1397,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const ppeRows = form.ppe.filter((p) => p.ppeCatalogueId);
   const crewRows = form.executors.filter((e) => (e.workforceUserId ?? "").trim());
   const saveLabel = isExecutor ? "Save preparation" : "Save draft";
+  const rolesForLocks = authRoles.length > 0 ? authRoles : userRoles;
+  const siteSafetyMode = effectiveSiteSafetyEditMode(siteSafetyEditModeSetting, rolesForLocks);
+  const baselineHazardIds = hazardPlan.defaultOn;
+  const baselinePpeIds = linkedPpeIds(hazardPlan.defaultOn, hazards);
+  const baselineGasIds = new Set(gasBaselines.keys());
 
   const placeEditable = editable(1);
   const siteEditable = editable(2);
@@ -2062,6 +2091,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             selected={hazardRows.map((h) => h.hazardCategoryId)}
             disabled={!siteEditable || masterDataLoading}
             selectionStyle="row"
+            optionDisabled={(hazardCategoryId, selected) =>
+              !canToggleHazard(siteSafetyMode, hazardCategoryId, selected, baselineHazardIds)
+            }
             empty={
               form.permitTypeId
                 ? "No hazards for this permit type, work location, or selected assets."
@@ -2070,6 +2102,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             onToggle={(hazardCategoryId) => {
               void (async () => {
                 const selected = form.hazards.some((row) => row.hazardCategoryId === hazardCategoryId);
+                if (!canToggleHazard(siteSafetyMode, hazardCategoryId, selected, baselineHazardIds)) return;
                 if (selected && hazardPlan.defaultOn.has(hazardCategoryId)) {
                   const where = hazardPlan.origin.get(hazardCategoryId) === "asset" ? "a selected asset" : "the selected work location";
                   if (!(await confirmAction(`This hazard is configured for ${where}. Turning it off matters for this permit. Turn it off?`))) return;
@@ -2104,6 +2137,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           {hazardRows.map((hazard) => {
             const catalogue = hazards.find((h) => h.id === hazard.hazardCategoryId);
             const name = catalogue?.name ?? "Hazard no longer offered";
+            const hazardDetailsLocked =
+              !siteEditable ||
+              isConfiguredHazardLocked(siteSafetyMode, hazard.hazardCategoryId, baselineHazardIds);
             return (
               <div key={hazard.hazardCategoryId} className="grid gap-3 rounded-xl border border-border p-4">
                 <div>
@@ -2126,7 +2162,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   items={catalogue?.risks ?? []}
                   omitted={hazard.omittedRisks ?? []}
                   extras={hazard.extraRisks ?? []}
-                  disabled={!siteEditable}
+                  disabled={hazardDetailsLocked}
                   onOmit={(omittedRisks) =>
                     edit((current) => ({
                       ...current,
@@ -2150,7 +2186,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   items={catalogue?.consequences ?? []}
                   omitted={hazard.omittedConsequences ?? []}
                   extras={hazard.extraConsequences ?? []}
-                  disabled={!siteEditable}
+                  disabled={hazardDetailsLocked}
                   onOmit={(omittedConsequences) =>
                     edit((current) => ({
                       ...current,
@@ -2174,7 +2210,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   items={catalogue?.controls ?? []}
                   omitted={hazard.omittedControls ?? []}
                   extras={hazard.extraControls ?? []}
-                  disabled={!siteEditable}
+                  disabled={hazardDetailsLocked}
                   onOmit={(omittedControls) =>
                     edit((current) => ({
                       ...current,
@@ -2207,7 +2243,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     {hazard.catalogueRequest === "rejected" ? " · Stays on this permit only" : ""}
                   </p>
                 </div>
-                {siteEditable ? (
+                {siteEditable && canAddCustomHazard(siteSafetyMode) ? (
                   <Button
                     type="button"
                     variant="ghost"
@@ -2231,7 +2267,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               <p className="text-sm"><span className="font-medium">Controls. </span>{hazard.extraControls.filter(Boolean).join(", ")}</p>
             </div>
           ))}
-          {siteEditable ? (
+          {siteEditable && canAddCustomHazard(siteSafetyMode) ? (
             customHazardOpen ? (
               <div className="grid gap-3 rounded-xl border border-border p-4">
                 <FormField label="Name" htmlFor="custom-hazard-name">
@@ -2310,6 +2346,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             selected={ppeRows.map((p) => p.ppeCatalogueId)}
             disabled={!siteEditable || masterDataLoading}
             selectionStyle="row"
+            optionDisabled={(ppeCatalogueId, selected) =>
+              !canTogglePpe(siteSafetyMode, ppeCatalogueId, selected, baselinePpeIds)
+            }
             quantityFor={(ppeCatalogueId) => ppeRows.find((p) => p.ppeCatalogueId === ppeCatalogueId)?.quantity}
             onQuantityChange={(ppeCatalogueId, quantity) =>
               edit((current) => ({
@@ -2323,6 +2362,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               void (async () => {
                 const rows = form.ppe.filter((row) => row.ppeCatalogueId);
                 const on = rows.some((row) => row.ppeCatalogueId === ppeCatalogueId);
+                if (!canTogglePpe(siteSafetyMode, ppeCatalogueId, on, baselinePpeIds)) return;
                 const linked = linkedPpeIds(
                   form.hazards.map((row) => row.hazardCategoryId).filter(Boolean),
                   hazards,
@@ -2357,9 +2397,14 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             type="checkbox"
             className="size-4 shrink-0 accent-primary"
             checked={form.lototoRequired}
-            disabled={!siteEditable || !form.workLocationId}
+            disabled={
+              !siteEditable ||
+              !form.workLocationId ||
+              !canToggleLototoRequired(siteSafetyMode, lototoPlan.required, form.lototoRequired)
+            }
             onChange={(e) => {
               void (async () => {
+                if (!canToggleLototoRequired(siteSafetyMode, lototoPlan.required, form.lototoRequired)) return;
                 if (!e.target.checked && lototoPlan.required) {
                   if (
                     !(await confirmAction(
@@ -2430,6 +2475,10 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     people={sodExecutorOptions}
                     permitTitle={form.title}
                     disabled={!siteEditable || Boolean(item.frozenAt)}
+                    procedureLocked={
+                      Boolean(item.procedureId) &&
+                      !canChangeLototoIsolationPick(siteSafetyMode, item.procedureId, defaultLototoIds)
+                    }
                     onChange={(next) =>
                       edit((current) => ({
                         ...current,
@@ -2438,6 +2487,12 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     }
                     onRemove={() => {
                       void (async () => {
+                        if (
+                          item.procedureId &&
+                          !canToggleLototoProcedure(siteSafetyMode, item.procedureId, true, defaultLototoIds)
+                        ) {
+                          return;
+                        }
                         if (item.procedureId && defaultLototoIds.has(item.procedureId)) {
                           if (
                             !(await confirmAction(
@@ -2459,7 +2514,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   type="button"
                   variant="outline"
                   className="min-h-11 justify-self-start"
-                  disabled={!siteEditable || form.lototo.some((item) => Boolean(item.frozenAt))}
+                  disabled={
+                    !siteEditable ||
+                    form.lototo.some((item) => Boolean(item.frozenAt)) ||
+                    siteSafetyMode === "full"
+                  }
                   onClick={() =>
                     edit((current) => ({
                       ...current,
@@ -2489,7 +2548,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             type="checkbox"
             className="size-4 shrink-0 accent-primary"
             checked={form.gasTestingRequired}
-            disabled={!siteEditable || !form.workLocationId}
+            disabled={
+              !siteEditable ||
+              !form.workLocationId ||
+              !canToggleGasRequired(siteSafetyMode, baselineGasIds.size > 0, form.gasTestingRequired)
+            }
             onChange={(e) =>
               edit({
                 ...form,
@@ -2507,7 +2570,17 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           <div className="grid gap-3">
             {form.gasTesting.length === 0 ? (
               <p className="text-sm text-muted-foreground">No gas tests come from this location or the selected assets. Add one for this permit if the job needs it.</p>
-            ) : form.gasTesting.map((item, index) => (
+            ) : form.gasTesting.map((item, index) => {
+              const gasRowLocked =
+                !siteEditable ||
+                !canEditConfiguredGasRow(siteSafetyMode, item.gasTestingCatalogueId, baselineGasIds);
+              const gasRemovable =
+                siteEditable &&
+                canRemoveGasRow(siteSafetyMode, item.gasTestingCatalogueId, baselineGasIds);
+              const gasRestorable =
+                siteEditable &&
+                canRestoreGasRow(siteSafetyMode, item.gasTestingCatalogueId, baselineGasIds);
+              return (
               <div key={`${item.gasTestingCatalogueId}-${index}`} className={cn("grid gap-2 rounded-xl border border-border p-4 text-sm", item.removedReason && "opacity-60")}>
                 <p className="font-medium">{item.parameter || "Gas test"}{item.sourceName ? ` — ${item.sourceName}` : ""}</p>
                 {item.removedReason ? (
@@ -2515,7 +2588,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                 ) : item.gasTestingCatalogueId ? (
                   <div className="grid gap-2 sm:grid-cols-3">
                     <label className="grid gap-1">Minimum
-                      <input className={fieldClassName} type="number" value={item.minimum ?? ""} disabled={!siteEditable} onChange={(e) => {
+                      <input className={fieldClassName} type="number" value={item.minimum ?? ""} disabled={gasRowLocked} onChange={(e) => {
                         const next = Number(e.target.value);
                         const baseline = gasBaselines.get(item.gasTestingCatalogueId!);
                         if (baseline && e.target.value !== "" && Number.isFinite(next) && next < baseline.minimum) {
@@ -2527,7 +2600,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                       }} />
                     </label>
                     <label className="grid gap-1">Maximum
-                      <input className={fieldClassName} type="number" value={item.maximum ?? ""} disabled={!siteEditable} onChange={(e) => {
+                      <input className={fieldClassName} type="number" value={item.maximum ?? ""} disabled={gasRowLocked} onChange={(e) => {
                         const next = Number(e.target.value);
                         const baseline = gasBaselines.get(item.gasTestingCatalogueId!);
                         if (baseline && e.target.value !== "" && Number.isFinite(next) && next > baseline.maximum) {
@@ -2543,34 +2616,35 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                 ) : (
                   <div className="grid gap-2 sm:grid-cols-2">
                     <label className="grid gap-1">Parameter
-                      <input className={fieldClassName} value={item.parameter} disabled={!siteEditable} onChange={(e) => {
+                      <input className={fieldClassName} value={item.parameter} disabled={!siteEditable || siteSafetyMode === "full"} onChange={(e) => {
                         edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, parameter: e.target.value } : row) }));
                       }} />
                     </label>
                     <label className="grid gap-1">Unit
-                      <input className={fieldClassName} value={item.unit} disabled={!siteEditable} onChange={(e) => {
+                      <input className={fieldClassName} value={item.unit} disabled={!siteEditable || siteSafetyMode === "full"} onChange={(e) => {
                         edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, unit: e.target.value } : row) }));
                       }} />
                     </label>
                     <label className="grid gap-1">Minimum
-                      <input className={fieldClassName} type="number" value={item.minimum ?? ""} disabled={!siteEditable} onChange={(e) => {
+                      <input className={fieldClassName} type="number" value={item.minimum ?? ""} disabled={!siteEditable || siteSafetyMode === "full"} onChange={(e) => {
                         edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, minimum: Number(e.target.value) } : row) }));
                       }} />
                     </label>
                     <label className="grid gap-1">Maximum
-                      <input className={fieldClassName} type="number" value={item.maximum ?? ""} disabled={!siteEditable} onChange={(e) => {
+                      <input className={fieldClassName} type="number" value={item.maximum ?? ""} disabled={!siteEditable || siteSafetyMode === "full"} onChange={(e) => {
                         edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, maximum: Number(e.target.value) } : row) }));
                       }} />
                     </label>
                   </div>
                 )}
-                {siteEditable && !item.gasTestingCatalogueId ? (
+                {gasRemovable && !item.gasTestingCatalogueId ? (
                   <button type="button" className="justify-self-start text-sm underline" onClick={() => edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.filter((_, i) => i !== index) }))}>Remove</button>
                 ) : null}
-                {siteEditable && item.gasTestingCatalogueId ? (
-                  item.removedReason ? (
+                {item.gasTestingCatalogueId && item.removedReason && gasRestorable ? (
                     <button type="button" className="justify-self-start text-sm underline" onClick={() => edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, removedReason: "" } : row) }))}>Restore</button>
-                  ) : gasRemovalRequest?.index === index ? (
+                ) : null}
+                {gasRemovable && item.gasTestingCatalogueId && !item.removedReason ? (
+                  gasRemovalRequest?.index === index ? (
                     <div className="grid gap-2 rounded-lg border border-(--status-warning)/30 bg-(--status-warning-bg) p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
                       <label className="grid gap-1 text-sm font-medium">
                         Reason required
@@ -2604,8 +2678,8 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   )
                 ) : null}
               </div>
-            ))}
-            {siteEditable ? (
+            );})}
+            {siteEditable && canAddGasParameter(siteSafetyMode) ? (
               <div className="grid gap-2 rounded-xl border border-dashed border-border p-4 sm:grid-cols-4">
                 <input className={fieldClassName} placeholder="Parameter" value={extraGas.parameter} onChange={(e) => setExtraGas((current) => ({ ...current, parameter: e.target.value }))} />
                 <input className={fieldClassName} placeholder="Unit" value={extraGas.unit} onChange={(e) => setExtraGas((current) => ({ ...current, unit: e.target.value }))} />
@@ -3155,6 +3229,8 @@ function ChipPicker({
   selectionStyle = "checkbox",
   quantityFor,
   onQuantityChange,
+  optionDisabled,
+  quantityDisabled,
   onToggle,
 }: {
   label: string;
@@ -3165,6 +3241,8 @@ function ChipPicker({
   selectionStyle?: "checkbox" | "row";
   quantityFor?: (id: string) => number | undefined;
   onQuantityChange?: (id: string, quantity: number) => void;
+  optionDisabled?: (id: string, selected: boolean) => boolean;
+  quantityDisabled?: boolean;
   onToggle: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -3211,6 +3289,7 @@ function ChipPicker({
             const checkboxId = `${searchId}-${option.id}`;
             const rowStyle = selectionStyle === "row";
             const quantity = quantityFor?.(option.id);
+            const rowDisabled = disabled || Boolean(optionDisabled?.(option.id, on));
             return (
               <div
                 key={option.id}
@@ -3226,7 +3305,7 @@ function ChipPicker({
                     id={checkboxId}
                     type="checkbox"
                     checked={on}
-                    disabled={disabled}
+                    disabled={rowDisabled}
                     onChange={() => onToggle(option.id)}
                     className={cn(
                       "size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
@@ -3254,7 +3333,7 @@ function ChipPicker({
                       min={1}
                       step={1}
                       value={quantity ?? 1}
-                      disabled={disabled}
+                      disabled={disabled || quantityDisabled}
                       aria-label={`${option.name} quantity`}
                       onChange={(event) => onQuantityChange(option.id, Math.max(1, Number(event.target.value) || 1))}
                       className="h-9 w-20 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"

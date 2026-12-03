@@ -57,6 +57,8 @@ export function LototoAttachFields({
   people,
   permitTitle,
   disabled,
+  /** Locks procedure pick, existing-vs-new, and remove; isolation name/crew stay editable unless disabled. */
+  procedureLocked = false,
   onChange,
   onRemove,
 }: {
@@ -66,6 +68,7 @@ export function LototoAttachFields({
   people: WorkforceRecord[];
   permitTitle: string;
   disabled: boolean;
+  procedureLocked?: boolean;
   onChange: (next: PermitLototoInput) => void;
   onRemove: () => void;
 }) {
@@ -127,7 +130,7 @@ export function LototoAttachFields({
               name: row.title,
               code: row.code,
             }))}
-            disabled={disabled}
+            disabled={disabled || procedureLocked}
             placeholder="Select published procedure"
             onChange={(procedureId) => {
               const next = procedures.find((row) => row.id === procedureId);
@@ -150,7 +153,7 @@ export function LototoAttachFields({
           type="button"
           variant="ghost"
           size="icon"
-          disabled={disabled}
+          disabled={disabled || procedureLocked}
           aria-label="Remove LOTOTO procedure"
           onClick={onRemove}
           className="shrink-0 text-muted-foreground hover:text-destructive"
@@ -165,7 +168,7 @@ export function LototoAttachFields({
             id={`lototo-certificate-${index}`}
             className={fieldClassName}
             value={item.certificateId ?? ""}
-            disabled={disabled}
+            disabled={disabled || procedureLocked}
             onChange={(event) => {
               const certificateId = event.target.value;
               if (certificateId) {

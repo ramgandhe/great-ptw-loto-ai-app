@@ -30,11 +30,29 @@ import * as DocumentPicker from "expo-document-picker";
 import { SelectField } from "@/components/ui/select-field";
 import { TemplateFormFill } from "@/components/permit/template-form-fill";
 import { applicableTemplates, missingFormAnswers, withPrefill, type TemplatePrefillSource } from "@/lib/permit/forms";
-import { listIsolationCertificates, listLototoProcedures, type IsolationCertificateListRow } from "@/lib/lototo/api";
+import { getLototoOptions, listIsolationCertificates, listLototoProcedures, type IsolationCertificateListRow } from "@/lib/lototo/api";
 import type { LototoProcedureListItem } from "@/lib/lototo/types";
 import { gasDefaults, type GasDefault } from "@/lib/master-data/api";
+import { getProfile } from "@/lib/auth/api";
 import { defaultIsolationTitle } from "@/lib/permit/isolation-title";
 import { placeLototoPlan } from "@/lib/permit/place-lototo";
+import { linkedPpeIds, placeHazardPlan, ppeForHazards } from "@/lib/permit/place-hazards";
+import {
+  canAddCustomHazard,
+  canAddGasParameter,
+  canChangeLototoIsolationPick,
+  canEditConfiguredGasRow,
+  canRemoveGasRow,
+  canRestoreGasRow,
+  canToggleGasRequired,
+  canToggleHazard,
+  canToggleLototoProcedure,
+  canToggleLototoRequired,
+  canTogglePpe,
+  effectiveSiteSafetyEditMode,
+  isConfiguredHazardLocked,
+  type SiteSafetyEditMode,
+} from "@/lib/permit/site-safety-edit";
 import { loadAssetDirectory, loadSiteDirectory, loadWorkLocationDirectory } from "@/lib/organisation/offline";
 import type { AssetRecord, PlaceSite, WorkLocationRecord } from "@/lib/place/api";
 import { formatWorkforceOptionLabel, loadPermitFormOptions } from "@/lib/permit/form-options";
@@ -86,6 +104,8 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   const [gasNotice, setGasNotice] = useState<string | null>(null);
   const [gasLimitError, setGasLimitError] = useState<string | null>(null);
   const [extraGas, setExtraGas] = useState({ parameter: "", unit: "", minimum: "", maximum: "" });
+  const [siteSafetyEditModeSetting, setSiteSafetyEditModeSetting] = useState<SiteSafetyEditMode>("none");
+  const [userRoles, setUserRoles] = useState<string[]>([]);
   const placeSelectionRef = useRef<string | null>(null);
   /** Last auto-applied isolation title per procedure id (for smart refresh). */
   const isolationDefaultRef = useRef<Map<string, string>>(new Map());
@@ -108,6 +128,15 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
         setMessage("Failed to load form options");
       })
       .finally(() => setOptionsLoading(false));
+  }, []);
+
+  useEffect(() => {
+    getLototoOptions()
+      .then((options) => setSiteSafetyEditModeSetting(options.siteSafetyEditMode ?? "none"))
+      .catch(() => setSiteSafetyEditModeSetting("none"));
+    getProfile()
+      .then((profile) => setUserRoles(profile.roles ?? []))
+      .catch(() => setUserRoles([]));
   }, []);
 
   useEffect(() => {
@@ -163,34 +192,101 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   }, [form.workLocationId, assetKey, form.assetIds]);
 
   useEffect(() => {
+    // Wait for catalogue options so hazard/PPE defaults are not applied against an empty list.
+    if (optionsLoading || !formOptions) return;
     if (placeSelectionRef.current === null) {
       placeSelectionRef.current = placeSelectionKey;
       return;
     }
     if (placeSelectionRef.current === placeSelectionKey) return;
     placeSelectionRef.current = placeSelectionKey;
-    const plan = placeLototoPlan({
+    const hazards = formOptions.hazards.map((hazard) => ({
+      id: hazard.id,
+      permitTypeCodes: hazard.permitTypeCodes,
+      ppeIds: hazard.ppeIds ?? [],
+    }));
+    const permitTypeCode = formOptions.permitTypes.find((type) => type.id === form.permitTypeId)?.code;
+    const hazardPlan = placeHazardPlan({
+      hazards,
+      locations: workLocations,
+      assets,
+      workLocationId: form.workLocationId,
+      assetIds: form.assetIds,
+      permitTypeCode,
+    });
+    const lototoPlan = placeLototoPlan({
       location: workLocations.find((row) => row.id === form.workLocationId),
       assets,
       assetIds: form.assetIds,
     });
     isolationDefaultRef.current = new Map();
-    setForm((current) => ({
-      ...current,
-      lototoRequired: plan.required,
-      lototo: plan.required
-        ? plan.procedureIds.map((procedureId) => ({
-            procedureId,
-            certificateId: "",
-            isolationTitle: "",
-            extraPoints: [],
-            stepNa: [],
-            crew: [],
-            verifiers: [],
-          }))
-        : [],
-    }));
-  }, [placeSelectionKey, workLocations, assets, form.workLocationId, form.assetIds]);
+    setForm((current) => {
+      const kept = new Map(
+        current.hazards.filter((row) => row.hazardCategoryId).map((row) => [row.hazardCategoryId, row]),
+      );
+      const custom = current.hazards.filter((row) => !row.hazardCategoryId && row.customName?.trim());
+      const nextHazards = [
+        ...[...hazardPlan.defaultOn].map(
+          (id) =>
+            kept.get(id) ?? {
+              hazardCategoryId: id,
+              extraConsequences: [],
+              extraRisks: [],
+              extraControls: [],
+              omittedConsequences: [],
+              omittedRisks: [],
+              omittedControls: [],
+            },
+        ),
+        ...custom,
+      ];
+      return {
+        ...current,
+        hazards:
+          nextHazards.length > 0
+            ? nextHazards
+            : [
+                {
+                  hazardCategoryId: "",
+                  extraConsequences: [],
+                  extraRisks: [],
+                  extraControls: [],
+                  omittedConsequences: [],
+                  omittedRisks: [],
+                  omittedControls: [],
+                },
+              ],
+        ppe: ppeForHazards({
+          hazardIds: hazardPlan.defaultOn,
+          hazards,
+          manualOff: [],
+          manualOn: [],
+          previous: current.ppe,
+        }),
+        lototoRequired: lototoPlan.required,
+        lototo: lototoPlan.required
+          ? lototoPlan.procedureIds.map((procedureId) => ({
+              procedureId,
+              certificateId: "",
+              isolationTitle: "",
+              extraPoints: [],
+              stepNa: [],
+              crew: [],
+              verifiers: [],
+            }))
+          : [],
+      };
+    });
+  }, [
+    placeSelectionKey,
+    workLocations,
+    assets,
+    form.workLocationId,
+    form.assetIds,
+    form.permitTypeId,
+    formOptions,
+    optionsLoading,
+  ]);
 
   useEffect(() => {
     listIsolationCertificates()
@@ -550,8 +646,36 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   const nameIn = (list: { id: string; name: string }[] | undefined, id: string) => list?.find((row) => row.id === id)?.name;
   const hazardIds = form.hazards.map((h) => h.hazardCategoryId).filter(Boolean);
   const permitTypeCode = formOptions?.permitTypes.find((type) => type.id === form.permitTypeId)?.code;
+  const hazardCatalogue = (formOptions?.hazards ?? []).map((hazard) => ({
+    id: hazard.id,
+    permitTypeCodes: hazard.permitTypeCodes,
+    ppeIds: hazard.ppeIds ?? [],
+  }));
+  const hazardPlan = placeHazardPlan({
+    hazards: hazardCatalogue,
+    locations: workLocations,
+    assets,
+    workLocationId: form.workLocationId,
+    assetIds: form.assetIds,
+    permitTypeCode,
+  });
+  const lototoPlan = placeLototoPlan({
+    location: workLocations.find((row) => row.id === form.workLocationId),
+    assets,
+    assetIds: form.assetIds,
+  });
+  const baselineHazardIds = hazardPlan.defaultOn;
+  const baselinePpeIds = linkedPpeIds(hazardPlan.defaultOn, hazardCatalogue);
+  const baselineLototoIds = new Set(lototoPlan.procedureIds);
+  const baselineGasIds = new Set(
+    gasOptions.map((row) => row.catalogueId).filter((id): id is string => Boolean(id)),
+  );
+  const siteSafetyMode = effectiveSiteSafetyEditMode(siteSafetyEditModeSetting, userRoles);
   const offeredHazards = (formOptions?.hazards ?? []).filter(
-    (hazard) => hazardFitsPermitType(hazard.permitTypeCodes, permitTypeCode) || hazardIds.includes(hazard.id),
+    (hazard) =>
+      hazardPlan.listedIds.has(hazard.id) ||
+      hazardFitsPermitType(hazard.permitTypeCodes, permitTypeCode) ||
+      hazardIds.includes(hazard.id),
   );
   const ppeIds = form.ppe.map((p) => p.ppeCatalogueId).filter(Boolean);
   const notSet = "Not set";
@@ -782,7 +906,10 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               options={offeredHazards.map((item) => ({ key: item.id, label: item.name }))}
               value={hazardIds}
               disabled={isReadOnly}
+              optionDisabled={(id, selected) => !canToggleHazard(siteSafetyMode, id, selected, baselineHazardIds)}
               onChange={(id) => {
+                const selected = hazardIds.includes(id);
+                if (!canToggleHazard(siteSafetyMode, id, selected, baselineHazardIds)) return;
                 const custom = form.hazards.filter((row) => !row.hazardCategoryId && row.customName?.trim());
                 const next = toggleRow(
                   form.hazards.filter((row) => row.hazardCategoryId),
@@ -807,7 +934,10 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                 label={`How ${nameIn(formOptions?.hazards, hazard.hazardCategoryId)?.toLowerCase() ?? "it"} is controlled`}
                 hint="Optional"
                 value={hazard.description}
-                editable={!isReadOnly}
+                editable={
+                  !isReadOnly &&
+                  !isConfiguredHazardLocked(siteSafetyMode, hazard.hazardCategoryId, baselineHazardIds)
+                }
                 onChangeText={(description) => setForm({ ...form, hazards: form.hazards.map((h) => (h === hazard ? { ...h, description } : h)) })}
               />
             ))}
@@ -820,7 +950,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                   {hazard.catalogueRequest === "approved" ? ". On the organisation hazard list" : ""}
                   {hazard.catalogueRequest === "rejected" ? ". Stays on this permit only" : ""}
                 </AppText>
-                {!isReadOnly ? (
+                {!isReadOnly && canAddCustomHazard(siteSafetyMode) ? (
                   <Button
                     label="Remove"
                     variant="outline"
@@ -830,7 +960,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                 ) : null}
               </Card>
             ))}
-            {!isReadOnly && customHazardOpen ? (
+            {!isReadOnly && canAddCustomHazard(siteSafetyMode) && customHazardOpen ? (
               <Card>
                 <TextField label="Name" value={customHazardDraft.name} onChangeText={(name) => setCustomHazardDraft({ ...customHazardDraft, name })} />
                 <TextField label="Description" hint="Optional" value={customHazardDraft.description} onChangeText={(description) => setCustomHazardDraft({ ...customHazardDraft, description })} />
@@ -842,7 +972,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                 <Button label="Cancel" variant="outline" onPress={() => setCustomHazardOpen(false)} />
               </Card>
             ) : null}
-            {!isReadOnly && !customHazardOpen ? (
+            {!isReadOnly && canAddCustomHazard(siteSafetyMode) && !customHazardOpen ? (
               <Button label="Add a hazard for this permit" variant="outline" icon={Plus} onPress={() => setCustomHazardOpen(true)} />
             ) : null}
           </StepCard>
@@ -851,7 +981,12 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               options={(formOptions?.ppe ?? []).map((item) => ({ key: item.id, label: item.name }))}
               value={ppeIds}
               disabled={isReadOnly}
-              onChange={(id) => setForm({ ...form, ppe: toggleRow(form.ppe, "ppeCatalogueId", id, { quantity: 1 }) })}
+              optionDisabled={(id, selected) => !canTogglePpe(siteSafetyMode, id, selected, baselinePpeIds)}
+              onChange={(id) => {
+                const selected = ppeIds.includes(id);
+                if (!canTogglePpe(siteSafetyMode, id, selected, baselinePpeIds)) return;
+                setForm({ ...form, ppe: toggleRow(form.ppe, "ppeCatalogueId", id, { quantity: 1 }) });
+              }}
             />
           </StepCard>
           <StepCard title="Isolation and gas testing">
@@ -863,8 +998,13 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                   : "Choose a work location in the previous step first."
               }
               value={form.lototoRequired}
-              disabled={isReadOnly || (!form.workLocationId && form.assetIds.length === 0)}
+              disabled={
+                isReadOnly ||
+                (!form.workLocationId && form.assetIds.length === 0) ||
+                !canToggleLototoRequired(siteSafetyMode, lototoPlan.required, form.lototoRequired)
+              }
               onChange={(on) => {
+                if (!canToggleLototoRequired(siteSafetyMode, lototoPlan.required, form.lototoRequired)) return;
                 if (!on) isolationDefaultRef.current = new Map();
                 setForm({ ...form, lototoRequired: on, lototo: on ? form.lototo : [] });
               }}
@@ -879,7 +1019,12 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                     options={assetProcedures.map((plan) => ({ key: plan.id, label: `${plan.code} — ${plan.title}` }))}
                     value={form.lototo.map((l) => l.procedureId).filter(Boolean)}
                     disabled={isReadOnly}
+                    optionDisabled={(id, selected) =>
+                      !canToggleLototoProcedure(siteSafetyMode, id, selected, baselineLototoIds)
+                    }
                     onChange={(id) => {
+                      const selected = form.lototo.some((row) => row.procedureId === id);
+                      if (!canToggleLototoProcedure(siteSafetyMode, id, selected, baselineLototoIds)) return;
                       const procedure = assetProcedures.find((row) => row.id === id);
                       const removing = form.lototo.some((row) => row.procedureId === id);
                       if (removing) {
@@ -939,7 +1084,10 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                               })),
                             ]}
                             placeholder="Create new"
-                            disabled={isReadOnly}
+                            disabled={
+                              isReadOnly ||
+                              !canChangeLototoIsolationPick(siteSafetyMode, item.procedureId, baselineLototoIds)
+                            }
                             onChange={(certificateId) => {
                               if (certificateId) {
                                 setForm({
@@ -996,8 +1144,16 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               label="Gas testing required"
               description={form.workLocationId ? "Tests come from this work location and the selected assets. The strictest limit is kept." : "Choose a work location in the previous step first."}
               value={form.gasTestingRequired || gasOptions.length > 0}
-              disabled={isReadOnly || !form.workLocationId || gasOptions.length > 0}
-              onChange={(on) => setForm({ ...form, gasTestingRequired: on, gasTesting: on ? form.gasTesting : [] })}
+              disabled={
+                isReadOnly ||
+                !form.workLocationId ||
+                gasOptions.length > 0 ||
+                !canToggleGasRequired(siteSafetyMode, baselineGasIds.size > 0, form.gasTestingRequired)
+              }
+              onChange={(on) => {
+                if (!canToggleGasRequired(siteSafetyMode, baselineGasIds.size > 0, form.gasTestingRequired)) return;
+                setForm({ ...form, gasTestingRequired: on, gasTesting: on ? form.gasTesting : [] });
+              }}
             />
             {gasNotice ? <AppText variant="caption">{gasNotice}</AppText> : null}
             {gasLimitError ? <AppText variant="caption">{gasLimitError}</AppText> : null}
@@ -1007,6 +1163,14 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               ) : (
                 form.gasTesting.map((row, index) => {
                   const baseline = gasOptions.find((item) => item.catalogueId && item.catalogueId === row.gasTestingCatalogueId);
+                  const gasEditable =
+                    !isReadOnly &&
+                    canEditConfiguredGasRow(siteSafetyMode, row.gasTestingCatalogueId, baselineGasIds);
+                  const gasRemovable =
+                    !isReadOnly && canRemoveGasRow(siteSafetyMode, row.gasTestingCatalogueId, baselineGasIds);
+                  const gasRestorable =
+                    !isReadOnly &&
+                    canRestoreGasRow(siteSafetyMode, row.gasTestingCatalogueId, baselineGasIds);
                   return (
                     <View key={`${row.gasTestingCatalogueId ?? "added"}-${index}`} style={{ gap: tokens.space[2] }}>
                       <AppText variant="body" style={row.removedReason ? { textDecorationLine: "line-through" } : undefined}>
@@ -1014,7 +1178,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                       </AppText>
                       {row.sourceName ? <AppText variant="caption">{`From ${row.sourceName}`}</AppText> : null}
                       {row.removedReason ? <AppText variant="caption">{`Removed: ${row.removedReason}`}</AppText> : null}
-                      {!isReadOnly && !row.removedReason ? (
+                      {gasEditable && !row.removedReason ? (
                         <>
                           <TextField
                             label="Minimum"
@@ -1054,20 +1218,22 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                               });
                             }}
                           />
-                          <TextField
-                            label="Reason to remove"
-                            value={row.removedReason ?? ""}
-                            onChangeText={(removedReason) =>
-                              setForm({
-                                ...form,
-                                gasReady: true,
-                                gasTesting: form.gasTesting.map((item, i) => (i === index ? { ...item, removedReason } : item)),
-                              })
-                            }
-                          />
+                          {gasRemovable ? (
+                            <TextField
+                              label="Reason to remove"
+                              value={row.removedReason ?? ""}
+                              onChangeText={(removedReason) =>
+                                setForm({
+                                  ...form,
+                                  gasReady: true,
+                                  gasTesting: form.gasTesting.map((item, i) => (i === index ? { ...item, removedReason } : item)),
+                                })
+                              }
+                            />
+                          ) : null}
                         </>
                       ) : null}
-                      {!isReadOnly && row.removedReason?.trim() ? (
+                      {gasRestorable && row.removedReason?.trim() ? (
                         <Button
                           label="Restore"
                           variant="outline"
@@ -1086,7 +1252,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                 })
               )
             ) : null}
-            {!isReadOnly && form.workLocationId ? (
+            {!isReadOnly && form.workLocationId && canAddGasParameter(siteSafetyMode) ? (
               <View style={{ gap: tokens.space[2] }}>
                 <AppText variant="label">Add a test for this permit</AppText>
                 <TextField label="Parameter" value={extraGas.parameter} onChangeText={(parameter) => setExtraGas({ ...extraGas, parameter })} />

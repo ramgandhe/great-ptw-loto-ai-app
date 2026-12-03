@@ -15,6 +15,7 @@ export type WorkLocationRecord = {
   parentId: string | null;
   pathText: string | null;
   status: string;
+  hazardIds?: string[];
   lototoRequired?: boolean;
   lototoProcedureIds?: string[];
 };
@@ -26,6 +27,7 @@ export type AssetRecord = {
   tag: string;
   name: string;
   status: string;
+  hazardIds?: string[];
   lototoRequired?: boolean;
   lototoProcedureIds?: string[];
 };

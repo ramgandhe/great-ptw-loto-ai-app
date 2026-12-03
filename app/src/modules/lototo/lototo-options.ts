@@ -2,6 +2,11 @@ import { eq } from 'drizzle-orm';
 import { optionalUuid } from '../../common/helpers/optional-uuid';
 import { Database } from '../../database/database.module';
 import { lototoTenantOptions } from '../../database/schema';
+import {
+  normalizeSiteSafetyEditMode,
+  requireSiteSafetyEditMode,
+  type SiteSafetyEditMode,
+} from '../permit/site-safety-edit';
 
 export const LOTOTO_EXECUTION_MODES = ['standard', 'simple'] as const;
 export type LototoExecutionMode = (typeof LOTOTO_EXECUTION_MODES)[number];
@@ -14,6 +19,8 @@ export type LototoTenantOptions = {
   allowCreatePlaceOnProcedure: boolean;
   /** Tenant default isolation job mode. Frozen onto each certificate when isolation starts. */
   executionMode: LototoExecutionMode;
+  /** Draft Site Safety edit restriction: none | partial | full. */
+  siteSafetyEditMode: SiteSafetyEditMode;
 };
 
 const DEFAULTS: LototoTenantOptions = {
@@ -22,6 +29,7 @@ const DEFAULTS: LototoTenantOptions = {
   requireSecondApprovalBeforeIsolate: false,
   allowCreatePlaceOnProcedure: true,
   executionMode: 'standard',
+  siteSafetyEditMode: 'none',
 };
 
 function normalizeMode(value: string | null | undefined): LototoExecutionMode {
@@ -43,6 +51,7 @@ export async function loadLototoOptions(
     requireSecondApprovalBeforeIsolate: row.requireSecondApprovalBeforeIsolate,
     allowCreatePlaceOnProcedure: row.allowCreatePlaceOnProcedure,
     executionMode: normalizeMode(row.executionMode),
+    siteSafetyEditMode: normalizeSiteSafetyEditMode(row.siteSafetyEditMode),
   };
 }
 
@@ -61,6 +70,10 @@ export async function saveLototoOptions(
     allowCreatePlaceOnProcedure:
       patch.allowCreatePlaceOnProcedure ?? current.allowCreatePlaceOnProcedure,
     executionMode: patch.executionMode ? normalizeMode(patch.executionMode) : current.executionMode,
+    siteSafetyEditMode:
+      patch.siteSafetyEditMode !== undefined
+        ? requireSiteSafetyEditMode(patch.siteSafetyEditMode)
+        : current.siteSafetyEditMode,
   };
   const [existing] = await db
     .select({ tenantId: lototoTenantOptions.tenantId })

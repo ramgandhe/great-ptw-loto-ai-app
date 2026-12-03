@@ -12,18 +12,38 @@ import {
   saveLototoAppSettings,
   type LototoExecutionMode,
   type LototoTenantOptions,
+  type SiteSafetyEditMode,
 } from "@/lib/lototo/certificates";
 
-type SettingsTab = "lototo";
+type SettingsTab = "permit" | "lototo";
 
 const TABS: { value: SettingsTab; label: string }[] = [
+  { value: "permit", label: "Permit Settings" },
   { value: "lototo", label: "LOTOTO Settings" },
+];
+
+const SITE_SAFETY_MODES: { value: SiteSafetyEditMode; label: string; help: string }[] = [
+  {
+    value: "none",
+    label: "No restriction",
+    help: "Normal draft permissions apply. Assigned editors can change Site Safety as today.",
+  },
+  {
+    value: "partial",
+    label: "Partial restriction",
+    help: "Configured place/type/asset Site Safety cannot be removed or weakened. Operators can still add hazards, PPE, LOTOTO, and gas tests.",
+  },
+  {
+    value: "full",
+    label: "Full restriction",
+    help: "Site Safety stays as configured. Isolation name, crew, verifiers, and PPE quantity stay editable. Only Owner and Admin can change locked fields.",
+  },
 ];
 
 export default function OrganisationAppSettingsPage() {
   const { roles } = useAuthProfile();
   const canManage = hasAnyRole(roles, APP_SETTINGS_ROLES);
-  const [tab, setTab] = useState<SettingsTab>("lototo");
+  const [tab, setTab] = useState<SettingsTab>("permit");
   const [options, setOptions] = useState<LototoTenantOptions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -80,6 +100,41 @@ export default function OrganisationAppSettingsPage() {
       </AdminPageHeader>
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
+
+      {tab === "permit" ? (
+        <div className="grid max-w-3xl gap-4">
+          <section className="grid gap-3 rounded-xl border border-border bg-card p-4">
+            <h2 className="text-sm font-semibold">Site Safety edit restriction</h2>
+            <p className="text-sm text-muted-foreground">
+              Controls whether draft Site Safety (hazards, PPE, LOTOTO attach, gas testing) can be changed
+              away from work location / asset / permit-type configuration. Applies on web and mobile drafts.
+              Owner and Admin can always edit. Default is no restriction.
+            </p>
+            {options ? (
+              <div className="grid gap-2">
+                {SITE_SAFETY_MODES.map((item) => (
+                  <label key={item.value} className="flex items-start gap-2 text-sm">
+                    <input
+                      type="radio"
+                      className="mt-1"
+                      name="siteSafetyEditMode"
+                      checked={(options.siteSafetyEditMode ?? "none") === item.value}
+                      disabled={busy}
+                      onChange={() => patch({ siteSafetyEditMode: item.value })}
+                    />
+                    <span>
+                      {item.label}
+                      <span className="mt-1 block text-muted-foreground">{item.help}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Loading…</p>
+            )}
+          </section>
+        </div>
+      ) : null}
 
       {tab === "lototo" ? (
         <div className="grid max-w-3xl gap-4">

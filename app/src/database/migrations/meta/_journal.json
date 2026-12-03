@@ -883,6 +883,13 @@
       "when": 1798000000000,
       "tag": "0122_permit_lototo_isolation_title",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798100000000,
+      "tag": "0123_site_safety_edit_mode",
+      "breakpoints": true
     }
   ]
 }

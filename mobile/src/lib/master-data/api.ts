@@ -15,6 +15,7 @@ export type HazardRecord = MasterDataRecord & {
   consequences?: string[];
   controls?: string[];
   permitTypeCodes?: string[];
+  ppeIds?: string[];
 };
 
 export const masterDataApi = {

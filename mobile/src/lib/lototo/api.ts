@@ -22,8 +22,18 @@ export type IsolationCertificateListRow = {
   locationName: string | null;
 };
 
+export type SiteSafetyEditMode = "none" | "partial" | "full";
+
+export type LototoTenantOptions = {
+  siteSafetyEditMode: SiteSafetyEditMode;
+};
+
 export function listIsolationCertificates() {
   return fetchApi<IsolationCertificateListRow[]>("/lototo/certificates");
+}
+
+export function getLototoOptions() {
+  return fetchApi<LototoTenantOptions>("/lototo/certificates/options");
 }
 
 export function listLototoPlans(filters?: { permitId?: string; machineryId?: string }) {

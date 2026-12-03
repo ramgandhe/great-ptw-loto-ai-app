@@ -165,12 +165,15 @@ export function pointPassed(point: IsolationCertificatePoint) {
   return point.proofs.some((proof) => proof.result === "pass");
 }
 
+export type SiteSafetyEditMode = "none" | "partial" | "full";
+
 export type LototoTenantOptions = {
   requireEvidencePhoto: boolean;
   requireDistinctProver: boolean;
   requireSecondApprovalBeforeIsolate: boolean;
   allowCreatePlaceOnProcedure: boolean;
   executionMode: LototoExecutionMode;
+  siteSafetyEditMode: SiteSafetyEditMode;
 };
 
 export type LototoAppSettings = LototoTenantOptions;

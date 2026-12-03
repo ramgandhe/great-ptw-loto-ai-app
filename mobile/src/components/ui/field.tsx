@@ -238,6 +238,7 @@ export function ChoiceGroup<K extends string>({
   value,
   onChange,
   disabled,
+  optionDisabled,
   fill = false,
 }: {
   label?: string;
@@ -245,6 +246,7 @@ export function ChoiceGroup<K extends string>({
   value: K | K[] | null;
   onChange: (key: K) => void;
   disabled?: boolean;
+  optionDisabled?: (key: K, selected: boolean) => boolean;
   fill?: boolean;
 }) {
   const { tokens } = useTheme();
@@ -255,14 +257,15 @@ export function ChoiceGroup<K extends string>({
       <View accessibilityRole={Array.isArray(value) ? undefined : "radiogroup"} accessibilityLabel={label} style={{ flexDirection: "row", flexWrap: fill ? "nowrap" : "wrap", gap: tokens.space[2] }}>
         {options.map((option) => {
           const selected = Array.isArray(value) ? value.includes(option.key) : option.key === value;
+          const rowDisabled = Boolean(disabled || optionDisabled?.(option.key, selected));
           const hue = option.color ?? c.primary;
           const ink = option.color ? readable(option.color, blend(hue, 0.13, c.card)) : c.foreground;
           return (
             <Pressable
               key={option.key}
               accessibilityRole={Array.isArray(value) ? "checkbox" : "radio"}
-              accessibilityState={{ checked: selected, disabled }}
-              disabled={disabled}
+              accessibilityState={{ checked: selected, disabled: rowDisabled }}
+              disabled={rowDisabled}
               onPress={() => onChange(option.key)}
               style={{
                 flex: fill ? 1 : undefined,
@@ -276,7 +279,7 @@ export function ChoiceGroup<K extends string>({
                 borderWidth: selected ? 2 : 1,
                 borderColor: selected ? hue : c.inputBorder,
                 backgroundColor: selected ? tint(hue, 0.13) : c.inputFill,
-                opacity: disabled ? 0.5 : 1,
+                opacity: rowDisabled ? 0.5 : 1,
               }}
             >
               {selected ? <Check size={16} strokeWidth={3} color={ink} /> : null}

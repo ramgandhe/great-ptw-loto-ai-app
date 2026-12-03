@@ -48,8 +48,11 @@ import {
   sites,
   workLocations,
   workLocationHazards,
+  workLocationLototoProcedures,
   assetHazards,
+  assetLototoProcedures,
   hazardCategories,
+  hazardPpe,
   incidentArchive,
   incidentClosures,
   incidentEvidence,
@@ -68,6 +71,15 @@ import { hazardFitsPermitType } from '../master-data/default-hazards';
 import { limitIsLooser } from '../master-data/gas-test-defaults';
 import { GasTestingService } from '../master-data/gas-testing.service';
 import { descendantIds } from '../place/place-rules';
+import { linkedPpeIds, placeHazardPlan } from '../place/place-hazard-plan';
+import { placeLototoPlan } from '../place/place-lototo-plan';
+import { loadLototoOptions } from '../lototo/lototo-options';
+import {
+  assertSiteSafetyEditAllowed,
+  isSiteSafetyEditExempt,
+  type SiteSafetyBaseline,
+  type SiteSafetyState,
+} from './site-safety-edit';
 import { MailService } from '../../infrastructure/mail/mail.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { KeycloakAdminService } from '../../infrastructure/keycloak/keycloak-admin.service';
@@ -299,6 +311,32 @@ export class PermitService {
 
       if (dto.assetIds?.length) {
         await this.replacePermitAssets(tx, permit.id, user.id, tenantId, place.siteId, dto.assetIds);
+      }
+
+      if (place.workLocationId && !isSiteSafetyEditExempt(user)) {
+        const options = await loadLototoOptions(tx, tenantId);
+        if (options.siteSafetyEditMode !== 'none') {
+          const baseline = await this.loadSiteSafetyBaseline(
+            tx,
+            user,
+            tenantId,
+            place.workLocationId,
+            dto.assetIds ?? [],
+            dto.permitTypeId,
+          );
+          assertSiteSafetyEditAllowed(options.siteSafetyEditMode, {
+            hazards: dto.hazards ?? [],
+            ppe: dto.ppe ?? [],
+            gasTestingRequired: dto.gasTestingRequired ?? false,
+            gasTesting: dto.gasTesting ?? [],
+            lototoRequired: dto.lototoRequired ?? false,
+            lototo: (dto.lototo ?? []).map((row) => ({
+              procedureId: row.procedureId,
+              certificateId: row.certificateId,
+              extraPoints: row.extraPoints,
+            })),
+          }, baseline);
+        }
       }
 
       await this.insertRelations(
@@ -637,6 +675,7 @@ export class PermitService {
       const formResponses =
         dto.formResponses !== undefined ? await this.resolveFormResponses(tenantId, dto.formResponses) : undefined;
       assertDraftUpdateAllowed(user, existing, dto);
+      await this.assertSiteSafetyRestriction(tx, user, tenantId, existing, dto);
       assertExpectedRevision(existing, expectedRevision);
       const nextStart =
         dto.plannedStartAt !== undefined ? dto.plannedStartAt : existing.permit.plannedStartAt;
@@ -1041,6 +1080,7 @@ export class PermitService {
       if (holder !== 'ready_for_review') {
         this.assertHandoffReady(detail, holder, 'ready_for_review', 'Complete every section before submitting');
       }
+      await this.assertSiteSafetyRestriction(tx, user, tenantId, detail, {});
       assertExpectedRevision(detail, dto.expectedRevision);
 
       const placed = await this.backfillPlaceFromLegacy(tx, detail.permit);
@@ -1439,6 +1479,297 @@ export class PermitService {
           or(eq(permitTemplates.appliesToAllTypes, true), arrayContains(permitTemplates.permitTypeIds, [permitTypeId])),
         ),
       );
+  }
+
+  /**
+   * Partial/Full Site Safety lock: non–Owner/Admin drafts must keep the current place baseline.
+   * Does not rewrite the draft; rejects save/submit when the merged state is below baseline (or has Full extras).
+   */
+  private async assertSiteSafetyRestriction(
+    db: Pick<Database, 'select'>,
+    user: AuthenticatedUser,
+    tenantId: string,
+    existing: PermitDetail,
+    dto: UpdatePermitDto,
+  ): Promise<void> {
+    if (isSiteSafetyEditExempt(user)) return;
+    const options = await loadLototoOptions(db, tenantId);
+    if (options.siteSafetyEditMode === 'none') return;
+
+    const workLocationId =
+      dto.workLocationId !== undefined ? dto.workLocationId : existing.permit.workLocationId;
+    if (!workLocationId) return;
+
+    const assetIds =
+      dto.assetIds !== undefined
+        ? dto.assetIds
+        : (existing.assets ?? []).map((row) => row.assetId);
+    const permitTypeId =
+      dto.permitTypeId !== undefined ? dto.permitTypeId : existing.permit.permitTypeId;
+
+    const baseline = await this.loadSiteSafetyBaseline(
+      db,
+      user,
+      tenantId,
+      workLocationId,
+      assetIds,
+      permitTypeId,
+    );
+    const state = this.mergeSiteSafetyState(existing, dto);
+    assertSiteSafetyEditAllowed(options.siteSafetyEditMode, state, baseline);
+  }
+
+  private mergeSiteSafetyState(existing: PermitDetail, dto: UpdatePermitDto): SiteSafetyState {
+    const hazards =
+      dto.hazards !== undefined
+        ? dto.hazards
+        : existing.hazards.map((row) => ({
+            hazardCategoryId: row.hazardCategoryId,
+            customKey: row.customKey,
+            omittedRisks: row.omittedRisks,
+            omittedConsequences: row.omittedConsequences,
+            omittedControls: row.omittedControls,
+            extraRisks: row.extraRisks,
+            extraConsequences: row.extraConsequences,
+            extraControls: row.extraControls,
+          }));
+    const ppe =
+      dto.ppe !== undefined
+        ? dto.ppe
+        : existing.ppe.map((row) => ({ ppeCatalogueId: row.ppeCatalogueId }));
+    const gasTesting =
+      dto.gasTesting !== undefined
+        ? dto.gasTesting
+        : existing.gasTesting.map((row) => ({
+            gasTestingCatalogueId: row.gasTestingCatalogueId,
+            minimum: row.minimum,
+            maximum: row.maximum,
+            removedReason: row.removedReason,
+            parameter: row.parameter,
+          }));
+    const lototo =
+      dto.lototo !== undefined
+        ? dto.lototo.map((row) => ({
+            procedureId: row.procedureId,
+            certificateId: row.certificateId,
+            extraPoints: row.extraPoints,
+          }))
+        : existing.lototo.map((row) => ({
+            procedureId: row.procedureId,
+            certificateId: row.certificateId,
+            extraPoints: row.extraPoints,
+          }));
+    return {
+      hazards,
+      ppe,
+      gasTestingRequired:
+        dto.gasTestingRequired !== undefined
+          ? dto.gasTestingRequired
+          : existing.permit.gasTestingRequired,
+      gasTesting,
+      lototoRequired:
+        dto.lototoRequired !== undefined ? dto.lototoRequired : existing.permit.lototoRequired,
+      lototo,
+      previousLototo: existing.lototo.map((row) => ({
+        procedureId: row.procedureId,
+        certificateId: row.certificateId,
+      })),
+    };
+  }
+
+  private async loadSiteSafetyBaseline(
+    db: Pick<Database, 'select'>,
+    user: AuthenticatedUser,
+    tenantId: string,
+    workLocationId: string,
+    assetIds: string[],
+    permitTypeId: string | null | undefined,
+  ): Promise<SiteSafetyBaseline> {
+    let permitTypeCode: string | null = null;
+    if (permitTypeId) {
+      const [permitType] = await db
+        .select({ code: permitTypes.code })
+        .from(permitTypes)
+        .where(and(eq(permitTypes.id, permitTypeId), eq(permitTypes.tenantId, tenantId)));
+      permitTypeCode = permitType?.code ?? null;
+    }
+
+    const hazardRows = await db
+      .select({
+        id: hazardCategories.id,
+        permitTypeCodes: hazardCategories.permitTypeCodes,
+      })
+      .from(hazardCategories)
+      .where(and(eq(hazardCategories.tenantId, tenantId), eq(hazardCategories.isActive, true)));
+    const hazardIds = hazardRows.map((row) => row.id);
+    const ppeLinks =
+      hazardIds.length > 0
+        ? await db
+            .select({
+              hazardCategoryId: hazardPpe.hazardCategoryId,
+              ppeCatalogueId: hazardPpe.ppeCatalogueId,
+            })
+            .from(hazardPpe)
+            .where(and(eq(hazardPpe.tenantId, tenantId), inArray(hazardPpe.hazardCategoryId, hazardIds)))
+        : [];
+    const ppeByHazard = new Map<string, string[]>();
+    for (const link of ppeLinks) {
+      const list = ppeByHazard.get(link.hazardCategoryId) ?? [];
+      list.push(link.ppeCatalogueId);
+      ppeByHazard.set(link.hazardCategoryId, list);
+    }
+    const hazards = hazardRows.map((row) => ({
+      id: row.id,
+      permitTypeCodes: row.permitTypeCodes,
+      ppeIds: ppeByHazard.get(row.id) ?? [],
+    }));
+
+    const locations = await db
+      .select({
+        id: workLocations.id,
+        parentId: workLocations.parentId,
+        lototoRequired: workLocations.lototoRequired,
+      })
+      .from(workLocations)
+      .where(eq(workLocations.tenantId, tenantId));
+    const locationHazardRows =
+      locations.length > 0
+        ? await db
+            .select({
+              workLocationId: workLocationHazards.workLocationId,
+              hazardCategoryId: workLocationHazards.hazardCategoryId,
+            })
+            .from(workLocationHazards)
+            .where(
+              and(
+                eq(workLocationHazards.tenantId, tenantId),
+                inArray(
+                  workLocationHazards.workLocationId,
+                  locations.map((row) => row.id),
+                ),
+              ),
+            )
+        : [];
+    const hazardsByLocation = new Map<string, string[]>();
+    for (const row of locationHazardRows) {
+      const list = hazardsByLocation.get(row.workLocationId) ?? [];
+      list.push(row.hazardCategoryId);
+      hazardsByLocation.set(row.workLocationId, list);
+    }
+
+    const locationLototoRows =
+      locations.length > 0
+        ? await db
+            .select({
+              workLocationId: workLocationLototoProcedures.workLocationId,
+              lototoProcedureId: workLocationLototoProcedures.lototoProcedureId,
+            })
+            .from(workLocationLototoProcedures)
+            .where(
+              inArray(
+                workLocationLototoProcedures.workLocationId,
+                locations.map((row) => row.id),
+              ),
+            )
+        : [];
+    const lototoByLocation = new Map<string, string[]>();
+    for (const row of locationLototoRows) {
+      const list = lototoByLocation.get(row.workLocationId) ?? [];
+      list.push(row.lototoProcedureId);
+      lototoByLocation.set(row.workLocationId, list);
+    }
+
+    const locationRefs = locations.map((row) => ({
+      id: row.id,
+      parentId: row.parentId,
+      hazardIds: hazardsByLocation.get(row.id) ?? [],
+      lototoRequired: row.lototoRequired,
+      lototoProcedureIds: lototoByLocation.get(row.id) ?? [],
+    }));
+
+    const assetRows =
+      assetIds.length > 0
+        ? await db
+            .select({
+              id: assets.id,
+              lototoRequired: assets.lototoRequired,
+            })
+            .from(assets)
+            .where(and(eq(assets.tenantId, tenantId), inArray(assets.id, assetIds)))
+        : [];
+    const assetHazardRows =
+      assetIds.length > 0
+        ? await db
+            .select({
+              assetId: assetHazards.assetId,
+              hazardCategoryId: assetHazards.hazardCategoryId,
+            })
+            .from(assetHazards)
+            .where(and(eq(assetHazards.tenantId, tenantId), inArray(assetHazards.assetId, assetIds)))
+        : [];
+    const hazardsByAsset = new Map<string, string[]>();
+    for (const row of assetHazardRows) {
+      const list = hazardsByAsset.get(row.assetId) ?? [];
+      list.push(row.hazardCategoryId);
+      hazardsByAsset.set(row.assetId, list);
+    }
+    const assetLototoRows =
+      assetIds.length > 0
+        ? await db
+            .select({
+              assetId: assetLototoProcedures.assetId,
+              lototoProcedureId: assetLototoProcedures.lototoProcedureId,
+            })
+            .from(assetLototoProcedures)
+            .where(inArray(assetLototoProcedures.assetId, assetIds))
+        : [];
+    const lototoByAsset = new Map<string, string[]>();
+    for (const row of assetLototoRows) {
+      const list = lototoByAsset.get(row.assetId) ?? [];
+      list.push(row.lototoProcedureId);
+      lototoByAsset.set(row.assetId, list);
+    }
+    const assetRefs = assetRows.map((row) => ({
+      id: row.id,
+      hazardIds: hazardsByAsset.get(row.id) ?? [],
+      lototoRequired: row.lototoRequired,
+      lototoProcedureIds: lototoByAsset.get(row.id) ?? [],
+    }));
+
+    const hazardPlan = placeHazardPlan({
+      hazards,
+      locations: locationRefs,
+      assets: assetRefs,
+      workLocationId,
+      assetIds,
+      permitTypeCode,
+    });
+    const ppeIds = [...linkedPpeIds(hazardPlan.defaultOn, hazards)];
+    const lototoPlan = placeLototoPlan({
+      location: locationRefs.find((row) => row.id === workLocationId) ?? null,
+      assets: assetRefs,
+      assetIds,
+    });
+
+    const gasLimits: SiteSafetyBaseline['gasLimits'] = {};
+    const gasCatalogueIds: string[] = [];
+    if (this.gasTestingService) {
+      const gasDefaults = await this.gasTestingService.defaults(user, workLocationId, assetIds);
+      for (const row of gasDefaults) {
+        if (!row.catalogueId) continue;
+        gasCatalogueIds.push(row.catalogueId);
+        gasLimits[row.catalogueId] = { minimum: row.minimum, maximum: row.maximum };
+      }
+    }
+
+    return {
+      hazardIds: [...hazardPlan.defaultOn],
+      ppeIds,
+      gasCatalogueIds,
+      gasLimits,
+      lototoRequired: lototoPlan.required,
+      lototoProcedureIds: lototoPlan.procedureIds,
+    };
   }
 
   /** Locks the tenant's permit row for the rest of the transaction, then loads it. */

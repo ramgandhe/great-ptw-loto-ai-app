@@ -33,6 +33,8 @@ export const lototoTenantOptions = pgTable('lototo_tenant_options', {
     .default(true),
   /** Tenant default: standard (apply+prove) or simple (one-shot per point). */
   executionMode: varchar('execution_mode', { length: 16 }).notNull().default('standard'),
+  /** none | partial | full — draft Site Safety edit restriction. */
+  siteSafetyEditMode: varchar('site_safety_edit_mode', { length: 16 }).notNull().default('none'),
 });
 
 export const isolationPointEvidence = pgTable(
