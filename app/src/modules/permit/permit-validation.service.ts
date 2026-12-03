@@ -89,6 +89,9 @@ export class PermitValidationService {
         errors.push('at least one LOTOTO procedure is required when LOTOTO is required');
       }
       for (const instance of lototo) {
+        if (!instance.certificateId?.trim() && !instance.isolationTitle?.trim()) {
+          errors.push('Give each new isolation a name');
+        }
         if (instance.crew.length === 0) {
           errors.push('each LOTOTO procedure needs at least one crew member');
         }

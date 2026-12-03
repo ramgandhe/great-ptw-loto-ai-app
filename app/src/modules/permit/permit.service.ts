@@ -89,9 +89,12 @@ import {
   nextDistinctHandoff,
   parseDraftHolder,
   returnDistinctHandoff,
-  stageOrder,
   type DraftHolder,
 } from './permit-draft-handoff';
+import {
+  collectHandoffLeavingErrors,
+  handoffLeavingStages,
+} from './permit-handoff-ready';
 import { isAssignedSafetyOfficer } from './permit-access';
 import { isTenantPrivileged } from '../../common/constants/tenant-roles';
 import { StorageService } from '../../infrastructure/storage/storage.service';
@@ -313,31 +316,7 @@ export class PermitService {
         await this.replacePermitAssets(tx, permit.id, user.id, tenantId, place.siteId, dto.assetIds);
       }
 
-      if (place.workLocationId && !isSiteSafetyEditExempt(user)) {
-        const options = await loadLototoOptions(tx, tenantId);
-        if (options.siteSafetyEditMode !== 'none') {
-          const baseline = await this.loadSiteSafetyBaseline(
-            tx,
-            user,
-            tenantId,
-            place.workLocationId,
-            dto.assetIds ?? [],
-            dto.permitTypeId,
-          );
-          assertSiteSafetyEditAllowed(options.siteSafetyEditMode, {
-            hazards: dto.hazards ?? [],
-            ppe: dto.ppe ?? [],
-            gasTestingRequired: dto.gasTestingRequired ?? false,
-            gasTesting: dto.gasTesting ?? [],
-            lototoRequired: dto.lototoRequired ?? false,
-            lototo: (dto.lototo ?? []).map((row) => ({
-              procedureId: row.procedureId,
-              certificateId: row.certificateId,
-              extraPoints: row.extraPoints,
-            })),
-          }, baseline);
-        }
-      }
+      // Site Safety Partial/Full is enforced at handoff/submit, not on create/draft save.
 
       await this.insertRelations(
         tx,
@@ -675,7 +654,16 @@ export class PermitService {
       const formResponses =
         dto.formResponses !== undefined ? await this.resolveFormResponses(tenantId, dto.formResponses) : undefined;
       assertDraftUpdateAllowed(user, existing, dto);
-      await this.assertSiteSafetyRestriction(tx, user, tenantId, existing, dto);
+      const nextTitle = dto.title !== undefined ? dto.title : existing.permit.title;
+      const nextPermitTypeId =
+        dto.permitTypeId !== undefined ? dto.permitTypeId : existing.permit.permitTypeId;
+      if (!String(nextTitle ?? '').trim()) {
+        throw new BadRequestException('title is required');
+      }
+      if (!nextPermitTypeId) {
+        throw new BadRequestException('permit type is required');
+      }
+      // Site Safety Partial/Full edit locks are UI-only on draft; completeness runs at handoff/submit.
       assertExpectedRevision(existing, expectedRevision);
       const nextStart =
         dto.plannedStartAt !== undefined ? dto.plannedStartAt : existing.permit.plannedStartAt;
@@ -994,6 +982,10 @@ export class PermitService {
       }
       this.assertCanMoveDraft(user, detail, 'handoff');
       this.assertHandoffReady(detail, holder, expected);
+      const leaving = handoffLeavingStages(holder, expected, people);
+      if (leaving.includes('operator')) {
+        await this.assertSiteSafetyRestriction(tx, user, tenantId, detail, {});
+      }
 
       const heldBy = this.heldByFor(expected, detail);
       const revision = detail.permit.draftRevision + 1;
@@ -1482,8 +1474,9 @@ export class PermitService {
   }
 
   /**
-   * Partial/Full Site Safety lock: non–Owner/Admin drafts must keep the current place baseline.
-   * Does not rewrite the draft; rejects save/submit when the merged state is below baseline (or has Full extras).
+   * Partial/Full Site Safety lock: non–Owner/Admin must keep the current place baseline.
+   * Enforced on forward handoff when leaving the operator stage, and on submit — not on draft save.
+   * Does not rewrite the draft; rejects when the merged state is below baseline (or has Full extras).
    */
   private async assertSiteSafetyRestriction(
     db: Pick<Database, 'select'>,
@@ -2459,12 +2452,10 @@ export class PermitService {
         throw new BadRequestException(`${certificate.certificateNumber} belongs to a different procedure`);
       }
     }
+    // Isolation names may be empty on draft save; handoff/submit require them when LOTOTO is required.
     for (const item of lototoItems) {
       if (item.certificateId) continue;
       const title = item.isolationTitle?.trim() ?? '';
-      if (!title) {
-        throw new BadRequestException('Give each new isolation a name');
-      }
       if (title.length > 255) {
         throw new BadRequestException('Isolation name must be 255 characters or fewer');
       }
@@ -3011,29 +3002,7 @@ export class PermitService {
     to: DraftHolder,
     message = 'Complete your sections before handing over',
   ): void {
-    const { permit, executors, hazards, ppe } = detail;
-    const order = stageOrder(draftPeople(detail));
-    const fromIndex = order.indexOf(from);
-    const toIndex = order.indexOf(to);
-    const leaving = order.slice(Math.max(fromIndex, 0), toIndex < 0 ? order.length : toIndex);
-    const errors: string[] = [];
-    if (leaving.includes('receiver')) {
-      if (!permit.title?.trim()) errors.push('title is required');
-      if (!permit.siteId && !permit.departmentId) errors.push('site is required');
-      if (!permit.workLocationId && !permit.locationId) errors.push('work location is required');
-      if (!permit.plannedStartAt || !permit.plannedEndAt) errors.push('planned start and end are required');
-      if (executors.length === 0) errors.push('assign a primary executor');
-    }
-    if (leaving.includes('operator')) {
-      if (!permit.workLocationId && !permit.workstationId) errors.push('work location is required');
-      if (hazards.length === 0) errors.push('at least one hazard is required');
-      if (ppe.length === 0) errors.push('at least one PPE item is required');
-    }
-    if (leaving.includes('safety_officer')) {
-      if (!permit.safetyApprovalComment?.trim() || !permit.safetyApprovalSignedName?.trim()) {
-        errors.push('Safety Approval comment and typed name are required');
-      }
-    }
+    const errors = collectHandoffLeavingErrors(detail, from, to, draftPeople(detail));
     if (errors.length > 0) {
       throw new BadRequestException({
         message,

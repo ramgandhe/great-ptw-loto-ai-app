@@ -124,6 +124,7 @@ import { LototoAttachFields } from "./lototo-attach-fields";
 import { identityFromPermit, PermitSummary } from "./permit-summary";
 import { mergeAfterConflict, resolveConflict, type FieldConflict } from "@/lib/permit/conflict";
 import { useLeaveGuard } from "@/lib/leave-guard";
+import { defaultIsolationTitle } from "@/lib/permit/isolation-title";
 import { validateEmergencyPhone, validateName, validateTitle } from "@/lib/validation";
 
 function executorRoleLabel(kind?: "internal" | "contractor" | "agency") {
@@ -347,6 +348,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [siteSafetyEditModeSetting, setSiteSafetyEditModeSetting] = useState<SiteSafetyEditMode>("none");
   const [ppeManualOn, setPpeManualOn] = useState<string[]>([]);
   const placeSelectionRef = useRef<string | null>(null);
+  const isolationDefaultRef = useRef<Map<string, string>>(new Map());
   // One step at a time. A draft reopens where it was left; the executor's part starts at Site safety.
   const [active, setActive] = useState<PermitEditorSectionId>(() =>
     mode === "edit" &&
@@ -659,6 +661,37 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       };
     });
   }, [placeSelectionKey, masterDataLoading, hazards, workLocations, siteAssets, permitTypes, form.permitTypeId, form.workLocationId, form.assetIds]);
+
+  // Fill default isolation names as soon as procedures are known (do not wait for the LOTOTO tab).
+  const lototoProcedureKey = form.lototo.map((item) => item.procedureId).join(",");
+  useEffect(() => {
+    if (!form.lototoRequired || machineryLototo.length === 0) return;
+    setForm((current) => {
+      let changed = false;
+      const lototo = current.lototo.map((item) => {
+        if (item.certificateId?.trim() || !item.procedureId) return item;
+        const procedure = machineryLototo.find((row) => row.id === item.procedureId);
+        if (!procedure) return item;
+        const suggested = defaultIsolationTitle({
+          permitTitle: current.title,
+          procedureCode: procedure.code,
+          procedureTitle: procedure.title,
+        });
+        const previous = isolationDefaultRef.current.get(item.procedureId) ?? "";
+        const currentTitle = item.isolationTitle?.trim() ?? "";
+        const untouched = !currentTitle || currentTitle === previous;
+        if (!untouched) return item;
+        if (currentTitle === suggested) {
+          isolationDefaultRef.current.set(item.procedureId, suggested);
+          return item;
+        }
+        isolationDefaultRef.current.set(item.procedureId, suggested);
+        changed = true;
+        return { ...item, isolationTitle: suggested };
+      });
+      return changed ? { ...current, lototo } : current;
+    });
+  }, [form.title, form.lototoRequired, machineryLototo, lototoProcedureKey]);
 
   useEffect(() => {
     if (!form.workLocationId) return;
@@ -1085,19 +1118,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   }, [active, form.safetyOfficers]);
   const goTo = (id: PermitEditorSectionId) => {
     setActive(id);
+    // Always walk Site Safety from Location & assets — no smart-skip to Verification.
     if (id === "site") {
-      const siteGaps = missing.site.join(" ");
-      setSiteSafetyStep(
-        siteGaps.includes("asset")
-          ? "place"
-          : siteGaps.includes("hazard")
-            ? "hazards"
-            : siteGaps.includes("LOTOTO")
-              ? "lototo"
-              : siteGaps.includes("gas testing")
-                ? "gas"
-                : "verification",
-      );
+      setSiteSafetyStep("place");
     }
     const step = PERMIT_EDITOR_SECTIONS.find((section) => section.id === id)!.steps[0];
     setForm((current) => ({ ...current, currentStep: step }));
@@ -1133,6 +1156,10 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         setErrors([]);
         return;
       }
+      // Leaving Site Safety via Next: completeness is enforced at handoff/submit, not here.
+      setErrors([]);
+      goTo(visibleSections[activeIndex + 1].id);
+      return;
     }
     const stepErrors = sectionEditable(active) ? errorsFor(active) : [];
     setErrors(stepErrors);
@@ -1191,9 +1218,14 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       const result = await handoffPermitDraft(saved.id, { to: nextHold, expectedRevision: saved.revision });
       applyHandoffDetail(result, `Your part is done. ${nextName} has been notified.`);
       toast("Draft handed over");
-      if (nextHold === "operator") setActive("site");
-      else if (nextHold === "safety_officer") setActive("safety");
-      else setActive("review");
+      if (nextHold === "operator") {
+        setSiteSafetyStep("place");
+        setActive("site");
+      } else if (nextHold === "safety_officer") {
+        setActive("safety");
+      } else {
+        setActive("review");
+      }
     } catch (error) {
       if (error instanceof ApiError) {
         const details = Array.isArray(error.details)
@@ -1240,6 +1272,22 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   };
 
   const handleSaveDraft = async () => {
+    if (!form.permitTypeId.trim()) {
+      setApiError("Permit type is required");
+      toast("Permit type is required", "error");
+      return;
+    }
+    if (!form.title.trim()) {
+      setApiError("Title is required");
+      toast("Title is required", "error");
+      return;
+    }
+    const titleErr = validateTitle(form.title, "Title");
+    if (titleErr) {
+      setApiError(titleErr);
+      toast(titleErr, "error");
+      return;
+    }
     setIsSaving(true);
     setApiError(null);
     setSaveState("saving");

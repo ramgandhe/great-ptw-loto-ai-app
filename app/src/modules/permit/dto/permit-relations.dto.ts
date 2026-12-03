@@ -145,10 +145,9 @@ export class PermitLototoDto {
   @IsUUID()
   certificateId?: string;
 
-  /** Required when creating a new isolation (no certificateId). Becomes the certificate title. */
+  /** Optional on draft save; required at handoff/submit when creating a new isolation (no certificateId). */
   @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(255)
   isolationTitle?: string;
 

@@ -545,6 +545,14 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   };
 
   const handleSaveDraft = async () => {
+    if (!form.permitTypeId.trim()) {
+      setMessage("Permit type is required");
+      return;
+    }
+    if (!form.title.trim()) {
+      setMessage("Title is required");
+      return;
+    }
     setIsBusy(true);
     setMessage(null);
     try {
@@ -638,7 +646,10 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
     setForm((current) => ({ ...current, currentStep: next }));
   };
   const handleNext = () => {
-    const stepErrors = isReadOnly ? [] : [...validateStep(form, step), ...(step === 4 ? missingFormAnswers(forms, prefilled.formResponses) : [])];
+    // Site safety (step 2) completeness is enforced at handoff/submit, not on Next.
+    const stepErrors = isReadOnly || step === 2
+      ? []
+      : [...validateStep(form, step), ...(step === 4 ? missingFormAnswers(forms, prefilled.formResponses) : [])];
     setErrors(stepErrors);
     if (stepErrors.length === 0) goTo(step === 4 && !needsSafety ? last : step + 1);
   };
