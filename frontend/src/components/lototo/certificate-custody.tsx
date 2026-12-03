@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ProofForm, SimpleCompleteForm } from "@/components/lototo/certificate-point-forms";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
@@ -18,26 +19,47 @@ import {
   type IsolationBlind,
   type IsolationCustody,
 } from "@/lib/lototo/custody";
-import type { IsolationCertificatePoint } from "@/lib/lototo/certificates";
+import {
+  completeSimpleCertificatePoint,
+  recordCertificateProof,
+  uploadCertificateEvidence,
+  type IsolationCertificate,
+  type IsolationCertificatePoint,
+} from "@/lib/lototo/certificates";
 
 const FIELD =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 export type CustodyPanel = "blinds" | "test" | "handover" | "longTerm";
 
+function needsReprove(point: IsolationCertificatePoint, startedAt: string | null | undefined) {
+  const started = startedAt ? new Date(startedAt).getTime() : 0;
+  return !point.proofs.some(
+    (proof) => proof.result === "pass" && new Date(proof.verifiedAt).getTime() >= started,
+  );
+}
+
 export function CertificateCustody({
   certificateId,
   status,
   points,
   canWrite,
+  canProve = canWrite,
+  simpleMode = false,
+  requireEvidence = false,
   panel,
+  onCertificateUpdated,
 }: {
   certificateId: string;
   status: string;
   points: IsolationCertificatePoint[];
   canWrite: boolean;
+  canProve?: boolean;
+  simpleMode?: boolean;
+  requireEvidence?: boolean;
   /** When set, only that custody block is shown (for tabbed isolation jobs). */
   panel?: CustodyPanel;
+  onCertificateUpdated?: (certificate: IsolationCertificate) => void;
 }) {
   const show = (key: CustodyPanel) => !panel || panel === key;
   const { profile } = useAuthProfile();
@@ -188,65 +210,109 @@ export function CertificateCustody({
           {panel ? null : <h2 className="text-sm font-semibold">Test</h2>}
           <p className="text-sm text-muted-foreground">The isolation stays Isolated while a test is open.</p>
           {openTest ? (
-            canWrite ? (
-              <form
-                className="grid gap-3 text-sm"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void run(() => finishTest(certificateId, openTest.id));
-                }}
-              >
-                <p>{openTest.testReason}</p>
-                {(() => {
-                  const started = openTest.startedAt ? new Date(openTest.startedAt).getTime() : 0;
-                  const opened = openTest.pointsTemporarilyDeisolated ?? [];
-                  const waiting = points.filter((point) => {
-                    if (!opened.includes(point.id)) return false;
-                    return !point.proofs.some(
-                      (proof) => proof.result === "pass" && new Date(proof.verifiedAt).getTime() >= started,
-                    );
-                  });
-                  return waiting.length > 0 ? (
-                    <p className="text-sm">
-                      Re-prove these opened points on the isolation job before finishing:{" "}
+            (() => {
+              const openedIds = openTest.pointsTemporarilyDeisolated ?? [];
+              const waiting = points.filter(
+                (point) => openedIds.includes(point.id) && needsReprove(point, openTest.startedAt),
+              );
+              const nextReprove = waiting[0] ?? null;
+              const allReproved = waiting.length === 0;
+
+              return canWrite || canProve ? (
+                <div className="grid gap-3 text-sm">
+                  <p>{openTest.testReason}</p>
+                  {waiting.length > 0 ? (
+                    <p>
+                      Re-prove each opened point before finishing:{" "}
                       {waiting.map((point) => point.pointCode).join(", ")}.
                     </p>
                   ) : (
-                    <p className="text-sm text-muted-foreground">Opened points have a new passing proof.</p>
-                  );
-                })()}
-                <label className="flex items-start gap-2">
-                  <input type="checkbox" className="mt-1" checked={provedAgain} onChange={(event) => setProvedAgain(event.target.checked)} />
-                  <span>Zero energy is proved again on the opened points</span>
-                </label>
-                <div>
-                  <Button
-                    type="submit"
-                    disabled={
-                      busy ||
-                      !provedAgain ||
-                      (openTest.pointsTemporarilyDeisolated ?? []).some((pointId) => {
-                        const point = points.find((row) => row.id === pointId);
-                        const started = openTest.startedAt ? new Date(openTest.startedAt).getTime() : 0;
-                        return !point?.proofs.some(
-                          (proof) => proof.result === "pass" && new Date(proof.verifiedAt).getTime() >= started,
-                        );
-                      })
-                    }
-                  >
-                    {busy ? "Saving…" : "Finish the test"}
-                  </Button>
+                    <p className="text-muted-foreground">Opened points have a new passing proof.</p>
+                  )}
+                  {canProve && nextReprove ? (
+                    <div className="grid gap-3 rounded-lg border border-border p-3">
+                      <p className="font-medium">Re-prove {nextReprove.pointCode}</p>
+                      {simpleMode ? (
+                        <SimpleCompleteForm
+                          key={`reprove-${nextReprove.id}`}
+                          point={nextReprove}
+                          busy={busy}
+                          requireEvidence={requireEvidence}
+                          confirmLabel="Zero energy is proved again on this point"
+                          submitLabel="Re-prove this point"
+                          onComplete={(payload) =>
+                            void run(async () => {
+                              const { evidence, ...body } = payload;
+                              if (evidence) await uploadCertificateEvidence(certificateId, nextReprove.id, "proof", evidence);
+                              const updated = await completeSimpleCertificatePoint(certificateId, nextReprove.id, body);
+                              onCertificateUpdated?.(updated);
+                            })
+                          }
+                        />
+                      ) : (
+                        <ProofForm
+                          key={`reprove-${nextReprove.id}`}
+                          point={nextReprove}
+                          busy={busy}
+                          requireEvidence={requireEvidence}
+                          onRecord={(result, body) =>
+                            void run(async () => {
+                              const { evidence, ...payload } = body;
+                              if (evidence) await uploadCertificateEvidence(certificateId, nextReprove.id, "proof", evidence);
+                              const updated = await recordCertificateProof(certificateId, nextReprove.id, {
+                                result,
+                                ...payload,
+                              });
+                              onCertificateUpdated?.(updated);
+                            })
+                          }
+                        />
+                      )}
+                    </div>
+                  ) : null}
+                  {canWrite ? (
+                    <form
+                      className="grid gap-3"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void run(async () => {
+                          await finishTest(certificateId, openTest.id);
+                          setProvedAgain(false);
+                          setOpened([]);
+                          setReason("");
+                        });
+                      }}
+                    >
+                      <label className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={provedAgain}
+                          onChange={(event) => setProvedAgain(event.target.checked)}
+                        />
+                        <span>Zero energy is proved again on the opened points</span>
+                      </label>
+                      <div>
+                        <Button type="submit" disabled={busy || !provedAgain || !allReproved}>
+                          {busy ? "Saving…" : "Finish the test"}
+                        </Button>
+                      </div>
+                    </form>
+                  ) : null}
                 </div>
-              </form>
-            ) : (
-              <p className="text-sm">A test is open. {openTest.testReason}</p>
-            )
+              ) : (
+                <p className="text-sm">A test is open. {openTest.testReason}</p>
+              );
+            })()
           ) : canWrite ? (
             <form
               className="grid gap-3 text-sm"
               onSubmit={(event) => {
                 event.preventDefault();
-                void run(() => startTest(certificateId, { testReason: reason.trim(), pointIds: opened }));
+                void run(async () => {
+                  setProvedAgain(false);
+                  await startTest(certificateId, { testReason: reason.trim(), pointIds: opened });
+                });
               }}
             >
               <label className="grid gap-1">

@@ -878,9 +878,7 @@ export class IsolationCertificateService {
   ) {
     const tenantId = this.validationService.requireTenant(user);
     const certificate = await this.requireCertificate(certificateId, tenantId);
-    if (certificate.status !== 'isolation_in_progress') {
-      throw new ConflictException('Start isolation before completing a point');
-    }
+    const phase = await this.proofRecordingPhase(certificate, certificateId, pointId);
     const options = await loadLototoOptions(this.db, tenantId);
     if (this.resolveExecutionMode(certificate, options) !== 'simple') {
       throw new ConflictException('Simple complete is only for simple-mode isolations');
@@ -894,14 +892,19 @@ export class IsolationCertificateService {
     if (!point) {
       throw new NotFoundException('Isolation point not found');
     }
-    if (!point.appliedAt) {
+    if (phase === 'isolate' && !point.appliedAt) {
       const earlier = earlierUnappliedPoint(points, pointId);
       if (earlier) {
         throw new ConflictException(`Complete ${earlier.pointCode} first`);
       }
     }
+    if (phase === 'reprove' && !point.appliedAt) {
+      throw new ConflictException('This point was not applied before the test');
+    }
     if (options.requireEvidencePhoto) {
-      await this.assertPointEvidence(pointId, 'apply');
+      await this.assertPointEvidence(pointId, phase === 'reprove' ? 'proof' : 'apply', {
+        unlinkedOnly: phase === 'reprove',
+      });
     }
 
     const positionConfirmed =
@@ -933,7 +936,11 @@ export class IsolationCertificateService {
         pointId,
         proof: point.proof || 'visual',
         result: 'pass',
-        readings: { confirmed: true, simpleMode: true },
+        readings: {
+          confirmed: true,
+          simpleMode: true,
+          ...(phase === 'reprove' ? { reProve: true } : {}),
+        },
         comment: dto.comment?.trim() || null,
         verifiedBy: user.id,
         createdBy: optionalUuid(user.id),
@@ -947,7 +954,7 @@ export class IsolationCertificateService {
       .where(
         and(
           eq(isolationPointEvidence.pointId, pointId),
-          eq(isolationPointEvidence.kind, 'apply'),
+          eq(isolationPointEvidence.kind, phase === 'reprove' ? 'proof' : 'apply'),
           isNull(isolationPointEvidence.proofId),
         ),
       );
@@ -958,9 +965,7 @@ export class IsolationCertificateService {
   async recordProof(certificateId: string, pointId: string, dto: RecordPointProofDto, user: AuthenticatedUser) {
     const tenantId = this.validationService.requireTenant(user);
     const certificate = await this.requireCertificate(certificateId, tenantId);
-    if (certificate.status !== 'isolation_in_progress') {
-      throw new ConflictException('Start isolation before proving a point');
-    }
+    const phase = await this.proofRecordingPhase(certificate, certificateId, pointId);
     const options = await loadLototoOptions(this.db, tenantId);
     if (this.resolveExecutionMode(certificate, options) === 'simple') {
       throw new ConflictException('This isolation uses simple mode. Complete the point in one step.');
@@ -976,11 +981,18 @@ export class IsolationCertificateService {
     if (!point.proof) {
       throw new ConflictException('This point has no proof type');
     }
-    if (options.requireDistinctProver && point.appliedBy && point.appliedBy === user.id) {
+    // Distinct prover applies to first isolation prove, not post-test re-prove on opened points.
+    if (
+      phase === 'isolate' &&
+      options.requireDistinctProver &&
+      point.appliedBy &&
+      point.appliedBy === user.id
+    ) {
       throw new ConflictException('A different person must prove this point');
     }
     if (options.requireEvidencePhoto && dto.result === 'pass') {
-      await this.assertPointEvidence(pointId, 'proof');
+      // Re-prove needs a fresh unlinked photo; an earlier isolation proof must not satisfy.
+      await this.assertPointEvidence(pointId, 'proof', { unlinkedOnly: phase === 'reprove' });
     }
     assertProofAcceptable({
       proof: point.proof,
@@ -1026,11 +1038,58 @@ export class IsolationCertificateService {
     return this.findOne(certificateId, user);
   }
 
-  private async assertPointEvidence(pointId: string, kind: 'apply' | 'proof' | 'restore') {
+  /**
+   * Isolation prove runs while isolating. After Isolated, a new pass is only allowed on
+   * points listed on the open sanction-for-test record (post-test re-prove).
+   */
+  private async proofRecordingPhase(
+    certificate: { status: string },
+    certificateId: string,
+    pointId: string,
+  ): Promise<'isolate' | 'reprove'> {
+    if (certificate.status === 'isolation_in_progress') return 'isolate';
+    if (certificate.status === 'isolated_verified' || certificate.status === 'sanction_for_test') {
+      const [openTest] = await this.db
+        .select({
+          id: isolationSanctionTests.id,
+          pointsTemporarilyDeisolated: isolationSanctionTests.pointsTemporarilyDeisolated,
+        })
+        .from(isolationSanctionTests)
+        .where(
+          and(
+            eq(isolationSanctionTests.certificateId, certificateId),
+            eq(isolationSanctionTests.status, 'in_test'),
+          ),
+        )
+        .limit(1);
+      if (!openTest) {
+        throw new ConflictException('Start isolation before proving a point');
+      }
+      const opened = (openTest.pointsTemporarilyDeisolated ?? []) as string[];
+      if (!opened.includes(pointId)) {
+        throw new ConflictException('Re-prove only the points opened for the current test');
+      }
+      return 'reprove';
+    }
+    throw new ConflictException('Start isolation before proving a point');
+  }
+
+  private async assertPointEvidence(
+    pointId: string,
+    kind: 'apply' | 'proof' | 'restore',
+    options?: { unlinkedOnly?: boolean },
+  ) {
+    const conditions = [
+      eq(isolationPointEvidence.pointId, pointId),
+      eq(isolationPointEvidence.kind, kind),
+    ];
+    if (options?.unlinkedOnly) {
+      conditions.push(isNull(isolationPointEvidence.proofId));
+    }
     const [row] = await this.db
       .select({ id: isolationPointEvidence.id })
       .from(isolationPointEvidence)
-      .where(and(eq(isolationPointEvidence.pointId, pointId), eq(isolationPointEvidence.kind, kind)))
+      .where(and(...conditions))
       .limit(1);
     if (!row) {
       throw new ConflictException(`Upload an evidence photo for this ${kind} step first`);
