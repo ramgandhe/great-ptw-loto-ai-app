@@ -51,9 +51,11 @@ describe('PasswordResetService', () => {
     expect(row.email).toBe('pat@site.test');
     expect(row.tokenHash).toHaveLength(64);
     expect(row.tokenHash).not.toContain(link);
-    const mailArg = mail.send.mock.calls[0][0] as { subject: string; html?: string };
+    const mailArg = mail.send.mock.calls[0][0] as { subject: string; text: string; html?: string };
     expect(mailArg.subject).toBe('Reset your PermitWiseAI password');
     expect(mailArg.html).toContain('Reset password');
+    expect(mailArg.text).toContain('We received a request to reset your password for your PermitWiseAI account.');
+    expect(mailArg.text).toContain('pat@site.test');
   });
 
   it('refuses an expired or already used link', async () => {

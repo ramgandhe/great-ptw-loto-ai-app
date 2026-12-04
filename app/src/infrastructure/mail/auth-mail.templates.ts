@@ -238,13 +238,16 @@ export function buildAuthMailHtml(content: AuthMailContent): string {
 
   const name = content.recipientName?.trim();
   const greeting = name ? `Hello <strong>${escapeHtml(name)}</strong>,` : 'Hello,';
+  const email = escapeHtml(content.recipientEmail);
   const lead = content.adminInitiated
-    ? 'An administrator asked you to choose a new PermitWiseAI password.'
-    : 'Someone asked to reset the password for this email on PermitWiseAI.';
+    ? 'An administrator asked to reset the password for your PermitWiseAI account.'
+    : 'We received a request to reset your password for your PermitWiseAI account.';
+  const actionHint = `Click <strong>Reset password</strong> below to set a new password for <strong>${email}</strong>.`;
 
   const bodyHtml = `
             <p style="font-size:15px;line-height:25px;margin:0 0 18px;">${greeting}</p>
-            <p style="font-size:15px;line-height:25px;margin:0 0 25px;color:#475569;">${lead}</p>
+            <p style="font-size:15px;line-height:25px;margin:0 0 12px;color:#475569;">${lead}</p>
+            <p style="font-size:15px;line-height:25px;margin:0 0 25px;color:#475569;">${actionHint}</p>
             ${ctaButton(content.actionUrl, 'Reset password')}
             <p style="text-align:center;font-size:12px;color:#64748b;line-height:20px;">
               This link expires on <strong>${escapeHtml(content.expiryDate)}</strong>. After you set a new password, sign in to continue.
@@ -295,14 +298,14 @@ export function buildAuthMailText(content: AuthMailContent): string {
 
   const name = content.recipientName?.trim();
   const lead = content.adminInitiated
-    ? 'An administrator asked you to choose a new PermitWiseAI password.'
-    : 'Someone asked to reset the password for this email on PermitWiseAI.';
+    ? 'An administrator asked to reset the password for your PermitWiseAI account.'
+    : 'We received a request to reset your password for your PermitWiseAI account.';
   return [
     name ? `Hello ${name},` : 'Hello,',
     '',
     lead,
+    `Click Reset password below to set a new password for ${content.recipientEmail}.`,
     '',
-    'Choose a new password here:',
     content.actionUrl,
     '',
     `This link expires on ${content.expiryDate}. After you set a new password, sign in to continue.`,
