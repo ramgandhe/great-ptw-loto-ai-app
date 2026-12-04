@@ -34,6 +34,7 @@ import {
   workflowAssignments,
 } from '../../database/schema';
 import { KeycloakAdminService } from '../../infrastructure/keycloak/keycloak-admin.service';
+import { PasswordResetService } from '../auth/password-reset.service';
 import { AuditService } from '../logging/audit.service';
 import { addUserToActiveSites } from '../place/site-membership';
 import { AssignRoleDto, CreateTenantUserDto, UpdateTenantUserDto } from './dto/workforce.dto';
@@ -49,6 +50,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
     private readonly auditService: AuditService,
     private readonly configService: ConfigService,
     private readonly notificationsService: NotificationsService,
+    private readonly passwordReset: PasswordResetService,
   ) {}
 
   /** Repairs logins created before tenant_id was kept by Keycloak (see KeycloakAdminService.allowTenantAttribute). */
@@ -72,6 +74,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
       .from(tenantUsers)
       .where(and(eq(tenantUsers.tenantId, tenantId), ne(tenantUsers.status, 'archived')));
 
+    // Temp passwords are shown until the user sets their own (create/invite Copy fallback).
     return rows.map((row) => this.toListItem(row, true));
   }
 
@@ -90,7 +93,12 @@ export class TenantUsersService implements OnApplicationBootstrap {
   async ensureWorkforceLogin(
     params: { name: string; email: string },
     actor: AuthenticatedUser,
-  ): Promise<{ keycloakUserId: string; created: boolean; temporaryPassword: string | null }> {
+  ): Promise<{
+    keycloakUserId: string;
+    created: boolean;
+    emailSent: boolean;
+    temporaryPassword: string | null;
+  }> {
     const tenantId = requireTenant(actor);
     const email = params.email.trim().toLowerCase();
     const actorId = optionalUuid(actor.id);
@@ -101,7 +109,12 @@ export class TenantUsersService implements OnApplicationBootstrap {
       .from(tenantUsers)
       .where(and(eq(tenantUsers.tenantId, tenantId), eq(tenantUsers.email, email)));
     if (existing && existing.status !== 'archived') {
-      return { keycloakUserId: existing.keycloakUserId, created: false, temporaryPassword: null };
+      return {
+        keycloakUserId: existing.keycloakUserId,
+        created: false,
+        emailSent: false,
+        temporaryPassword: null,
+      };
     }
 
     const inspected = await this.keycloakAdmin.inspectLoginByEmail(email);
@@ -130,7 +143,12 @@ export class TenantUsersService implements OnApplicationBootstrap {
         });
         await addUserToActiveSites(this.db, tenantId, inspected.id, ['permit-operator'], actorId ?? null);
       }
-      return { keycloakUserId: inspected.id, created: false, temporaryPassword: null };
+      return {
+        keycloakUserId: inspected.id,
+        created: false,
+        emailSent: false,
+        temporaryPassword: null,
+      };
     }
 
     const created = await this.create(
@@ -140,6 +158,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
     return {
       keycloakUserId: created.id,
       created: true,
+      emailSent: created.emailSent,
       temporaryPassword: created.temporaryPassword,
     };
   }
@@ -286,40 +305,59 @@ export class TenantUsersService implements OnApplicationBootstrap {
       metadata: { email, role, roles },
     });
 
+    const name = [firstName, lastName].filter(Boolean).join(' ');
+    const { sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
+      keycloakUserId: created.id,
+      email,
+      kind: 'welcome',
+      name,
+    });
+
     const appPublicUrl = (
       this.configService.get<string>('appPublicUrl') ?? 'http://localhost:3000'
     ).replace(/\/$/, '');
 
     return {
       id: created.id,
-      name: [firstName, lastName].filter(Boolean).join(' '),
+      name,
       email,
       role,
       roles,
       temporaryPassword,
+      emailSent,
       signInUrl: `${appPublicUrl}/login`,
-      signInHint:
-        'The user signs in with this email. Keycloak will require a password change on first login.',
+      signInHint: emailSent
+        ? 'A set-password email was sent. You can also copy the temporary password until they set their own.'
+        : 'User created, but the email could not be sent. Copy the temporary password, or use Email set-password link to retry.',
     };
   }
 
   async resetPassword(userId: string, actor: AuthenticatedUser) {
     const row = await this.loadManageableUser(userId, actor, { allowDisabled: true });
-    const temporaryPassword = randomBytes(12).toString('base64url');
     const actorId = optionalUuid(actor.id);
-    await this.keycloakAdmin.resetTemporaryPassword(userId, temporaryPassword);
     await this.db
       .update(tenantUsers)
-      .set({ temporaryPassword, updatedBy: actorId, updatedAt: new Date() })
+      .set({ temporaryPassword: null, updatedBy: actorId, updatedAt: new Date() })
       .where(eq(tenantUsers.id, row.id));
+    const { sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
+      keycloakUserId: userId,
+      email: row.email,
+      kind: 'admin-reset',
+      name: [row.firstName, row.lastName].filter(Boolean).join(' '),
+    });
     await this.auditService.log({
       action: 'tenant.user.password.reset',
       entityType: 'user',
       entityId: userId,
       userId: actorId,
       tenantId: row.tenantId,
+      metadata: { emailSent },
     });
-    return this.toListItem({ ...row, temporaryPassword }, true);
+    return {
+      ...this.toListItem(row),
+      temporaryPassword: null,
+      emailSent,
+    };
   }
 
   async updateRole(userId: string, dto: AssignRoleDto, actor: AuthenticatedUser) {

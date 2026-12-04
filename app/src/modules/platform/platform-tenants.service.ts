@@ -15,6 +15,7 @@ import { DATABASE_CONNECTION, Database } from '../../database/database.module';
 import { industries, organisations, sites, tenantInvites, tenantUsers } from '../../database/schema';
 import { KeycloakAdminService } from '../../infrastructure/keycloak/keycloak-admin.service';
 import { optionalUuid } from '../../common/helpers/optional-uuid';
+import { PasswordResetService } from '../auth/password-reset.service';
 import { AuditService } from '../logging/audit.service';
 import { CreateTenantDto, IndustryNameDto, UpdateTenantDto } from './dto/create-tenant.dto';
 import { defaultSiteLabel, formatOrganisationAddress } from './tenant-site';
@@ -29,6 +30,7 @@ export class PlatformTenantsService {
     private readonly keycloakAdmin: KeycloakAdminService,
     private readonly auditService: AuditService,
     private readonly configService: ConfigService,
+    private readonly passwordReset: PasswordResetService,
   ) {}
 
   async listTenants() {
@@ -274,15 +276,26 @@ export class PlatformTenantsService {
       const appPublicUrl = (
         this.configService.get<string>('appPublicUrl') ?? 'http://localhost:3000'
       ).replace(/\/$/, '');
+      const joinUrl = `${appPublicUrl}/join?token=${created.invite.token}`;
+      const ownerName = [dto.ownerFirstName?.trim(), dto.ownerLastName?.trim()].filter(Boolean).join(' ');
+      const { sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
+        keycloakUserId: keycloakUser.id,
+        email: ownerEmail,
+        kind: 'welcome',
+        joinUrl,
+        name: ownerName || undefined,
+      });
 
       return {
         organisation: created.organisation,
         ownerEmail,
         inviteStatus: created.invite.status,
-        joinUrl: `${appPublicUrl}/join?token=${created.invite.token}`,
+        joinUrl,
+        emailSent,
         temporaryPassword,
-        signInHint:
-          'The tenant owner signs in with this email. Keycloak will require a password change on first login.',
+        signInHint: emailSent
+          ? 'A set-password email was sent with the organisation join link. You can also copy the temporary password until they set their own.'
+          : 'Organisation created, but the email could not be sent. Copy the temporary password, or use Email set-password link on the tenant page to retry.',
       };
     } catch (error) {
       await this.keycloakAdmin.deleteUserById(keycloakUser.id).catch(() => undefined);
@@ -338,21 +351,27 @@ export class PlatformTenantsService {
     if (!owner) {
       throw new NotFoundException('Tenant owner was not found');
     }
-    const temporaryPassword = randomBytes(12).toString('base64url');
     const actorId = optionalUuid(actor.id);
-    await this.keycloakAdmin.resetTemporaryPassword(owner.keycloakUserId, temporaryPassword);
     await this.db
       .update(tenantUsers)
-      .set({ temporaryPassword, updatedBy: actorId, updatedAt: new Date() })
+      .set({ temporaryPassword: null, updatedBy: actorId, updatedAt: new Date() })
       .where(eq(tenantUsers.id, owner.id));
+    const { sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
+      keycloakUserId: owner.keycloakUserId,
+      email: owner.email,
+      kind: 'admin-reset',
+      name: [owner.firstName, owner.lastName].filter(Boolean).join(' '),
+    });
     await this.auditService.log({
       action: 'tenant.owner.password.reset',
       entityType: 'user',
       entityId: owner.keycloakUserId,
       userId: actorId,
       tenantId: org.tenantId,
+      metadata: { emailSent },
     });
-    return this.getTenant(org.id);
+    const detail = await this.getTenant(org.id);
+    return { ...detail, emailSent };
   }
 
   private async findOwner(tenantId: string, ownerEmail: string | null) {

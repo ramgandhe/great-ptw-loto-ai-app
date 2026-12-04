@@ -120,7 +120,7 @@ export default function UserRolesPage() {
     <AdminPage>
       <AdminPageHeader
         title="Users and roles"
-        description="Add people with a name, email and login role. Share the temporary password once; they change it on first sign-in."
+        description="Add people with a name, email and login role. They get a set-password email; you can copy the temporary password until they set their own."
         action={
           !formOpen ? (
             <Button
@@ -150,9 +150,15 @@ export default function UserRolesPage() {
       {created ? (
         <div
           role="status"
-          className="rounded-xl border border-(--status-success)/40 bg-card p-5 text-sm"
+          className={`rounded-xl border bg-card p-5 text-sm ${
+            created.emailSent
+              ? "border-(--status-success)/40"
+              : "border-destructive/30"
+          }`}
         >
-          <p className="font-semibold">User created</p>
+          <p className="font-semibold">
+            {created.emailSent ? "User created" : "User created, but the email could not be sent"}
+          </p>
           <p className="mt-2 text-muted-foreground">{created.signInHint}</p>
           <dl className="mt-3 grid gap-3 sm:grid-cols-2">
             <div>

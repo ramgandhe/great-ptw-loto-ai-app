@@ -41,7 +41,7 @@ export const tenantUsers = pgTable(
     departmentId: uuid('department_id'),
     workLocationId: uuid('work_location_id'),
     status: varchar('status', { length: 32 }).notNull().default('active'),
-    /** Temporary login password, shown to owner/admin until the user first signs in. */
+    /** Temporary login password shown for Copy until the user sets their own. Cleared on set-password / first sign-in / admin email-reset. */
     temporaryPassword: varchar('temporary_password', { length: 128 }),
   },
   (table) => [

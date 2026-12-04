@@ -20,6 +20,7 @@ export type PlatformTenant = {
 
 export type PlatformTenantDetail = PlatformTenant & {
   temporaryPassword: string | null;
+  emailSent?: boolean;
 };
 
 export type Industry = {
@@ -51,6 +52,7 @@ export type CreatedTenant = {
   ownerEmail: string;
   inviteStatus: string;
   joinUrl: string;
+  emailSent: boolean;
   temporaryPassword: string;
   signInHint: string;
 };

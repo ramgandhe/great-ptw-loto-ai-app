@@ -108,6 +108,7 @@ export function WorkforceCrudPage({
   const [createdLogin, setCreatedLogin] = useState<{
     temporaryPassword?: string | null;
     loginCreated?: boolean;
+    emailSent?: boolean;
     email?: string;
   } | null>(null);
   const selectResources = fields
@@ -165,8 +166,9 @@ export function WorkforceCrudPage({
       } else {
         const created = await api.create(payload);
         setCreatedLogin({
-          temporaryPassword: (created as { temporaryPassword?: string }).temporaryPassword,
+          temporaryPassword: (created as { temporaryPassword?: string | null }).temporaryPassword,
           loginCreated: (created as { loginCreated?: boolean }).loginCreated,
+          emailSent: (created as { emailSent?: boolean }).emailSent,
           email: payload.email ?? undefined,
         });
         toast(`${form.name} added`);
@@ -401,31 +403,47 @@ export function WorkforceCrudPage({
         </div>
       </form>
       ) : null}
-      {createdLogin?.temporaryPassword ? (
-        <div className="rounded-lg border border-border bg-card p-4 text-sm">
-          <p className="font-medium">Login created for {createdLogin.email}</p>
+      {createdLogin?.loginCreated ? (
+        <div
+          className={`rounded-lg border bg-card p-4 text-sm ${
+            createdLogin.emailSent ? "border-border" : "border-destructive/30"
+          }`}
+        >
+          <p className="font-medium">
+            {createdLogin.emailSent
+              ? `Login created for ${createdLogin.email}`
+              : `Login created for ${createdLogin.email}, but the email could not be sent`}
+          </p>
           <p className="mt-1 text-muted-foreground">
-            Copy this temporary password now. They must change it on first sign-in.
+            {createdLogin.emailSent
+              ? "A set-password email was sent. You can also copy the temporary password until they set their own."
+              : "Copy the temporary password, or open Users and roles and use Email set-password link to retry."}
           </p>
-          <p className="mt-2 flex items-center gap-2">
-            <span className="font-mono">{createdLogin.temporaryPassword}</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                void copyText(createdLogin.temporaryPassword ?? "").then((ok) =>
-                  toast(ok ? "Temporary password copied" : "Copy failed: select the password and copy it", ok ? "success" : "error"),
-                )
-              }
-            >
-              Copy
-            </Button>
-          </p>
+          {createdLogin.temporaryPassword ? (
+            <p className="mt-2 flex items-center gap-2">
+              <span className="font-mono">{createdLogin.temporaryPassword}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void copyText(createdLogin.temporaryPassword ?? "").then((ok) =>
+                    toast(
+                      ok ? "Temporary password copied" : "Copy failed: select the password and copy it",
+                      ok ? "success" : "error",
+                    ),
+                  )
+                }
+              >
+                Copy
+              </Button>
+            </p>
+          ) : null}
         </div>
       ) : createdLogin?.loginCreated === false ? (
         <p className="text-sm text-muted-foreground">
-          This email already has a platform login. They were added to the workforce and emailed.
+          This email already has a platform login. They were added to the workforce
+          {createdLogin.emailSent === false ? ", but the notification email could not be sent" : " and emailed"}.
         </p>
       ) : null}
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}

@@ -24,6 +24,7 @@ import {
 } from "@/lib/platform/api";
 import { Button } from "@/components/ui/button";
 import { confirmAction } from "@/components/ui/confirm-dialog";
+import { copyText } from "@/lib/utils";
 
 type TenantForm = {
   organisationName: string;
@@ -249,10 +250,19 @@ export default function PlatformTenantsPage() {
       </AdminPageHeader>
 
       {created ? (
-        <div role="status" className="reveal-in rounded-xl border border-border bg-card p-5 text-sm">
+        <div
+          role="status"
+          className={`reveal-in rounded-xl border bg-card p-5 text-sm ${
+            created.emailSent ? "border-(--status-success)/40" : "border-destructive/30"
+          }`}
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="font-semibold">{created.ownerEmail} invited</p>
+              <p className="font-semibold">
+                {created.emailSent
+                  ? `${created.ownerEmail} invited`
+                  : `${created.ownerEmail} invited, but the email could not be sent`}
+              </p>
               <p className="mt-1 text-muted-foreground">{created.signInHint}</p>
             </div>
             <Button type="button" variant="ghost" size="sm" onClick={() => setCreated(null)}>
@@ -260,10 +270,29 @@ export default function PlatformTenantsPage() {
             </Button>
           </div>
           <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div>
-              <dt className="text-muted-foreground">Temporary password (shown once)</dt>
-              <dd className="mt-0.5 font-mono">{created.temporaryPassword}</dd>
-            </div>
+            {created.temporaryPassword ? (
+              <div>
+                <dt className="text-muted-foreground">Temporary password</dt>
+                <dd className="mt-0.5 flex items-center gap-2 font-mono">
+                  <span>{created.temporaryPassword}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      void copyText(created.temporaryPassword ?? "").then((ok) =>
+                        toast(
+                          ok ? "Temporary password copied" : "Copy failed",
+                          ok ? "success" : "error",
+                        ),
+                      )
+                    }
+                  >
+                    Copy
+                  </Button>
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-muted-foreground">Join link</dt>
               <dd className="mt-0.5 break-all">{created.joinUrl}</dd>

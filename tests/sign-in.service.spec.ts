@@ -4,7 +4,8 @@ import { PasswordChangeRequiredException, SignInService } from '../app/src/modul
 /** Keycloak's token endpoint replies with `reply` to every call. */
 function serviceReplying(reply: Record<string, unknown>) {
   global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve(reply) }) as never;
-  return new SignInService({ get: () => undefined } as never, {} as never);
+  const db = { update: () => ({ set: () => ({ where: async () => undefined }) }) };
+  return new SignInService({ get: () => undefined } as never, {} as never, db as never);
 }
 
 describe('SignInService', () => {

@@ -16,12 +16,13 @@ describe('MailService', () => {
       error: jest.fn(),
     } as never;
 
-    await service.send({
+    const sent = await service.send({
       to: 'a@b.test',
       subject: 'Hi',
       text: 'Temporary password: secret-pass',
     });
 
+    expect(sent).toBe(false);
     expect(log).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'a@b.test',

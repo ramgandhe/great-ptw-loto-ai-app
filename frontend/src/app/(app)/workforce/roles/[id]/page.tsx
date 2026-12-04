@@ -97,18 +97,27 @@ export default function WorkforceUserViewPage() {
 
   async function resetPassword() {
     if (!user) return;
-    if (!(await confirmAction(`Reset password for ${user.email ?? user.username}? A new temporary password will be generated.`))) {
+    if (
+      !(await confirmAction(
+        `Email a set-password link to ${user.email ?? user.username}? The link works once for 24 hours. The temporary password copy will be cleared.`,
+      ))
+    ) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
       const next = await resetTenantUserPassword(user.id);
-      applyUser(next);
-      setRevealed(true);
-      toast("Password reset. Copy the new temporary password.");
+      applyUser({ ...next, temporaryPassword: null });
+      setRevealed(false);
+      toast(
+        next.emailSent
+          ? "Set-password email sent."
+          : "Request saved, but the email could not be sent. Try again.",
+        next.emailSent ? "success" : "error",
+      );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to reset password");
+      setError(err instanceof ApiError ? err.message : "Failed to email set-password link");
     } finally {
       setBusy(false);
     }
@@ -155,7 +164,7 @@ export default function WorkforceUserViewPage() {
     <AdminPage>
       <AdminPageHeader
         title={user ? displayName(user) : "User"}
-        description="Roles, sites, and the temporary password."
+        description="Roles, sites, temporary password (until they set their own), and email reset."
         back={{ href: "/workforce/roles", label: "Users and roles" }}
         action={
           manageable ? (
@@ -220,8 +229,11 @@ export default function WorkforceUserViewPage() {
           </section>
 
           <section className="rounded-xl border border-border bg-card p-5">
-            <h2 className="font-semibold">Temporary password</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Shown until this person signs in and sets their own password.</p>
+            <h2 className="font-semibold">Password</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              A temporary password can be copied until this person sets their own. Reset sends an email
+              link only (no new copy).
+            </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <span className="font-mono text-sm">{password ? (revealed ? password : "••••••••") : "None stored"}</span>
               {password ? (
@@ -241,7 +253,7 @@ export default function WorkforceUserViewPage() {
               ) : null}
               {manageable ? (
                 <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void resetPassword()}>
-                  Reset password
+                  Email set-password link
                 </Button>
               ) : null}
             </div>

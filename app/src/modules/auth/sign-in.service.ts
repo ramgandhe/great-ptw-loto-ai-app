@@ -1,5 +1,8 @@
-import { ForbiddenException, HttpException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, HttpException, Inject, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { eq } from 'drizzle-orm';
+import { DATABASE_CONNECTION, Database } from '../../database/database.module';
+import { tenantUsers } from '../../database/schema';
 import { KeycloakAdminService } from '../../infrastructure/keycloak/keycloak-admin.service';
 
 export type Session = { accessToken: string; refreshToken: string; expiresIn: number };
@@ -24,6 +27,7 @@ export class SignInService {
   constructor(
     private readonly config: ConfigService,
     private readonly keycloakAdmin: KeycloakAdminService,
+    @Inject(DATABASE_CONNECTION) private readonly db: Database,
   ) {}
 
   async signIn(email: string, password: string): Promise<Session> {
@@ -47,6 +51,11 @@ export class SignInService {
       throw new UnauthorizedException('Email or password is incorrect');
     }
     await this.keycloakAdmin.completePasswordChange(userId, newPassword);
+    // Drop the admin Copy fallback once they have chosen their own password.
+    await this.db
+      .update(tenantUsers)
+      .set({ temporaryPassword: null, updatedAt: new Date() })
+      .where(eq(tenantUsers.keycloakUserId, userId));
     return this.signIn(username, newPassword);
   }
 

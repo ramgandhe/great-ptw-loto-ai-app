@@ -29,6 +29,12 @@ function mockDb(existing: unknown[] = []) {
   };
 }
 
+function passwordResetMock(sent = true) {
+  return {
+    sendSetPasswordLink: jest.fn().mockResolvedValue({ sent }),
+  };
+}
+
 describe('TenantUsersService', () => {
   it('rejects tenant-owner assigning another tenant-owner', async () => {
     const keycloakAdmin = {
@@ -40,6 +46,7 @@ describe('TenantUsersService', () => {
       { log: jest.fn() } as never,
       { get: () => 'http://localhost:3000' } as never,
       { generateSystem: jest.fn().mockResolvedValue(undefined) } as never,
+      passwordResetMock() as never,
     );
 
     await expect(
@@ -58,6 +65,7 @@ describe('TenantUsersService', () => {
       { log: jest.fn() } as never,
       { get: () => 'http://localhost:3000' } as never,
       { generateSystem: jest.fn().mockResolvedValue(undefined) } as never,
+      passwordResetMock() as never,
     );
 
     await service.create(
@@ -80,6 +88,7 @@ describe('TenantUsersService', () => {
       { log: jest.fn() } as never,
       { get: () => 'http://localhost:3000' } as never,
       { generateSystem: jest.fn().mockResolvedValue(undefined) } as never,
+      passwordResetMock() as never,
     );
 
     await expect(
@@ -94,12 +103,14 @@ describe('TenantUsersService', () => {
     const keycloakAdmin = {
       createTenantUser: jest.fn().mockResolvedValue({ id: 'kc-1', username: 'hod@acme.test' }),
     };
+    const passwordReset = passwordResetMock(true);
     const service = new TenantUsersService(
       mockDb() as never,
       keycloakAdmin as never,
       { log: jest.fn() } as never,
       { get: () => 'http://localhost:3000' } as never,
       { generateSystem: jest.fn().mockResolvedValue(undefined) } as never,
+      passwordReset as never,
     );
 
     const result = await service.create(
@@ -117,6 +128,14 @@ describe('TenantUsersService', () => {
         lastName: 'HOD',
       }),
     );
+    expect(passwordReset.sendSetPasswordLink).toHaveBeenCalledWith(
+      expect.objectContaining({
+        keycloakUserId: 'kc-1',
+        email: 'hod@acme.test',
+        kind: 'welcome',
+      }),
+    );
+    expect(result.emailSent).toBe(true);
     expect(result.temporaryPassword).toBeTruthy();
     expect(result.email).toBe('hod@acme.test');
   });
@@ -131,6 +150,7 @@ describe('TenantUsersService', () => {
       { log: jest.fn() } as never,
       { get: () => 'http://localhost:3000' } as never,
       { generateSystem: jest.fn().mockResolvedValue(undefined) } as never,
+      passwordResetMock() as never,
     );
 
     const result = await service.create(
@@ -167,6 +187,7 @@ describe('TenantUsersService', () => {
       { log: jest.fn() } as never,
       { get: () => 'http://localhost:3000' } as never,
       { generateSystem: jest.fn().mockResolvedValue(undefined) } as never,
+      passwordResetMock() as never,
     );
 
     const result = await service.listExecutors(actor);
@@ -208,6 +229,7 @@ describe('TenantUsersService', () => {
       { log: jest.fn() } as never,
       { get: () => 'http://localhost:3000' } as never,
       { generateSystem: jest.fn().mockResolvedValue(undefined) } as never,
+      passwordResetMock() as never,
     );
 
     const result = await service.ensureWorkforceLogin(
@@ -218,6 +240,7 @@ describe('TenantUsersService', () => {
     expect(result).toEqual({
       keycloakUserId: 'kc-existing',
       created: false,
+      emailSent: false,
       temporaryPassword: null,
     });
     expect(keycloakAdmin.createTenantUser).not.toHaveBeenCalled();

@@ -113,8 +113,16 @@ export class WorkforceService {
         })
         .returning();
       await this.audit('agency.created', 'agency', row.id, user, tenantId);
-      await this.sendWorkforceAddedMail(dto.email, dto.name, login.temporaryPassword);
-      return { ...row, loginCreated: login.created, temporaryPassword: login.temporaryPassword };
+      let emailSent = login.emailSent;
+      if (!login.created) {
+        emailSent = await this.sendWorkforceAddedMail(dto.email, dto.name);
+      }
+      return {
+        ...row,
+        loginCreated: login.created,
+        emailSent,
+        temporaryPassword: login.temporaryPassword,
+      };
     } catch (error) {
       if (error instanceof Error && error.message.includes('unique')) {
         throw new ConflictException('Duplicate record within tenant');
@@ -255,8 +263,17 @@ export class WorkforceService {
         })
         .returning();
       await this.audit(`${entityType}.created`, entityType, row.id, user, tenantId);
-      await this.sendWorkforceAddedMail(dto.email, dto.name, login.temporaryPassword);
-      return { ...row, loginCreated: login.created, temporaryPassword: login.temporaryPassword };
+      // New logins already received the set-password email from TenantUsersService.create.
+      let emailSent = login.emailSent;
+      if (!login.created) {
+        emailSent = await this.sendWorkforceAddedMail(dto.email, dto.name);
+      }
+      return {
+        ...row,
+        loginCreated: login.created,
+        emailSent,
+        temporaryPassword: login.temporaryPassword,
+      };
     } catch (error) {
       if (error instanceof Error && error.message.includes('unique')) {
         throw new ConflictException('Duplicate record within tenant');
@@ -265,21 +282,14 @@ export class WorkforceService {
     }
   }
 
-  private async sendWorkforceAddedMail(
-    email: string,
-    name: string,
-    temporaryPassword: string | null,
-  ) {
+  private async sendWorkforceAddedMail(email: string, name: string): Promise<boolean> {
     const signInUrl = (
       this.configService.get<string>('appPublicUrl') ?? 'http://localhost:3000'
     ).replace(/\/$/, '') + '/login';
-    const passwordLine = temporaryPassword
-      ? `\n\nA platform login was created for you.\nTemporary password: ${temporaryPassword}\nYou will be asked to change it on first sign-in.`
-      : '\n\nUse your existing platform password to sign in.';
-    await this.mailService.send({
+    return this.mailService.send({
       to: email.trim().toLowerCase(),
       subject: 'You were added to an organisation workforce',
-      text: `Hello ${name.trim()},\n\nYou have been added to an organisation workforce team on the Permit-to-Work platform.\n\nSign in: ${signInUrl}${passwordLine}`,
+      text: `Hello ${name.trim()},\n\nYou have been added to an organisation workforce team on the Permit-to-Work platform.\n\nSign in: ${signInUrl}\n\nUse your existing platform password to sign in.`,
     });
   }
 

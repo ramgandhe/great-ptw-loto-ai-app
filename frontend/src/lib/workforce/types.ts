@@ -36,6 +36,7 @@ export type TenantUser = {
   workLocationId?: string | null;
   executorKind?: "internal" | "contractor" | "agency";
   temporaryPassword?: string | null;
+  emailSent?: boolean;
 };
 
 export type CreatedTenantUser = {
@@ -45,6 +46,7 @@ export type CreatedTenantUser = {
   role: string;
   roles?: string[];
   temporaryPassword: string;
+  emailSent: boolean;
   signInUrl: string;
   signInHint: string;
 };

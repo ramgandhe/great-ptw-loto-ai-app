@@ -21,13 +21,14 @@ export class MailService {
 
   constructor(private readonly configService: ConfigService) {}
 
-  async send(mail: OutboundMail): Promise<void> {
+  /** Returns true when the message was handed to SMTP; false when skipped or send failed. */
+  async send(mail: OutboundMail): Promise<boolean> {
     const host = this.configService.get<string>('smtp.host');
     const preview = { to: mail.to, subject: mail.subject, text: redactMailText(mail.text) };
 
     if (!host) {
       this.logger.log(preview, 'SMTP is not configured; mail logged only');
-      return;
+      return false;
     }
 
     try {
@@ -40,6 +41,7 @@ export class MailService {
         text: mail.text,
       });
       this.logger.log({ to: mail.to, subject: mail.subject }, 'Mail sent');
+      return true;
     } catch (error) {
       this.logger.error(
         {
@@ -48,6 +50,7 @@ export class MailService {
         },
         'Failed to send mail; content logged',
       );
+      return false;
     }
   }
 

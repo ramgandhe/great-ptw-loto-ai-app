@@ -49,7 +49,11 @@ export default function PlatformTenantViewPage() {
 
   async function handleReset() {
     if (!tenant?.ownerEmail) return;
-    if (!(await confirmAction(`Reset password for ${tenant.ownerEmail}? A new temporary password will be generated.`))) {
+    if (
+      !(await confirmAction(
+        `Email a set-password link to ${tenant.ownerEmail}? The link works once for 24 hours. The temporary password copy will be cleared.`,
+      ))
+    ) {
       return;
     }
     setResetting(true);
@@ -57,8 +61,13 @@ export default function PlatformTenantViewPage() {
     try {
       const detail = await platformTenantsApi.resetOwnerPassword(id);
       setTenant(detail);
-      setRevealed(true);
-      toast("Password reset. Copy the new temporary password.");
+      setRevealed(false);
+      toast(
+        detail.emailSent
+          ? "Set-password email sent."
+          : "Request saved, but the email could not be sent. Try again.",
+        detail.emailSent ? "success" : "error",
+      );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Password reset failed");
     } finally {
@@ -72,7 +81,7 @@ export default function PlatformTenantViewPage() {
     <AdminPage>
       <AdminPageHeader
         title={tenant?.name ?? "Tenant"}
-        description="Organisation details and the owner's temporary password."
+        description="Organisation details and owner sign-in."
         back={{ href: "/platform/tenants", label: "Tenants" }}
         action={
           tenant ? (
@@ -127,7 +136,8 @@ export default function PlatformTenantViewPage() {
           <section className="rounded-xl border border-border bg-card p-5">
             <h2 className="font-semibold">Owner password</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              A temporary password is shown until the owner signs in and sets their own password.
+              A temporary password can be copied until the owner sets their own. Reset sends an email
+              link only (no new copy).
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <span className="font-mono text-sm">{password ? (revealed ? password : "••••••••") : "None stored"}</span>
@@ -149,7 +159,7 @@ export default function PlatformTenantViewPage() {
                 </>
               ) : null}
               <Button type="button" size="sm" variant="outline" disabled={resetting || !tenant.ownerEmail} onClick={() => void handleReset()}>
-                {resetting ? "Resetting…" : "Reset password"}
+                {resetting ? "Sending…" : "Email set-password link"}
               </Button>
             </div>
           </section>
