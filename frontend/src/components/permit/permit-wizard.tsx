@@ -287,15 +287,13 @@ function findRemovedConfiguredGasIndex(
   );
 }
 
-function restoreRemovedConfiguredGas(
-  items: Array<{
+function restoreRemovedConfiguredGas<
+  T extends {
     parameter?: string | null;
     removedReason?: string | null;
     gasTestingCatalogueId?: string | null;
-  }>,
-  parameter: string,
-  preferredIndex?: number,
-): typeof items {
+  },
+>(items: T[], parameter: string, preferredIndex?: number): T[] {
   const key = gasParameterKey(parameter);
   const atPreferred =
     preferredIndex != null &&

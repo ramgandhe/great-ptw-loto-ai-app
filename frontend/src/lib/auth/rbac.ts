@@ -90,7 +90,7 @@ const ROUTE_RULES: RouteRule[] = [
   { test: (p) => p === "/dashboard", roles: DASHBOARD_READ_ROLES },
 ];
 
-export function hasAnyRole(userRoles: string[], allowedRoles: readonly string[]): boolean {
+export function hasAnyRole(userRoles: readonly string[], allowedRoles: readonly string[]): boolean {
   return userRoles.some((role) => allowedRoles.includes(role));
 }
 
