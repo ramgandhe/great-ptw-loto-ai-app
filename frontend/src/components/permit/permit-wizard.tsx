@@ -241,10 +241,10 @@ function schedulePresets(now = new Date()): { label: string; start: string; end:
   ];
 }
 
+/** Matches server uniqueness: every listed parameter counts, including removed configured rows. */
 function duplicateGasName(items: { parameter?: string | null; removedReason?: string | null }[]): string | null {
   const seen = new Set<string>();
   for (const item of items) {
-    if (item.removedReason?.trim()) continue;
     const name = item.parameter?.trim();
     if (!name) continue;
     const key = name.toLowerCase();
@@ -252,6 +252,63 @@ function duplicateGasName(items: { parameter?: string | null; removedReason?: st
     seen.add(key);
   }
   return null;
+}
+
+function gasParameterKey(name: string | null | undefined): string {
+  return (name ?? "").trim().toLowerCase();
+}
+
+/** Active (non-removed) row with the same parameter name, if any. */
+function findActiveGasByParameter<T extends { parameter?: string | null; removedReason?: string | null }>(
+  items: T[],
+  parameter: string,
+): T | undefined {
+  const key = gasParameterKey(parameter);
+  if (!key) return undefined;
+  return items.find((item) => !item.removedReason?.trim() && gasParameterKey(item.parameter) === key);
+}
+
+/** Removed configured catalogue row with the same parameter name (for Restore instead of re-add). */
+function findRemovedConfiguredGasIndex(
+  items: Array<{
+    parameter?: string | null;
+    removedReason?: string | null;
+    gasTestingCatalogueId?: string | null;
+  }>,
+  parameter: string,
+): number {
+  const key = gasParameterKey(parameter);
+  if (!key) return -1;
+  return items.findIndex(
+    (item) =>
+      Boolean(item.removedReason?.trim()) &&
+      Boolean(item.gasTestingCatalogueId?.trim()) &&
+      gasParameterKey(item.parameter) === key,
+  );
+}
+
+function restoreRemovedConfiguredGas(
+  items: Array<{
+    parameter?: string | null;
+    removedReason?: string | null;
+    gasTestingCatalogueId?: string | null;
+  }>,
+  parameter: string,
+  preferredIndex?: number,
+): typeof items {
+  const key = gasParameterKey(parameter);
+  const atPreferred =
+    preferredIndex != null &&
+    preferredIndex >= 0 &&
+    preferredIndex < items.length &&
+    Boolean(items[preferredIndex]?.removedReason?.trim()) &&
+    Boolean(items[preferredIndex]?.gasTestingCatalogueId?.trim()) &&
+    gasParameterKey(items[preferredIndex]?.parameter) === key
+      ? preferredIndex
+      : -1;
+  const index = atPreferred >= 0 ? atPreferred : findRemovedConfiguredGasIndex(items, parameter);
+  if (index < 0) return items;
+  return items.map((row, i) => (i === index ? { ...row, removedReason: "" } : row));
 }
 
 const SITE_SAFETY_STEPS = [
@@ -333,6 +390,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [machineryLototo, setMachineryLototo] = useState<LototoProcedureListItem[]>([]);
   const [extraGas, setExtraGas] = useState({ parameter: "", unit: "", minimum: "", maximum: "" });
   const [gasRemovalRequest, setGasRemovalRequest] = useState<{ index: number; reason: string } | null>(null);
+  const [gasAddNotice, setGasAddNotice] = useState<{
+    kind: "duplicate" | "restore";
+    name: string;
+    restoreIndex?: number;
+  } | null>(null);
   const { roles: authRoles, profile: authProfile } = useAuthProfile();
   const [templates, setTemplates] = useState<PermitTemplate[]>([]);
   // Until templates load, saves leave stored answers alone rather than pruning them.
@@ -2527,6 +2589,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                       Boolean(item.procedureId) &&
                       !canChangeLototoIsolationPick(siteSafetyMode, item.procedureId, defaultLototoIds)
                     }
+                    takenProcedureIds={form.lototo
+                      .map((row) => row.procedureId)
+                      .filter((id): id is string => Boolean(id?.trim()))}
                     onChange={(next) =>
                       edit((current) => ({
                         ...current,
@@ -2565,19 +2630,29 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   disabled={
                     !siteEditable ||
                     form.lototo.some((item) => Boolean(item.frozenAt)) ||
-                    siteSafetyMode === "full"
+                    siteSafetyMode === "full" ||
+                    machineryLototo.every((row) =>
+                      form.lototo.some((item) => item.procedureId === row.id),
+                    )
                   }
                   onClick={() =>
-                    edit((current) => ({
-                      ...current,
-                      lototo: [
-                        ...current.lototo,
-                        emptyPermitLototo(
-                          machineryLototo.length === 1 ? machineryLototo[0].id : "",
-                          current.executors.find((e) => e.isPrimary)?.workforceUserId || current.executors[0]?.workforceUserId,
-                        ),
-                      ],
-                    }))
+                    edit((current) => {
+                      const taken = new Set(
+                        current.lototo.map((row) => row.procedureId).filter((id) => Boolean(id?.trim())),
+                      );
+                      const available = machineryLototo.filter((row) => !taken.has(row.id));
+                      return {
+                        ...current,
+                        lototo: [
+                          ...current.lototo,
+                          emptyPermitLototo(
+                            available.length === 1 ? available[0].id : "",
+                            current.executors.find((e) => e.isPrimary)?.workforceUserId ||
+                              current.executors[0]?.workforceUserId,
+                          ),
+                        ],
+                      };
+                    })
                   }
                 >
                   Add LOTOTO procedure
@@ -2729,7 +2804,15 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             );})}
             {siteEditable && canAddGasParameter(siteSafetyMode) ? (
               <div className="grid gap-2 rounded-xl border border-dashed border-border p-4 sm:grid-cols-4">
-                <input className={fieldClassName} placeholder="Parameter" value={extraGas.parameter} onChange={(e) => setExtraGas((current) => ({ ...current, parameter: e.target.value }))} />
+                <input
+                  className={fieldClassName}
+                  placeholder="Parameter"
+                  value={extraGas.parameter}
+                  onChange={(e) => {
+                    setGasAddNotice(null);
+                    setExtraGas((current) => ({ ...current, parameter: e.target.value }));
+                  }}
+                />
                 <input className={fieldClassName} placeholder="Unit" value={extraGas.unit} onChange={(e) => setExtraGas((current) => ({ ...current, unit: e.target.value }))} />
                 <input className={fieldClassName} type="number" placeholder="Minimum" value={extraGas.minimum} onChange={(e) => setExtraGas((current) => ({ ...current, minimum: e.target.value }))} />
                 <input className={fieldClassName} type="number" placeholder="Maximum" value={extraGas.maximum} onChange={(e) => setExtraGas((current) => ({ ...current, maximum: e.target.value }))} />
@@ -2741,11 +2824,28 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     const minimum = Number(extraGas.minimum);
                     const maximum = Number(extraGas.maximum);
                     if (!extraGas.parameter.trim() || !extraGas.unit.trim() || !(minimum < maximum)) return;
-                    const duplicate = duplicateGasName([...form.gasTesting, { parameter: extraGas.parameter }]);
-                    if (duplicate) {
-                      setApiError(`Gas test ${duplicate} is listed more than once`);
+                    const name = extraGas.parameter.trim();
+                    const active = findActiveGasByParameter(form.gasTesting, name);
+                    if (active) {
+                      setGasAddNotice({ kind: "duplicate", name: active.parameter?.trim() || name });
                       return;
                     }
+                    const restoreIndex = findRemovedConfiguredGasIndex(form.gasTesting, name);
+                    if (restoreIndex >= 0) {
+                      const removed = form.gasTesting[restoreIndex];
+                      const restorable = canRestoreGasRow(
+                        siteSafetyMode,
+                        removed.gasTestingCatalogueId,
+                        baselineGasIds,
+                      );
+                      setGasAddNotice({
+                        kind: "restore",
+                        name: removed.parameter?.trim() || name,
+                        restoreIndex: restorable ? restoreIndex : undefined,
+                      });
+                      return;
+                    }
+                    setGasAddNotice(null);
                     setApiError((current) => (current?.includes("listed more than once") ? null : current));
                     edit((current) => ({
                       ...current,
@@ -2753,7 +2853,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                       gasTestingRequired: true,
                       gasTesting: [...current.gasTesting, {
                         gasTestingCatalogueId: undefined,
-                        parameter: extraGas.parameter.trim(),
+                        parameter: name,
                         unit: extraGas.unit.trim(),
                         minimum,
                         maximum,
@@ -2765,6 +2865,55 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                 >
                   Add a test for this permit
                 </Button>
+                {gasAddNotice ? (
+                  <div className="sm:col-span-4 grid gap-2 rounded-lg border border-(--status-warning)/30 bg-(--status-warning-bg) p-3 text-sm">
+                    {gasAddNotice.kind === "duplicate" ? (
+                      <p>
+                        {gasAddNotice.name} is already on this permit. Change the name, or remove the
+                        existing test first.
+                      </p>
+                    ) : gasAddNotice.restoreIndex != null ? (
+                      <>
+                        <p>
+                          {gasAddNotice.name} was removed from this permit. Restore it instead of adding
+                          a new test with the same name.
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="justify-self-start"
+                          onClick={() => {
+                            edit((current) => ({
+                              ...current,
+                              gasReady: true,
+                              gasTesting: restoreRemovedConfiguredGas(
+                                current.gasTesting,
+                                gasAddNotice.name,
+                                gasAddNotice.restoreIndex,
+                              ),
+                            }));
+                            setGasAddNotice(null);
+                            setExtraGas({ parameter: "", unit: "", minimum: "", maximum: "" });
+                          }}
+                        >
+                          Restore {gasAddNotice.name}
+                        </Button>
+                      </>
+                    ) : (
+                      <p>
+                        {gasAddNotice.name} matches a removed configured test and cannot be added again
+                        under that name. Restore it from the list above, or choose a different name.
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      className="justify-self-start text-sm underline"
+                      onClick={() => setGasAddNotice(null)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>

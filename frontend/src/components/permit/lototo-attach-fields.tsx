@@ -59,6 +59,8 @@ export function LototoAttachFields({
   disabled,
   /** Locks procedure pick, existing-vs-new, and remove; isolation name/crew stay editable unless disabled. */
   procedureLocked = false,
+  /** Procedure ids already on other LOTOTO rows; excluded from the picker (current row kept). */
+  takenProcedureIds = [],
   onChange,
   onRemove,
 }: {
@@ -69,6 +71,7 @@ export function LototoAttachFields({
   permitTitle: string;
   disabled: boolean;
   procedureLocked?: boolean;
+  takenProcedureIds?: string[];
   onChange: (next: PermitLototoInput) => void;
   onRemove: () => void;
 }) {
@@ -89,7 +92,14 @@ export function LototoAttachFields({
     };
   }, []);
 
+  const taken = new Set(takenProcedureIds.filter((id) => id && id !== item.procedureId));
+  const selectableProcedures = procedures.filter((row) => !taken.has(row.id));
   const procedure = procedures.find((row) => row.id === item.procedureId);
+  // Keep the current selection visible even if it fell out of the filtered list.
+  const procedureOptions =
+    item.procedureId && procedure && !selectableProcedures.some((row) => row.id === item.procedureId)
+      ? [procedure, ...selectableProcedures]
+      : selectableProcedures;
   const creatingNew = Boolean(item.procedureId) && !(item.certificateId ?? "").trim();
   const suggested = defaultIsolationTitle({
     permitTitle,
@@ -125,7 +135,7 @@ export function LototoAttachFields({
           <MasterDataSelect
             id={`lototo-${index}`}
             value={item.procedureId}
-            options={procedures.map((row) => ({
+            options={procedureOptions.map((row) => ({
               id: row.id,
               name: row.title,
               code: row.code,

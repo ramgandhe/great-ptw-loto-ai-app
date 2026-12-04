@@ -104,6 +104,11 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   const [gasNotice, setGasNotice] = useState<string | null>(null);
   const [gasLimitError, setGasLimitError] = useState<string | null>(null);
   const [extraGas, setExtraGas] = useState({ parameter: "", unit: "", minimum: "", maximum: "" });
+  const [gasAddNotice, setGasAddNotice] = useState<{
+    kind: "duplicate" | "restore";
+    name: string;
+    restoreIndex?: number;
+  } | null>(null);
   const [siteSafetyEditModeSetting, setSiteSafetyEditModeSetting] = useState<SiteSafetyEditMode>("none");
   const [userRoles, setUserRoles] = useState<string[]>([]);
   const placeSelectionRef = useRef<string | null>(null);
@@ -1266,7 +1271,14 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
             {!isReadOnly && form.workLocationId && canAddGasParameter(siteSafetyMode) ? (
               <View style={{ gap: tokens.space[2] }}>
                 <AppText variant="label">Add a test for this permit</AppText>
-                <TextField label="Parameter" value={extraGas.parameter} onChangeText={(parameter) => setExtraGas({ ...extraGas, parameter })} />
+                <TextField
+                  label="Parameter"
+                  value={extraGas.parameter}
+                  onChangeText={(parameter) => {
+                    setGasAddNotice(null);
+                    setExtraGas({ ...extraGas, parameter });
+                  }}
+                />
                 <TextField label="Unit" value={extraGas.unit} onChangeText={(unit) => setExtraGas({ ...extraGas, unit })} />
                 <TextField label="Minimum" value={extraGas.minimum} keyboardType="decimal-pad" onChangeText={(minimum) => setExtraGas({ ...extraGas, minimum })} />
                 <TextField label="Maximum" value={extraGas.maximum} keyboardType="decimal-pad" onChangeText={(maximum) => setExtraGas({ ...extraGas, maximum })} />
@@ -1281,16 +1293,104 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                       setGasLimitError("Enter a parameter, a unit and a range.");
                       return;
                     }
+                    const name = extraGas.parameter.trim();
+                    const nameKey = name.toLowerCase();
+                    const active = form.gasTesting.find(
+                      (row) => !row.removedReason?.trim() && (row.parameter ?? "").trim().toLowerCase() === nameKey,
+                    );
+                    if (active) {
+                      setGasLimitError(null);
+                      setGasAddNotice({ kind: "duplicate", name: active.parameter?.trim() || name });
+                      return;
+                    }
+                    const restoreIndex = form.gasTesting.findIndex(
+                      (row) =>
+                        Boolean(row.removedReason?.trim()) &&
+                        Boolean(row.gasTestingCatalogueId?.trim()) &&
+                        (row.parameter ?? "").trim().toLowerCase() === nameKey,
+                    );
+                    if (restoreIndex >= 0) {
+                      const removed = form.gasTesting[restoreIndex];
+                      const restorable = canRestoreGasRow(
+                        siteSafetyMode,
+                        removed.gasTestingCatalogueId,
+                        baselineGasIds,
+                      );
+                      setGasLimitError(null);
+                      setGasAddNotice({
+                        kind: "restore",
+                        name: removed.parameter?.trim() || name,
+                        restoreIndex: restorable ? restoreIndex : undefined,
+                      });
+                      return;
+                    }
                     setGasLimitError(null);
+                    setGasAddNotice(null);
                     setForm({
                       ...form,
                       gasReady: true,
                       gasTestingRequired: true,
-                      gasTesting: [...form.gasTesting, { parameter: extraGas.parameter.trim(), unit: extraGas.unit.trim(), minimum, maximum }],
+                      gasTesting: [
+                        ...form.gasTesting,
+                        { parameter: name, unit: extraGas.unit.trim(), minimum, maximum },
+                      ],
                     });
                     setExtraGas({ parameter: "", unit: "", minimum: "", maximum: "" });
                   }}
                 />
+                {gasAddNotice ? (
+                  <View style={{ gap: tokens.space[2] }}>
+                    <AppText variant="caption">
+                      {gasAddNotice.kind === "duplicate"
+                        ? `${gasAddNotice.name} is already on this permit. Change the name, or remove the existing test first.`
+                        : gasAddNotice.restoreIndex != null
+                          ? `${gasAddNotice.name} was removed from this permit. Restore it instead of adding a new test with the same name.`
+                          : `${gasAddNotice.name} matches a removed configured test and cannot be added again under that name. Restore it from the list above, or choose a different name.`}
+                    </AppText>
+                    {gasAddNotice.kind === "restore" && gasAddNotice.restoreIndex != null ? (
+                      <Button
+                        label={`Restore ${gasAddNotice.name}`}
+                        variant="outline"
+                        size="sm"
+                        onPress={() => {
+                          const nameKey = gasAddNotice.name.trim().toLowerCase();
+                          const preferred = gasAddNotice.restoreIndex;
+                          setForm((current) => {
+                            const atPreferred =
+                              preferred != null &&
+                              preferred >= 0 &&
+                              preferred < current.gasTesting.length &&
+                              Boolean(current.gasTesting[preferred]?.removedReason?.trim()) &&
+                              Boolean(current.gasTesting[preferred]?.gasTestingCatalogueId?.trim()) &&
+                              (current.gasTesting[preferred]?.parameter ?? "").trim().toLowerCase() === nameKey
+                                ? preferred
+                                : -1;
+                            const index =
+                              atPreferred >= 0
+                                ? atPreferred
+                                : current.gasTesting.findIndex(
+                                    (row) =>
+                                      Boolean(row.removedReason?.trim()) &&
+                                      Boolean(row.gasTestingCatalogueId?.trim()) &&
+                                      (row.parameter ?? "").trim().toLowerCase() === nameKey,
+                                  );
+                            if (index < 0) return current;
+                            return {
+                              ...current,
+                              gasReady: true,
+                              gasTesting: current.gasTesting.map((row, i) =>
+                                i === index ? { ...row, removedReason: "" } : row,
+                              ),
+                            };
+                          });
+                          setGasAddNotice(null);
+                          setExtraGas({ parameter: "", unit: "", minimum: "", maximum: "" });
+                        }}
+                      />
+                    ) : null}
+                    <Button label="Dismiss" variant="ghost" size="sm" onPress={() => setGasAddNotice(null)} />
+                  </View>
+                ) : null}
               </View>
             ) : null}
           </StepCard>
