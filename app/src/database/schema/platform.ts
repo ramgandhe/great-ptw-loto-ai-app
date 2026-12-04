@@ -98,6 +98,8 @@ export const passwordResetTokens = pgTable(
     tokenHash: varchar('token_hash', { length: 64 }).notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     usedAt: timestamp('used_at', { withTimezone: true }),
+    /** Pending org-owner invite accepted automatically when this set-password link succeeds. */
+    inviteToken: varchar('invite_token', { length: 128 }),
   },
   (table) => [
     uniqueIndex('password_reset_tokens_hash_unique').on(table.tokenHash),

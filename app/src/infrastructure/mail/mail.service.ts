@@ -6,6 +6,7 @@ export type OutboundMail = {
   to: string;
   subject: string;
   text: string;
+  html?: string;
 };
 
 export function redactMailText(text: string): string {
@@ -39,6 +40,7 @@ export class MailService {
         to: mail.to,
         subject: mail.subject,
         text: mail.text,
+        html: mail.html,
       });
       this.logger.log({ to: mail.to, subject: mail.subject }, 'Mail sent');
       return true;

@@ -71,6 +71,10 @@ export default () => ({
     adminPassword: process.env.KEYCLOAK_ADMIN_PASSWORD ?? 'admin',
   },
   appPublicUrl: process.env.APP_PUBLIC_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
+  mail: {
+    /** Absolute PNG URL for auth emails; defaults to `{appPublicUrl}/assets/icon/app_icon.png`. */
+    logoUrl: process.env.MAIL_LOGO_URL || undefined,
+  },
   smtp: {
     host: process.env.SMTP_HOST || undefined,
     port: parseInt(process.env.SMTP_PORT ?? '587', 10),

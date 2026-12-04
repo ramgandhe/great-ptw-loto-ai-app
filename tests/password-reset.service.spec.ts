@@ -14,6 +14,11 @@ function build(options: { userId: string | null; claimed: unknown[]; mailSent?: 
         }
       ),
     }),
+    select: () => ({
+      from: () => ({
+        where: async () => [],
+      }),
+    }),
   };
   const mail = { send: jest.fn().mockResolvedValue(options.mailSent ?? true) };
   const keycloak = {
@@ -24,10 +29,10 @@ function build(options: { userId: string | null; claimed: unknown[]; mailSent?: 
     db as never,
     keycloak as never,
     mail as never,
-    { get: () => 'http://app.test' } as never,
-    {} as never,
+    { get: (key: string) => (key === 'appPublicUrl' ? 'http://app.test' : undefined) } as never,
+    { log: jest.fn() } as never,
   );
-  return { service, inserts, updates, mail };
+  return { service, inserts, updates, mail, keycloak };
 }
 
 describe('PasswordResetService', () => {
@@ -46,6 +51,9 @@ describe('PasswordResetService', () => {
     expect(row.email).toBe('pat@site.test');
     expect(row.tokenHash).toHaveLength(64);
     expect(row.tokenHash).not.toContain(link);
+    const mailArg = mail.send.mock.calls[0][0] as { subject: string; html?: string };
+    expect(mailArg.subject).toBe('Reset your PermitWiseAI password');
+    expect(mailArg.html).toContain('Reset password');
   });
 
   it('refuses an expired or already used link', async () => {
@@ -53,24 +61,32 @@ describe('PasswordResetService', () => {
     await expect(service.complete('x'.repeat(43), 'new password 1')).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('sends a 24-hour welcome link and reports delivery', async () => {
+  it('sends a 24-hour welcome invite and stores the invite token', async () => {
     const { service, inserts, mail } = build({ userId: 'kc-1', claimed: [], mailSent: true });
     const result = await service.sendSetPasswordLink({
       keycloakUserId: 'kc-1',
       email: 'Owner@Site.test',
       kind: 'welcome',
-      joinUrl: 'http://app.test/join?token=abc',
+      inviteToken: 'invite-abc',
       name: 'Pat Owner',
+      organisationName: 'Acme Plant',
     });
     expect(result).toEqual({ sent: true });
-    const row = inserts[0] as { email: string; expiresAt: Date };
+    const row = inserts[0] as { email: string; expiresAt: Date; inviteToken: string | null };
     expect(row.email).toBe('owner@site.test');
+    expect(row.inviteToken).toBe('invite-abc');
     const hours = (row.expiresAt.getTime() - Date.now()) / 3_600_000;
     expect(hours).toBeGreaterThan(23);
     expect(hours).toBeLessThan(25);
-    const text = (mail.send.mock.calls[0][0] as { text: string }).text;
-    expect(text).toContain('http://app.test/join?token=abc');
-    expect(text).toContain('reset-password?token=');
+    const mailArg = mail.send.mock.calls[0][0] as { subject: string; text: string; html?: string };
+    expect(mailArg.subject).toBe('You are invited to PermitWiseAI - Get Started');
+    expect(mailArg.text).toContain('reset-password?token=');
+    expect(mailArg.text).not.toContain('/join?token=');
+    expect(mailArg.text).toContain('You have been invited to join PermitWiseAI.');
+    expect(mailArg.text).not.toContain('by PermitWiseAI');
+    expect(mailArg.html).toContain('Accept Invitation &amp; Get Started');
+    expect(mailArg.html).toContain('Acme Plant');
+    expect(mailArg.html).not.toContain('by <strong>PermitWiseAI</strong>');
   });
 
   it('reports when the set-password email could not be sent', async () => {
@@ -81,5 +97,21 @@ describe('PasswordResetService', () => {
       kind: 'admin-reset',
     });
     expect(result).toEqual({ sent: false });
+  });
+
+  it('completes without signing in and returns the email', async () => {
+    const claimed = [
+      {
+        id: 'tok-1',
+        keycloakUserId: 'kc-1',
+        email: 'pat@site.test',
+        inviteToken: null,
+      },
+    ];
+    const { service, keycloak } = build({ userId: 'kc-1', claimed });
+    keycloak.completePasswordChange.mockResolvedValue(undefined);
+    await expect(service.complete('x'.repeat(43), 'new password 1')).resolves.toEqual({
+      email: 'pat@site.test',
+    });
   });
 });

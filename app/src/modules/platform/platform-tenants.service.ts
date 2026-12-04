@@ -190,8 +190,9 @@ export class PlatformTenantsService {
 
     const actorId = optionalUuid(actor.id);
 
+    let created: { organisation: typeof organisations.$inferSelect; invite: typeof tenantInvites.$inferSelect };
     try {
-      const created = await this.db.transaction(async (tx) => {
+      created = await this.db.transaction(async (tx) => {
         const [organisation] = await tx
           .insert(organisations)
           .values({
@@ -263,44 +264,53 @@ export class PlatformTenantsService {
 
         return { organisation, invite };
       });
-
-      await this.auditService.log({
-        action: 'tenant.invited',
-        entityType: 'organisation',
-        entityId: created.organisation.id,
-        userId: actorId,
-        tenantId,
-        metadata: { ownerEmail },
-      });
-
-      const appPublicUrl = (
-        this.configService.get<string>('appPublicUrl') ?? 'http://localhost:3000'
-      ).replace(/\/$/, '');
-      const joinUrl = `${appPublicUrl}/join?token=${created.invite.token}`;
-      const ownerName = [dto.ownerFirstName?.trim(), dto.ownerLastName?.trim()].filter(Boolean).join(' ');
-      const { sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
-        keycloakUserId: keycloakUser.id,
-        email: ownerEmail,
-        kind: 'welcome',
-        joinUrl,
-        name: ownerName || undefined,
-      });
-
-      return {
-        organisation: created.organisation,
-        ownerEmail,
-        inviteStatus: created.invite.status,
-        joinUrl,
-        emailSent,
-        temporaryPassword,
-        signInHint: emailSent
-          ? 'A set-password email was sent with the organisation join link. You can also copy the temporary password until they set their own.'
-          : 'Organisation created, but the email could not be sent. Copy the temporary password, or use Email set-password link on the tenant page to retry.',
-      };
     } catch (error) {
+      // Only roll back the Keycloak login when the DB create failed. Mail failures must not
+      // delete the login after the organisation already exists.
       await this.keycloakAdmin.deleteUserById(keycloakUser.id).catch(() => undefined);
       throw error;
     }
+
+    await this.auditService.log({
+      action: 'tenant.invited',
+      entityType: 'organisation',
+      entityId: created.organisation.id,
+      userId: actorId,
+      tenantId,
+      metadata: { ownerEmail },
+    });
+
+    const appPublicUrl = (
+      this.configService.get<string>('appPublicUrl') ?? 'http://localhost:3000'
+    ).replace(/\/$/, '');
+    const joinUrl = `${appPublicUrl}/join?token=${created.invite.token}`;
+    const ownerName = [dto.ownerFirstName?.trim(), dto.ownerLastName?.trim()].filter(Boolean).join(' ');
+    let emailSent = false;
+    try {
+      ({ sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
+        keycloakUserId: keycloakUser.id,
+        email: ownerEmail,
+        kind: 'welcome',
+        inviteToken: created.invite.token,
+        name: ownerName || undefined,
+        organisationName,
+      }));
+    } catch {
+      // Organisation already exists; surface create success with emailSent false.
+      emailSent = false;
+    }
+
+    return {
+      organisation: created.organisation,
+      ownerEmail,
+      inviteStatus: created.invite.status,
+      joinUrl,
+      emailSent,
+      temporaryPassword,
+      signInHint: emailSent
+        ? 'A set-password email was sent. Joining the organisation completes when they set their password. You can also copy the temporary password until they set their own.'
+        : 'Organisation created, but the email could not be sent. Copy the temporary password, or use Email set-password link on the tenant page to retry.',
+    };
   }
 
   async updateTenant(id: string, dto: UpdateTenantDto, actor: AuthenticatedUser) {
@@ -356,11 +366,22 @@ export class PlatformTenantsService {
       .update(tenantUsers)
       .set({ temporaryPassword: null, updatedBy: actorId, updatedAt: new Date() })
       .where(eq(tenantUsers.id, owner.id));
+    const [pendingInvite] = await this.db
+      .select({ token: tenantInvites.token })
+      .from(tenantInvites)
+      .where(
+        and(
+          eq(tenantInvites.tenantId, org.tenantId),
+          eq(tenantInvites.status, 'pending'),
+        ),
+      );
     const { sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
       keycloakUserId: owner.keycloakUserId,
       email: owner.email,
-      kind: 'admin-reset',
+      kind: pendingInvite ? 'welcome' : 'admin-reset',
+      inviteToken: pendingInvite?.token,
       name: [owner.firstName, owner.lastName].filter(Boolean).join(' '),
+      organisationName: org.name,
     });
     await this.auditService.log({
       action: 'tenant.owner.password.reset',

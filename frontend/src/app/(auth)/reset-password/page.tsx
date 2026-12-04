@@ -33,8 +33,9 @@ function ResetContent() {
     }
     setBusy(true);
     try {
-      await completePasswordReset(token, password);
-      router.replace("/dashboard");
+      const { email } = await completePasswordReset(token, password);
+      const login = `/login?email=${encodeURIComponent(email)}&passwordSet=1`;
+      router.replace(login);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "We couldn't reach the server. Check your connection and try again.");
       setBusy(false);
@@ -61,7 +62,7 @@ function ResetContent() {
       <div>
         <BackLink href="/login" label="Sign in" />
         <h1 className="mt-2 font-heading text-3xl font-bold tracking-tight">Choose a new password</h1>
-        <p className="mt-1.5 text-muted-foreground">You will be signed in as soon as it is saved.</p>
+        <p className="mt-1.5 text-muted-foreground">After you save it, you will sign in with your email and new password.</p>
       </div>
 
       <form onSubmit={submit} className="flex flex-col gap-4">
@@ -96,7 +97,7 @@ function ResetContent() {
         ) : null}
         <Button type="submit" size="lg" disabled={busy} className="mt-1 h-11 w-full text-base">
           {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
-          {busy ? "Saving…" : "Save password and sign in"}
+          {busy ? "Saving…" : "Save password and continue"}
         </Button>
       </form>
     </div>

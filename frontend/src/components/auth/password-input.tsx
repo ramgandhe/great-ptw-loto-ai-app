@@ -18,12 +18,14 @@ export function PasswordInput({
   onChange,
   autoComplete,
   invalid,
+  autoFocus,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   autoComplete: string;
   invalid?: boolean;
+  autoFocus?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -33,6 +35,7 @@ export function PasswordInput({
         type={visible ? "text" : "password"}
         required
         autoComplete={autoComplete}
+        autoFocus={autoFocus}
         value={value}
         aria-invalid={invalid || undefined}
         onChange={(e) => onChange(e.target.value)}

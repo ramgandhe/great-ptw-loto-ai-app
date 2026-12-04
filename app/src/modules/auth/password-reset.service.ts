@@ -1,12 +1,17 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes } from 'crypto';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { DATABASE_CONNECTION, Database } from '../../database/database.module';
-import { passwordResetTokens, tenantUsers } from '../../database/schema';
+import { passwordResetTokens, tenantInvites, tenantUsers } from '../../database/schema';
 import { KeycloakAdminService } from '../../infrastructure/keycloak/keycloak-admin.service';
+import {
+  AUTH_MAIL_SUBJECTS,
+  buildAuthMailHtml,
+  buildAuthMailText,
+} from '../../infrastructure/mail/auth-mail.templates';
 import { MailService } from '../../infrastructure/mail/mail.service';
-import { SignInService, type Session } from './sign-in.service';
+import { AuditService } from '../logging/audit.service';
 
 const FORGOT_LINK_MINUTES = 30;
 const ADMIN_LINK_HOURS = 24;
@@ -18,9 +23,15 @@ export type SendSetPasswordLinkParams = {
   keycloakUserId: string;
   email: string;
   kind: SetPasswordLinkKind;
-  /** Organisation join URL for new tenant-owner invites. */
-  joinUrl?: string;
+  /** Pending org-owner invite accepted when set-password succeeds. */
+  inviteToken?: string;
   name?: string;
+  organisationName?: string;
+  invitedBy?: string;
+};
+
+export type CompletePasswordResetResult = {
+  email: string;
 };
 
 /**
@@ -29,12 +40,14 @@ export type SendSetPasswordLinkParams = {
  */
 @Injectable()
 export class PasswordResetService {
+  private readonly logger = new Logger(PasswordResetService.name);
+
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: Database,
     private readonly keycloakAdmin: KeycloakAdminService,
     private readonly mail: MailService,
     private readonly config: ConfigService,
-    private readonly signIn: SignInService,
+    private readonly auditService: AuditService,
   ) {}
 
   /** Always resolves the same way, so the page cannot be used to find out who has an account. */
@@ -44,26 +57,29 @@ export class PasswordResetService {
     if (!userId) {
       return;
     }
+    const expiresAt = new Date(Date.now() + FORGOT_LINK_MINUTES * 60_000);
     const token = randomBytes(32).toString('base64url');
     await this.db.insert(passwordResetTokens).values({
       keycloakUserId: userId,
       email: address,
       tokenHash: hash(token),
-      expiresAt: new Date(Date.now() + FORGOT_LINK_MINUTES * 60_000),
+      expiresAt,
     });
     const link = this.resetLink(token);
+    const content = {
+      variant: 'reset' as const,
+      recipientEmail: address,
+      actionUrl: link,
+      expiryDate: this.formatDate(expiresAt),
+      adminInitiated: false,
+      logoUrl: this.logoUrl(),
+    };
     // Not awaited: sending takes time only when the account exists, which would give it away.
     void this.mail.send({
       to: address,
-      subject: 'Reset your PermitWiseAI password',
-      text: [
-        'Someone asked to reset the password for this email on PermitWiseAI.',
-        '',
-        `Choose a new password here (the link works once, for ${FORGOT_LINK_MINUTES} minutes):`,
-        link,
-        '',
-        'If it was not you, ignore this email. Your password stays as it is.',
-      ].join('\n'),
+      subject: AUTH_MAIL_SUBJECTS.reset,
+      text: buildAuthMailText(content),
+      html: buildAuthMailHtml(content),
     });
   }
 
@@ -80,59 +96,64 @@ export class PasswordResetService {
         and(eq(passwordResetTokens.keycloakUserId, params.keycloakUserId), isNull(passwordResetTokens.usedAt)),
       );
 
+    const expiresAt = new Date(Date.now() + ADMIN_LINK_HOURS * 60 * 60_000);
     const token = randomBytes(32).toString('base64url');
     await this.db.insert(passwordResetTokens).values({
       keycloakUserId: params.keycloakUserId,
       email,
       tokenHash: hash(token),
-      expiresAt: new Date(Date.now() + ADMIN_LINK_HOURS * 60 * 60_000),
+      expiresAt,
+      inviteToken: params.inviteToken?.trim() || null,
     });
 
     const link = this.resetLink(token);
-    const greeting = params.name?.trim() ? `Hello ${params.name.trim()},` : 'Hello,';
-    const text =
-      params.kind === 'welcome'
-        ? [
-            greeting,
-            '',
-            'An administrator created a PermitWiseAI account for this email.',
-            '',
-            `Choose a password here (the link works once, for ${ADMIN_LINK_HOURS} hours):`,
-            link,
-            ...(params.joinUrl
-              ? [
-                  '',
-                  'After you set your password, open this link while signed in to join your organisation:',
-                  params.joinUrl,
-                ]
-              : []),
-            '',
-            'If you were not expecting this, ignore this email.',
-          ].join('\n')
-        : [
-            greeting,
-            '',
-            'An administrator asked you to choose a new PermitWiseAI password.',
-            '',
-            `Choose a new password here (the link works once, for ${ADMIN_LINK_HOURS} hours):`,
-            link,
-            '',
-            'If you were not expecting this, ignore this email. Your current password stays as it is until you use the link.',
-          ].join('\n');
+    const logoUrl = this.logoUrl();
+    const name = params.name?.trim() || undefined;
 
+    if (params.kind === 'welcome') {
+      const content = {
+        variant: 'invite' as const,
+        recipientName: name,
+        recipientEmail: email,
+        organisationName: params.organisationName?.trim() || undefined,
+        invitedBy: params.invitedBy?.trim() || undefined,
+        actionUrl: link,
+        invitationDate: this.formatDate(new Date()),
+        expiryDate: this.formatDate(expiresAt),
+        logoUrl,
+      };
+      const sent = await this.mail.send({
+        to: email,
+        subject: AUTH_MAIL_SUBJECTS.invite,
+        text: buildAuthMailText(content),
+        html: buildAuthMailHtml(content),
+      });
+      return { sent };
+    }
+
+    const content = {
+      variant: 'reset' as const,
+      recipientName: name,
+      recipientEmail: email,
+      actionUrl: link,
+      expiryDate: this.formatDate(expiresAt),
+      adminInitiated: true,
+      logoUrl,
+    };
     const sent = await this.mail.send({
       to: email,
-      subject:
-        params.kind === 'welcome'
-          ? 'Set your PermitWiseAI password'
-          : 'Choose a new PermitWiseAI password',
-      text,
+      subject: AUTH_MAIL_SUBJECTS.reset,
+      text: buildAuthMailText(content),
+      html: buildAuthMailHtml(content),
     });
     return { sent };
   }
 
-  /** Uses the link once, sets the password, and signs the person in. */
-  async complete(token: string, newPassword: string): Promise<Session> {
+  /**
+   * Uses the link once and sets the password. Does not sign in — caller sends the person to login.
+   * When the link carried an org-owner invite, that invite is accepted here.
+   */
+  async complete(token: string, newPassword: string): Promise<CompletePasswordResetResult> {
     // Claim the link before changing anything, so two tabs cannot use it twice.
     const [row] = await this.db
       .update(passwordResetTokens)
@@ -164,11 +185,90 @@ export class PasswordResetService {
       .update(tenantUsers)
       .set({ temporaryPassword: null, updatedAt: new Date() })
       .where(eq(tenantUsers.keycloakUserId, row.keycloakUserId));
-    return this.signIn.signIn(row.email, newPassword);
+
+    if (row.inviteToken) {
+      await this.acceptInviteOnSetPassword(row.inviteToken, row.keycloakUserId, row.email);
+    }
+
+    return { email: row.email };
+  }
+
+  private async acceptInviteOnSetPassword(
+    inviteToken: string,
+    keycloakUserId: string,
+    email: string,
+  ): Promise<void> {
+    try {
+      const [invite] = await this.db
+        .select()
+        .from(tenantInvites)
+        .where(eq(tenantInvites.token, inviteToken));
+      if (!invite || invite.status === 'cancelled') {
+        return;
+      }
+      if (invite.status === 'accepted') {
+        return;
+      }
+      const invitedEmail = invite.ownerEmail.toLowerCase();
+      const matches =
+        Boolean(invite.keycloakUserId && invite.keycloakUserId === keycloakUserId) ||
+        invitedEmail === email.toLowerCase();
+      if (!matches) {
+        this.logger.warn(
+          { inviteId: invite.id, email },
+          'Set-password invite token did not match the account; invite left pending',
+        );
+        return;
+      }
+      await this.db
+        .update(tenantInvites)
+        .set({
+          status: 'accepted',
+          acceptedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(tenantInvites.id, invite.id));
+      await this.auditService.log({
+        action: 'tenant.invite.accepted',
+        entityType: 'organisation',
+        entityId: invite.organisationId,
+        userId: keycloakUserId,
+        tenantId: invite.tenantId,
+        metadata: { via: 'set-password', email },
+      });
+    } catch (error) {
+      this.logger.error(
+        {
+          err: error instanceof Error ? error.message : error,
+          email,
+        },
+        'Failed to auto-accept organisation invite after set-password',
+      );
+    }
   }
 
   private resetLink(token: string): string {
     const base = (this.config.get<string>('appPublicUrl') ?? 'http://localhost:3000').replace(/\/$/, '');
     return `${base}/reset-password?token=${token}`;
+  }
+
+  private logoUrl(): string | undefined {
+    const explicit = this.config.get<string>('mail.logoUrl')?.trim();
+    if (explicit) {
+      return explicit.replace(/\/$/, '');
+    }
+    const base = (this.config.get<string>('appPublicUrl') ?? 'http://localhost:3000').replace(/\/$/, '');
+    return `${base}/assets/icon/app_icon.png`;
+  }
+
+  private formatDate(date: Date): string {
+    return date.toLocaleString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZoneName: 'short',
+    });
   }
 }

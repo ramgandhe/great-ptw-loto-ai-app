@@ -38,9 +38,9 @@ export async function requestPasswordReset(email: string) {
   await post("/auth/password-reset", { email });
 }
 
-/** Uses the emailed link, sets the new password and signs in. */
+/** Uses the emailed link and sets the new password. Returns the account email for the login page. */
 export async function completePasswordReset(token: string, newPassword: string) {
-  saveTokens(await post<Session>("/auth/password-reset/complete", { token, newPassword }));
+  return post<{ email: string }>("/auth/password-reset/complete", { token, newPassword });
 }
 
 export async function refreshAccessToken(): Promise<boolean> {

@@ -26,6 +26,7 @@ import { throwInUse } from '../../common/http/in-use';
 import {
   agencies,
   contractors,
+  organisations,
   permitExecutors,
   permitSafetyOfficers,
   permitViewers,
@@ -306,11 +307,22 @@ export class TenantUsersService implements OnApplicationBootstrap {
     });
 
     const name = [firstName, lastName].filter(Boolean).join(' ');
+    const [org] = await this.db
+      .select({ name: organisations.name })
+      .from(organisations)
+      .where(eq(organisations.tenantId, tenantId));
+    const invitedBy =
+      [actor.firstName, actor.lastName].filter(Boolean).join(' ').trim() ||
+      actor.email?.trim() ||
+      actor.username ||
+      'an administrator';
     const { sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
       keycloakUserId: created.id,
       email,
       kind: 'welcome',
       name,
+      organisationName: org?.name,
+      invitedBy,
     });
 
     const appPublicUrl = (

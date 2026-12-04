@@ -22,7 +22,9 @@ function LoginContent() {
   // First sign-in with a temporary password asks for the person's own before going in.
   const [step, setStep] = useState<"sign-in" | "new-password">("sign-in");
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(
+    params.get("passwordSet") === "1" ? "Your password is set. Enter it below to sign in." : null,
+  );
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -148,7 +150,14 @@ function LoginContent() {
                   </Link>
                 </span>
                 <div className="[&_input]:rounded-[8px]! [&_button]:rounded-r-[8px]!">
-                  <PasswordInput id="password" value={password} onChange={setPassword} autoComplete="current-password" invalid={Boolean(error)} />
+                  <PasswordInput
+                    id="password"
+                    value={password}
+                    onChange={setPassword}
+                    autoComplete="current-password"
+                    autoFocus={Boolean(email)}
+                    invalid={Boolean(error)}
+                  />
                 </div>
               </div>
             </>
