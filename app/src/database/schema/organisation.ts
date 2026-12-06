@@ -102,6 +102,8 @@ export const organisations = pgTable(
       .$type<OrganisationFeatureAccessJson>()
       .notNull()
       .default({}),
+    /** Platform Admin tenant purge job progress (step-based). */
+    purgeProgress: jsonb('purge_progress').$type<Record<string, unknown> | null>(),
   },
   (table) => [
     uniqueIndex('organisations_tenant_unique').on(table.tenantId),

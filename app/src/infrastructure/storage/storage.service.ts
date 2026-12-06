@@ -89,6 +89,35 @@ export class StorageService implements OnModuleInit {
     await this.client.removeObject(this.bucket, key);
   }
 
+  /** Deletes every object whose key starts with `prefix`. */
+  async deletePrefix(prefix: string): Promise<number> {
+    const normalized = prefix.endsWith('/') ? prefix : `${prefix}/`;
+    if (!normalized || normalized === '/') {
+      throw new Error('Refusing to delete MinIO objects without a tenant prefix');
+    }
+    let removed = 0;
+    const stream = this.client.listObjectsV2(this.bucket, normalized, true);
+    const batch: string[] = [];
+    const flush = async () => {
+      if (batch.length === 0) return;
+      const keys = batch.splice(0, batch.length);
+      await this.client.removeObjects(
+        this.bucket,
+        keys.map((name) => ({ name })),
+      );
+      removed += keys.length;
+    };
+    for await (const obj of stream) {
+      if (!obj.name) continue;
+      batch.push(obj.name);
+      if (batch.length >= 100) {
+        await flush();
+      }
+    }
+    await flush();
+    return removed;
+  }
+
   async getObject(key: string): Promise<Buffer> {
     const stream = await this.client.getObject(this.bucket, key);
     const chunks: Buffer[] = [];

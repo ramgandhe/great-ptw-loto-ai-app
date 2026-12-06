@@ -8,7 +8,9 @@ export type RecordState = "active" | "inactive" | "deleted";
  * Inactive: listed, not offered on permits and forms. Deleted: gone from lists, kept for history.
  */
 export function stateOf(record: { status?: string | null; isActive?: boolean | null; enabled?: boolean | null }): RecordState {
-  if (record.status === "archived") return "deleted";
+  if (record.status === "archived" || record.status === "deleting" || record.status === "delete_failed") {
+    return record.status === "delete_failed" ? "inactive" : "deleted";
+  }
   if (record.status === "inactive" || record.status === "disabled" || record.isActive === false || record.enabled === false) {
     return "inactive";
   }
@@ -25,6 +27,8 @@ const styles: Record<string, string> = {
   draft: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
   inactive: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
   deleted: "bg-muted text-muted-foreground",
+  deleting: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  delete_failed: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
 };
 const LABELS: Record<string, string> = { disabled: "inactive", archived: "deleted" };
 

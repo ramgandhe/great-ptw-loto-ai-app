@@ -15,6 +15,7 @@ import {
 import { PlatformAccessRequestsService } from './platform-access-requests.service';
 import { PlatformTenantsService } from './platform-tenants.service';
 import { PostalLookupService } from './postal-lookup.service';
+import { TenantPurgeService } from './tenant-purge.service';
 
 @Module({
   imports: [KeycloakAdminModule, AuthModule, OrganisationModule],
@@ -27,6 +28,12 @@ import { PostalLookupService } from './postal-lookup.service';
     PlatformPostalLookupController,
     PlatformDefaultsController,
   ],
-  providers: [PlatformTenantsService, PlatformAccessRequestsService, PlatformDefaultsService, PostalLookupService],
+  providers: [
+    PlatformTenantsService,
+    PlatformAccessRequestsService,
+    PlatformDefaultsService,
+    PostalLookupService,
+    TenantPurgeService,
+  ],
 })
 export class PlatformModule {}

@@ -8,7 +8,7 @@ import { AdminPage, AdminPageHeader, FIELD_CLASS } from "@/components/layout/adm
 import { toast } from "@/components/ui/toast";
 import { RowActions } from "@/components/ui/row-actions";
 import { SegmentedToggle } from "@/components/ui/toggle-group";
-import { OrgStatusBadge, stateOf } from "@/components/organisation/org-status-badge";
+import { OrgStatusBadge } from "@/components/organisation/org-status-badge";
 import { NAME_HINT, NAME_PATTERN } from "@/lib/validation";
 import { ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -83,7 +83,11 @@ export default function PlatformTenantsPage() {
   const [query, setQuery] = useState("");
   const [pinLookupLoading, setPinLookupLoading] = useState(false);
   const [pinLookupError, setPinLookupError] = useState<string | null>(null);
+  const [purgeTarget, setPurgeTarget] = useState<PlatformTenant | null>(null);
+  const [purgeName, setPurgeName] = useState("");
+  const [purgeError, setPurgeError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const purgeDialogRef = useRef<HTMLDialogElement>(null);
 
   function loadTenants() {
     return platformTenantsApi
@@ -103,6 +107,50 @@ export default function PlatformTenantsPage() {
       .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load industries"));
     Promise.all([loadTenants(), loadRequests, loadIndustries]).finally(() => setLoading(false));
   }, []);
+
+  const deletingTenant = useMemo(
+    () => tenants.find((tenant) => tenant.status === "deleting") ?? null,
+    [tenants],
+  );
+  const deletingRef = useRef<{ id: string; name: string } | null>(null);
+
+  useEffect(() => {
+    if (deletingTenant) {
+      deletingRef.current = { id: deletingTenant.id, name: deletingTenant.name };
+      return;
+    }
+    const previous = deletingRef.current;
+    if (!previous) return;
+    deletingRef.current = null;
+    const row = tenants.find((tenant) => tenant.id === previous.id);
+    if (!row) {
+      toast(`${previous.name} deleted`);
+      return;
+    }
+    if (row.status === "delete_failed") {
+      toast(`${previous.name} delete failed`);
+    }
+  }, [deletingTenant, tenants]);
+
+  useEffect(() => {
+    if (!deletingTenant) return;
+    const timer = window.setInterval(() => {
+      void loadTenants();
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [deletingTenant?.id]);
+
+  useEffect(() => {
+    const dialog = purgeDialogRef.current;
+    if (!dialog) return;
+    if (purgeTarget && !dialog.open) {
+      dialog.showModal();
+      return;
+    }
+    if (!purgeTarget && dialog.open) {
+      dialog.close();
+    }
+  }, [purgeTarget]);
 
   const visibleTenants = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -204,9 +252,45 @@ export default function PlatformTenantsPage() {
     void act(tenant, () => platformTenantsApi.disable(tenant.id), "deactivated", "Deactivate failed");
   }
 
-  async function handleDelete(tenant: PlatformTenant) {
-    if (!(await confirmAction(`Permanently delete ${tenant.name}? Organisation users will lose access and this cannot be undone.`))) return;
-    void act(tenant, () => platformTenantsApi.remove(tenant.id), "deleted", "Delete failed");
+  async function openPurge(tenant: PlatformTenant) {
+    const retry = tenant.status === "delete_failed";
+    if (
+      !(await confirmAction(
+        retry
+          ? `Retry permanent delete of ${tenant.name}? This wipes all tenant data and cannot be undone.`
+          : `Permanently delete ${tenant.name}? This wipes users, permits, LOTOTO, incidents, files and history. This cannot be undone.`,
+      ))
+    ) {
+      return;
+    }
+    setPurgeTarget(tenant);
+    setPurgeName("");
+    setPurgeError(null);
+  }
+
+  async function confirmPurge() {
+    if (!purgeTarget) return;
+    const expected = purgeTarget.name.trim();
+    if (purgeName.trim() !== expected) {
+      setPurgeError("Type the exact organisation name to continue.");
+      return;
+    }
+    const tenant = purgeTarget;
+    setPurgeTarget(null);
+    setPurgeName("");
+    setPurgeError(null);
+    setActingId(tenant.id);
+    setError(null);
+    try {
+      await platformTenantsApi.purge(tenant.id, expected);
+      toast(`${tenant.name} purge started`);
+      await loadTenants();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Delete failed");
+      await loadTenants();
+    } finally {
+      setActingId(null);
+    }
   }
 
   return (
@@ -550,20 +634,57 @@ export default function PlatformTenantsPage() {
                   <td className="px-4 py-3 text-muted-foreground">{tenant.ownerEmail ?? ""}</td>
                   <td className="px-4 py-3 text-muted-foreground">{tenant.inviteStatus ?? ""}</td>
                   <td className="px-4 py-3">
-                    <OrgStatusBadge status={stateOf(tenant)} />
+                    <div className="space-y-1">
+                      <OrgStatusBadge status={tenant.status === "active" ? "active" : tenant.status} />
+                      {tenant.status === "deleting" && tenant.purgeProgress ? (
+                        <p className="text-xs text-muted-foreground">
+                          {tenant.purgeProgress.label}
+                          {tenant.purgeProgress.stepCount > 0
+                            ? ` (${Math.min(tenant.purgeProgress.stepIndex, tenant.purgeProgress.stepCount)}/${tenant.purgeProgress.stepCount})`
+                            : ""}
+                        </p>
+                      ) : null}
+                      {tenant.status === "delete_failed" && tenant.purgeProgress?.error ? (
+                        <p className="text-xs text-(--status-danger)">{tenant.purgeProgress.error}</p>
+                      ) : null}
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <RowActions
                       actions={[
-                        { label: "View", disabled: actingId === tenant.id, onClick: () => router.push(`/platform/tenants/${tenant.id}`) },
+                        {
+                          label: "View",
+                          disabled: actingId === tenant.id || tenant.status === "deleting",
+                          onClick: () => router.push(`/platform/tenants/${tenant.id}`),
+                        },
+                        tenant.status === "deleting"
+                          ? null
+                          : tenant.status === "delete_failed"
+                            ? {
+                                label: "Retry delete",
+                                danger: true,
+                                disabled: actingId === tenant.id,
+                                onClick: () => void openPurge(tenant),
+                              }
+                            : tenant.status === "disabled"
+                              ? {
+                                  label: "Activate",
+                                  disabled: actingId === tenant.id,
+                                  onClick: () => void act(tenant, () => platformTenantsApi.enable(tenant.id), "activated", "Activate failed"),
+                                }
+                              : {
+                                  label: "Deactivate",
+                                  disabled: actingId === tenant.id,
+                                  onClick: () => handleDeactivate(tenant),
+                                },
                         tenant.status === "disabled"
                           ? {
-                              label: "Activate",
+                              label: "Delete",
+                              danger: true,
                               disabled: actingId === tenant.id,
-                              onClick: () => void act(tenant, () => platformTenantsApi.enable(tenant.id), "activated", "Activate failed"),
+                              onClick: () => void openPurge(tenant),
                             }
-                          : { label: "Deactivate", disabled: actingId === tenant.id, onClick: () => handleDeactivate(tenant) },
-                        { label: "Delete", danger: true, disabled: actingId === tenant.id, onClick: () => handleDelete(tenant) },
+                          : null,
                       ]}
                     />
                   </td>
@@ -573,6 +694,66 @@ export default function PlatformTenantsPage() {
           </table>
         </div>
       )}
+
+      <dialog
+        ref={purgeDialogRef}
+        aria-labelledby="purge-tenant-title"
+        className="w-[min(28rem,calc(100vw-2rem))] max-w-none overflow-hidden p-0"
+        onCancel={(event) => {
+          event.preventDefault();
+          setPurgeTarget(null);
+          setPurgeName("");
+          setPurgeError(null);
+        }}
+      >
+        {purgeTarget ? (
+          <div className="p-5 sm:p-6">
+            <h2 id="purge-tenant-title" className="text-base font-semibold">
+              Type organisation name to delete
+            </h2>
+            <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
+              This permanently erases <span className="font-medium text-foreground">{purgeTarget.name}</span> and
+              all of its data. Type the organisation name exactly to continue.
+            </p>
+            <label className="mt-4 block text-sm">
+              <span className="font-medium">Organisation name</span>
+              <input
+                className={`${FIELD_CLASS} mt-1.5`}
+                value={purgeName}
+                autoFocus
+                autoComplete="off"
+                onChange={(event) => {
+                  setPurgeName(event.target.value);
+                  setPurgeError(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void confirmPurge();
+                  }
+                }}
+              />
+            </label>
+            {purgeError ? <p className="mt-2 text-sm text-(--status-danger)">{purgeError}</p> : null}
+            <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setPurgeTarget(null);
+                  setPurgeName("");
+                  setPurgeError(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="button" variant="destructive" onClick={() => void confirmPurge()}>
+                Delete permanently
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </dialog>
     </AdminPage>
   );
 }

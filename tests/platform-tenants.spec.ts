@@ -17,6 +17,7 @@ describe('PlatformTenantsService', () => {
       { get: () => 'http://localhost:3000' } as never,
       {} as never,
       {} as never,
+      {} as never,
     );
 
     await expect(

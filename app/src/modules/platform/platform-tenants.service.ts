@@ -32,6 +32,8 @@ import {
   DEFAULT_PLATFORM_FEATURE_ACCESS,
   type PlatformFeatureAccess,
 } from '../organisation/feature-access';
+import { TenantPurgeService } from './tenant-purge.service';
+import type { TenantPurgeProgress } from './tenant-purge.constants';
 
 @Injectable()
 export class PlatformTenantsService {
@@ -42,13 +44,16 @@ export class PlatformTenantsService {
     private readonly configService: ConfigService,
     private readonly passwordReset: PasswordResetService,
     private readonly featureAccessService: FeatureAccessService,
+    private readonly tenantPurgeService: TenantPurgeService,
   ) {}
 
   getFeatureAccess(organisationId: string) {
     return this.featureAccessService.getPlatformAccess(organisationId);
   }
 
-  saveFeatureAccess(organisationId: string, dto: PatchFeatureAccessDto, actor: AuthenticatedUser) {
+  async saveFeatureAccess(organisationId: string, dto: PatchFeatureAccessDto, actor: AuthenticatedUser) {
+    const org = await this.getManagedOrganisation(organisationId);
+    this.assertTenantMutable(org.status);
     return this.featureAccessService.savePlatformAccess(
       organisationId,
       flattenFeatureAccessPatch(dto) as Partial<PlatformFeatureAccess>,
@@ -64,6 +69,7 @@ export class PlatformTenantsService {
         name: organisations.name,
         ownerEmail: organisations.ownerEmail,
         status: organisations.status,
+        purgeProgress: organisations.purgeProgress,
         createdAt: organisations.createdAt,
         about: organisations.about,
         industryId: organisations.industryId,
@@ -88,6 +94,7 @@ export class PlatformTenantsService {
 
     return orgs.map((org) => ({
       ...org,
+      purgeProgress: (org.purgeProgress ?? null) as TenantPurgeProgress | null,
       inviteStatus: inviteByOrg.get(org.id)?.status ?? null,
     }));
   }
@@ -109,6 +116,12 @@ export class PlatformTenantsService {
     if (invite.organisationStatus === 'disabled') {
       throw new ForbiddenException('This organisation is disabled');
     }
+    if (
+      invite.organisationStatus === 'deleting' ||
+      invite.organisationStatus === 'delete_failed'
+    ) {
+      throw new ForbiddenException('This organisation is being deleted');
+    }
     const { organisationStatus: _organisationStatus, ...publicInvite } = invite;
     return publicInvite;
   }
@@ -120,6 +133,13 @@ export class PlatformTenantsService {
       .where(eq(tenantInvites.token, token));
     if (!invite || invite.status === 'cancelled') {
       throw new NotFoundException('Invite not found');
+    }
+    const org = await this.getManagedOrganisation(invite.organisationId);
+    if (org.status === 'disabled') {
+      throw new ForbiddenException('This organisation is disabled');
+    }
+    if (org.status === 'deleting' || org.status === 'delete_failed') {
+      throw new ForbiddenException('This organisation is being deleted');
     }
 
     const email = (user.email ?? user.username)?.trim().toLowerCase();
@@ -340,6 +360,7 @@ export class PlatformTenantsService {
 
   async updateTenant(id: string, dto: UpdateTenantDto, actor: AuthenticatedUser) {
     const org = await this.getManagedOrganisation(id);
+    this.assertTenantMutable(org.status);
     await this.requireIndustry(dto.industryId);
     const actorId = optionalUuid(actor.id);
     const [updated] = await this.db
@@ -382,6 +403,7 @@ export class PlatformTenantsService {
 
   async resetOwnerPassword(id: string, actor: AuthenticatedUser) {
     const org = await this.getManagedOrganisation(id);
+    this.assertTenantMutable(org.status);
     const owner = await this.findOwner(org.tenantId, org.ownerEmail);
     if (!owner) {
       throw new NotFoundException('Tenant owner was not found');
@@ -497,76 +519,87 @@ export class PlatformTenantsService {
     return this.setTenantEnabled(id, actor, true);
   }
 
-  async deleteTenant(id: string, actor: AuthenticatedUser) {
+  async requestTenantPurge(id: string, confirmationName: string, actor: AuthenticatedUser) {
     const org = await this.getManagedOrganisation(id);
-    const members = await this.db
-      .select({
-        keycloakUserId: tenantUsers.keycloakUserId,
-        email: tenantUsers.email,
+    if (org.status === 'deleting') {
+      throw new ConflictException('Tenant purge is already in progress');
+    }
+    if (org.status !== 'disabled' && org.status !== 'delete_failed') {
+      throw new ConflictException('Deactivate the tenant before deleting it');
+    }
+    const expected = org.name.trim();
+    const provided = confirmationName.trim();
+    if (provided !== expected) {
+      throw new BadRequestException('Organisation name does not match');
+    }
+
+    const progress = this.tenantPurgeService.queuedProgress();
+    await this.db
+      .update(organisations)
+      .set({
+        status: 'deleting',
+        purgeProgress: progress,
+        updatedBy: optionalUuid(actor.id),
+        updatedAt: new Date(),
       })
-      .from(tenantUsers)
-      .where(eq(tenantUsers.tenantId, org.tenantId));
-    const invites = await this.db
-      .select({
-        keycloakUserId: tenantInvites.keycloakUserId,
-        ownerEmail: tenantInvites.ownerEmail,
-      })
-      .from(tenantInvites)
-      .where(eq(tenantInvites.tenantId, org.tenantId));
-
-    const keycloakIds = new Set<string>();
-    const emails = new Set<string>();
-    if (org.ownerEmail) {
-      emails.add(org.ownerEmail.toLowerCase());
-    }
-    for (const member of members) {
-      if (member.keycloakUserId) {
-        keycloakIds.add(member.keycloakUserId);
-      }
-      if (member.email) {
-        emails.add(member.email.toLowerCase());
-      }
-    }
-    for (const invite of invites) {
-      if (invite.keycloakUserId) {
-        keycloakIds.add(invite.keycloakUserId);
-      }
-      if (invite.ownerEmail) {
-        emails.add(invite.ownerEmail.toLowerCase());
-      }
-    }
-
-    for (const email of emails) {
-      const existingId = await this.keycloakAdmin.findUserIdByEmail(email);
-      if (existingId) {
-        keycloakIds.add(existingId);
-      }
-    }
-
-    for (const userId of keycloakIds) {
-      await this.keycloakAdmin.deleteUserById(userId);
-    }
-
-    await this.db.transaction(async (tx) => {
-      await tx.delete(tenantInvites).where(eq(tenantInvites.organisationId, org.id));
-      await tx.delete(tenantInvites).where(eq(tenantInvites.tenantId, org.tenantId));
-      await tx.delete(tenantUsers).where(eq(tenantUsers.tenantId, org.tenantId));
-      await tx.delete(organisations).where(eq(organisations.id, org.id));
-    });
+      .where(eq(organisations.id, org.id));
 
     await this.auditService.log({
-      action: 'tenant.deleted',
+      action: 'tenant.purge_requested',
       entityType: 'organisation',
       entityId: org.id,
       userId: optionalUuid(actor.id),
-      tenantId: org.tenantId,
+      metadata: {
+        purgedTenantId: org.tenantId,
+        organisationName: org.name,
+        organisationId: org.id,
+      },
     });
 
-    return { id: org.id, deleted: true };
+    try {
+      await this.tenantPurgeService.enqueue({
+        organisationId: org.id,
+        tenantId: org.tenantId,
+        organisationName: org.name,
+        actorUserId: actor.id,
+      });
+    } catch (error) {
+      await this.db
+        .update(organisations)
+        .set({
+          status: 'delete_failed',
+          purgeProgress: {
+            ...progress,
+            step: 'failed',
+            label: 'Failed',
+            error: error instanceof Error ? error.message : 'Failed to queue purge',
+            updatedAt: new Date().toISOString(),
+          },
+          updatedAt: new Date(),
+        })
+        .where(eq(organisations.id, org.id));
+      throw error;
+    }
+
+    return {
+      id: org.id,
+      status: 'deleting' as const,
+      purgeProgress: progress,
+    };
+  }
+
+  private assertTenantMutable(status: string) {
+    if (status === 'deleting') {
+      throw new ConflictException('Tenant purge is in progress');
+    }
+    if (status === 'delete_failed') {
+      throw new ConflictException('Tenant purge failed; retry purge or contact support');
+    }
   }
 
   private async setTenantEnabled(id: string, actor: AuthenticatedUser, enabled: boolean) {
     const org = await this.getManagedOrganisation(id);
+    this.assertTenantMutable(org.status);
     const users = await this.db
       .select({ keycloakUserId: tenantUsers.keycloakUserId })
       .from(tenantUsers)

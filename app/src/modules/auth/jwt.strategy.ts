@@ -95,8 +95,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       .select({ status: organisations.status })
       .from(organisations)
       .where(eq(organisations.tenantId, tenantId));
-    if (org && org.status === 'disabled') {
-      throw new UnauthorizedException('This organisation is disabled');
+    if (!org) {
+      throw new UnauthorizedException('This organisation is unavailable');
     }
+    if (org.status === 'active') {
+      return;
+    }
+    if (org.status === 'deleting' || org.status === 'delete_failed') {
+      throw new UnauthorizedException('This organisation is being deleted');
+    }
+    throw new UnauthorizedException('This organisation is disabled');
   }
 }

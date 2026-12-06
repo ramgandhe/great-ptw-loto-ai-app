@@ -1,11 +1,22 @@
 import { fetchApi } from "@/lib/api";
 
+export type TenantPurgeProgress = {
+  step: string;
+  stepIndex: number;
+  stepCount: number;
+  label: string;
+  error?: string;
+  startedAt?: string;
+  updatedAt?: string;
+};
+
 export type PlatformTenant = {
   id: string;
   tenantId: string;
   name: string;
   ownerEmail: string | null;
   status: string;
+  purgeProgress?: TenantPurgeProgress | null;
   createdAt: string;
   inviteStatus: string | null;
   about: string | null;
@@ -122,8 +133,14 @@ export const platformTenantsApi = {
     fetchApi<PlatformTenant>(`/platform/tenants/${id}/disable`, { method: "POST" }),
   enable: (id: string) =>
     fetchApi<PlatformTenant>(`/platform/tenants/${id}/enable`, { method: "POST" }),
-  remove: (id: string) =>
-    fetchApi<{ id: string; deleted: boolean }>(`/platform/tenants/${id}`, { method: "DELETE" }),
+  purge: (id: string, confirmationName: string) =>
+    fetchApi<{ id: string; status: string; purgeProgress: TenantPurgeProgress }>(
+      `/platform/tenants/${id}/purge`,
+      {
+        method: "POST",
+        body: JSON.stringify({ confirmationName }),
+      },
+    ),
 };
 
 export type DefaultLocationType = {

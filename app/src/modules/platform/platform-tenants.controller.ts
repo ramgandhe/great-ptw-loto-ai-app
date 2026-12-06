@@ -7,6 +7,7 @@ import { Throttle } from '@nestjs/throttler';
 import { PatchFeatureAccessDto } from '../organisation/dto/feature-access.dto';
 import { CreateAccessRequestDto } from './dto/create-access-request.dto';
 import { CreateTenantDto, IndustryNameDto, UpdateTenantDto } from './dto/create-tenant.dto';
+import { PurgeTenantDto } from './dto/purge-tenant.dto';
 import { PLATFORM_ADMIN_ROLES } from './platform.constants';
 import { PlatformAccessRequestsService } from './platform-access-requests.service';
 import { PlatformTenantsService } from './platform-tenants.service';
@@ -79,9 +80,13 @@ export class PlatformTenantsController {
   }
 
   @Roles(...PLATFORM_ADMIN_ROLES)
-  @Delete(':id')
-  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.platformTenantsService.deleteTenant(id, user);
+  @Post(':id/purge')
+  purge(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PurgeTenantDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.platformTenantsService.requestTenantPurge(id, dto.confirmationName, user);
   }
 }
 
