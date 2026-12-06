@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminPage, AdminPageHeader } from "@/components/layout/admin-page-header";
+import { FeatureAccessToggles } from "@/components/organisation/feature-access-toggles";
 import { SegmentedToggle } from "@/components/ui/toggle-group";
 import { ApiError } from "@/lib/api";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
@@ -14,12 +15,20 @@ import {
   type LototoTenantOptions,
   type SiteSafetyEditMode,
 } from "@/lib/lototo/certificates";
+import type { OwnerAdminFeatureAccess, OwnerAdminFeatureKey } from "@/lib/organisation/feature-access";
+import {
+  getOwnerAdminFeatureSettings,
+  saveOwnerAdminFeatureSettings,
+  type OwnerAdminFeatureSettings,
+} from "@/lib/organisation/feature-access-api";
+import { useFeatureAccess } from "@/lib/organisation/feature-access-context";
 
-type SettingsTab = "permit" | "lototo";
+type SettingsTab = "permit" | "lototo" | "features";
 
 const TABS: { value: SettingsTab; label: string }[] = [
   { value: "permit", label: "Permit Settings" },
   { value: "lototo", label: "LOTOTO Settings" },
+  { value: "features", label: "Feature Access Settings" },
 ];
 
 const SITE_SAFETY_MODES: { value: SiteSafetyEditMode; label: string; help: string }[] = [
@@ -43,8 +52,10 @@ const SITE_SAFETY_MODES: { value: SiteSafetyEditMode; label: string; help: strin
 export default function OrganisationAppSettingsPage() {
   const { roles } = useAuthProfile();
   const canManage = hasAnyRole(roles, APP_SETTINGS_ROLES);
+  const { refresh: refreshFeatures } = useFeatureAccess();
   const [tab, setTab] = useState<SettingsTab>("permit");
   const [options, setOptions] = useState<LototoTenantOptions | null>(null);
+  const [featureSettings, setFeatureSettings] = useState<OwnerAdminFeatureSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -54,6 +65,23 @@ export default function OrganisationAppSettingsPage() {
       .then(setOptions)
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load app settings."));
   }, [canManage]);
+
+  useEffect(() => {
+    if (!canManage || tab !== "features") return;
+    let cancelled = false;
+    getOwnerAdminFeatureSettings()
+      .then((settings) => {
+        if (!cancelled) setFeatureSettings(settings);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof ApiError ? err.message : "Could not load Feature Access Settings.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canManage, tab]);
 
   function patch(nextPatch: Partial<LototoTenantOptions>) {
     if (!options) return;
@@ -67,6 +95,25 @@ export default function OrganisationAppSettingsPage() {
       .catch((err) => {
         setOptions(previous);
         setError(err instanceof ApiError ? err.message : "Could not save App Settings.");
+      })
+      .finally(() => setBusy(false));
+  }
+
+  function patchFeature(key: OwnerAdminFeatureKey, value: boolean) {
+    if (!featureSettings) return;
+    const previous = featureSettings;
+    const nextOwnerAdmin = { ...featureSettings.ownerAdmin, [key]: value } as OwnerAdminFeatureAccess;
+    setFeatureSettings({ ...featureSettings, ownerAdmin: nextOwnerAdmin });
+    setBusy(true);
+    setError(null);
+    void saveOwnerAdminFeatureSettings({ [key]: value })
+      .then((saved) => {
+        setFeatureSettings(saved);
+        void refreshFeatures();
+      })
+      .catch((err) => {
+        setFeatureSettings(previous);
+        setError(err instanceof ApiError ? err.message : "Could not save Feature Access Settings.");
       })
       .finally(() => setBusy(false));
   }
@@ -256,6 +303,34 @@ export default function OrganisationAppSettingsPage() {
                   </span>
                 </span>
               </label>
+            ) : (
+              <p className="text-sm text-muted-foreground">Loading…</p>
+            )}
+          </section>
+        </div>
+      ) : null}
+
+      {tab === "features" ? (
+        <div className="grid max-w-3xl gap-4">
+          <section className="grid gap-3 rounded-xl border border-border bg-card p-4">
+            <h2 className="text-sm font-semibold">Feature Access Settings</h2>
+            <p className="text-sm text-muted-foreground">
+              Choose which areas Tenant Admins can see. Items turned off by the platform are not listed
+              here. Defaults are all on until you change them.
+            </p>
+            {featureSettings ? (
+              featureSettings.editableKeys.length > 0 ? (
+                <FeatureAccessToggles
+                  values={featureSettings.ownerAdmin}
+                  visibleKeys={featureSettings.editableKeys}
+                  disabled={busy}
+                  onChange={patchFeature}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No configurable features are available for this organisation right now.
+                </p>
+              )
             ) : (
               <p className="text-sm text-muted-foreground">Loading…</p>
             )}

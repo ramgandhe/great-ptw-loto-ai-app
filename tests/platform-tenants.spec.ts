@@ -15,6 +15,8 @@ describe('PlatformTenantsService', () => {
       {} as never,
       { log: jest.fn() } as never,
       { get: () => 'http://localhost:3000' } as never,
+      {} as never,
+      {} as never,
     );
 
     await expect(

@@ -70,3 +70,15 @@ export const APP_NAV_ITEMS: AppNavItem[] = [
 export function getNavItemsForRoles(userRoles: string[]): AppNavItem[] {
   return APP_NAV_ITEMS.filter((item) => hasAnyRole(userRoles, item.roles));
 }
+
+/** Apply tenant Feature Access flags on top of role-based nav. */
+export function filterNavItemsByFeatures(
+  items: AppNavItem[],
+  features: { permitProcess?: boolean; workforce?: boolean },
+): AppNavItem[] {
+  return items.filter((item) => {
+    if (item.href === "/permits/process" && features.permitProcess === false) return false;
+    if (item.href === "/workforce" && features.workforce === false) return false;
+    return true;
+  });
+}

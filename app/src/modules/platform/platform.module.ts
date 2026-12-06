@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { KeycloakAdminModule } from '../../infrastructure/keycloak/keycloak-admin.module';
 import { AuthModule } from '../auth/auth.module';
+import { OrganisationModule } from '../organisation/organisation.module';
 import { PlatformDefaultsController } from './platform-defaults.controller';
 import { PlatformDefaultsService } from './platform-defaults.service';
 import {
@@ -16,7 +17,7 @@ import { PlatformTenantsService } from './platform-tenants.service';
 import { PostalLookupService } from './postal-lookup.service';
 
 @Module({
-  imports: [KeycloakAdminModule, AuthModule],
+  imports: [KeycloakAdminModule, AuthModule, OrganisationModule],
   controllers: [
     PlatformTenantsController,
     PlatformIndustriesController,

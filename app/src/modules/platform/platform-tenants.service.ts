@@ -22,6 +22,16 @@ import { defaultSiteLabel, formatOrganisationAddress } from './tenant-site';
 import { ensureDefaultApprovalWorkflow } from '../approval/ensure-default-workflow';
 import { ensureDefaultHazards } from '../master-data/default-hazards';
 import { copyPlatformDefaults } from './copy-platform-defaults';
+import {
+  flattenFeatureAccessPatch,
+  type PatchFeatureAccessDto,
+} from '../organisation/dto/feature-access.dto';
+import { FeatureAccessService } from '../organisation/feature-access.service';
+import {
+  DEFAULT_OWNER_ADMIN_FEATURE_ACCESS,
+  DEFAULT_PLATFORM_FEATURE_ACCESS,
+  type PlatformFeatureAccess,
+} from '../organisation/feature-access';
 
 @Injectable()
 export class PlatformTenantsService {
@@ -31,7 +41,20 @@ export class PlatformTenantsService {
     private readonly auditService: AuditService,
     private readonly configService: ConfigService,
     private readonly passwordReset: PasswordResetService,
+    private readonly featureAccessService: FeatureAccessService,
   ) {}
+
+  getFeatureAccess(organisationId: string) {
+    return this.featureAccessService.getPlatformAccess(organisationId);
+  }
+
+  saveFeatureAccess(organisationId: string, dto: PatchFeatureAccessDto, actor: AuthenticatedUser) {
+    return this.featureAccessService.savePlatformAccess(
+      organisationId,
+      flattenFeatureAccessPatch(dto) as Partial<PlatformFeatureAccess>,
+      actor,
+    );
+  }
 
   async listTenants() {
     const orgs = await this.db
@@ -207,6 +230,8 @@ export class PlatformTenantsService {
             addressState: dto.state.trim(),
             addressCountry: dto.country.trim(),
             addressPin: dto.pin.trim(),
+            platformFeatureAccess: { ...DEFAULT_PLATFORM_FEATURE_ACCESS },
+            ownerAdminFeatureAccess: { ...DEFAULT_OWNER_ADMIN_FEATURE_ACCESS },
             createdBy: actorId,
             updatedBy: actorId,
           })

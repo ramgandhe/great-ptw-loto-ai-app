@@ -22,6 +22,9 @@ export type OrganisationSetupProgress = {
   dismissed?: boolean;
 };
 
+/** See modules/organisation/feature-access.ts for keys and defaults. */
+export type OrganisationFeatureAccessJson = Record<string, boolean>;
+
 /** Platform-wide list. Tenants point at one row. Others is the fallback and cannot be removed. */
 export const industries = pgTable(
   'industries',
@@ -89,6 +92,16 @@ export const organisations = pgTable(
     overnightIsolationPolicy: varchar('overnight_isolation_policy', { length: 32 })
       .notNull()
       .default('hold'),
+    /** Platform Admin feature gates for this tenant (nav/hub visibility). */
+    platformFeatureAccess: jsonb('platform_feature_access')
+      .$type<OrganisationFeatureAccessJson>()
+      .notNull()
+      .default({}),
+    /** Tenant Owner gates for Tenant Admin (nav/hub visibility). */
+    ownerAdminFeatureAccess: jsonb('owner_admin_feature_access')
+      .$type<OrganisationFeatureAccessJson>()
+      .notNull()
+      .default({}),
   },
   (table) => [
     uniqueIndex('organisations_tenant_unique').on(table.tenantId),

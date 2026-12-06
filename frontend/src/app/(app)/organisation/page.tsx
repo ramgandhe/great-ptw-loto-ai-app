@@ -17,6 +17,7 @@ import { SetupProgressCard } from "@/components/organisation/setup-progress-card
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
 import { hasAnyRole } from "@/lib/auth/rbac";
 import { APP_SETTINGS_ROLES } from "@/lib/auth/roles";
+import { useFeatureAccess } from "@/lib/organisation/feature-access-context";
 
 const SITE_LINKS: HubLink[] = [
   { href: "/organisation/sites", label: "Sites", description: "Physical sites and who may work there", icon: DOMAIN_ICONS.plant },
@@ -40,6 +41,15 @@ const PEOPLE_LINKS: HubLink[] = [
   { href: "/organisation/profile", label: "Organisation profile", description: "Registration and details", icon: Building2 },
 ];
 
+function linkAllowed(href: string, features: ReturnType<typeof useFeatureAccess>["features"]): boolean {
+  if (href === "/organisation/sites") return features.orgSites !== false;
+  if (href === "/organisation/templates") return features.orgPermitTemplates !== false;
+  if (href === "/organisation/checklists") return features.orgSafetyChecklists !== false;
+  if (href === "/organisation/workflows") return features.orgApprovalWorkflows !== false;
+  if (href === "/organisation/notifications") return features.orgNotificationPreferences !== false;
+  return true;
+}
+
 const APP_SETTINGS_LINK: HubLink = {
   href: "/organisation/app-settings",
   label: "App Settings",
@@ -49,25 +59,28 @@ const APP_SETTINGS_LINK: HubLink = {
 
 export default function OrganisationDashboardPage() {
   const { roles } = useAuthProfile();
+  const { features } = useFeatureAccess();
   const showAppSettings = hasAnyRole(roles, APP_SETTINGS_ROLES);
 
   const groups: HubGroup[] = [
     {
       title: "Site structure",
       description: "Sites, then the locations and assets under them.",
-      links: SITE_LINKS,
+      links: SITE_LINKS.filter((link) => linkAllowed(link.href, features)),
     },
     {
       title: "Permits and safety catalogues",
       description: "What people pick when they raise a permit.",
-      links: CATALOGUE_LINKS,
+      links: CATALOGUE_LINKS.filter((link) => linkAllowed(link.href, features)),
     },
     {
       title: "People and workflow",
       description: "Who can do what, and how approvals and messages flow.",
-      links: showAppSettings ? [...PEOPLE_LINKS, APP_SETTINGS_LINK] : PEOPLE_LINKS,
+      links: (showAppSettings ? [...PEOPLE_LINKS, APP_SETTINGS_LINK] : PEOPLE_LINKS).filter((link) =>
+        linkAllowed(link.href, features),
+      ),
     },
-  ];
+  ].filter((group) => group.links.length > 0);
 
   return (
     <HubPage

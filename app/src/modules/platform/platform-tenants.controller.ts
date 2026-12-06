@@ -4,6 +4,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { Throttle } from '@nestjs/throttler';
+import { PatchFeatureAccessDto } from '../organisation/dto/feature-access.dto';
 import { CreateAccessRequestDto } from './dto/create-access-request.dto';
 import { CreateTenantDto, IndustryNameDto, UpdateTenantDto } from './dto/create-tenant.dto';
 import { PLATFORM_ADMIN_ROLES } from './platform.constants';
@@ -31,6 +32,22 @@ export class PlatformTenantsController {
   @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.platformTenantsService.getTenant(id);
+  }
+
+  @Roles(...PLATFORM_ADMIN_ROLES)
+  @Get(':id/feature-access')
+  getFeatureAccess(@Param('id', ParseUUIDPipe) id: string) {
+    return this.platformTenantsService.getFeatureAccess(id);
+  }
+
+  @Roles(...PLATFORM_ADMIN_ROLES)
+  @Patch(':id/feature-access')
+  patchFeatureAccess(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PatchFeatureAccessDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.platformTenantsService.saveFeatureAccess(id, dto, user);
   }
 
   @Roles(...PLATFORM_ADMIN_ROLES)

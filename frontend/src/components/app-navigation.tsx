@@ -6,7 +6,8 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Icon } from "@/components/icons";
 import { BrandMark } from "@/components/marketing/site-header";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
-import { getNavItemsForRoles, NAV_GROUPS } from "@/lib/navigation";
+import { filterNavItemsByFeatures, getNavItemsForRoles, NAV_GROUPS } from "@/lib/navigation";
+import { useFeatureAccess } from "@/lib/organisation/feature-access-context";
 import { cn } from "@/lib/utils";
 import { useWorkQueue } from "@/lib/work-queue-context";
 
@@ -31,7 +32,8 @@ export function AppNavigation({
   const pathname = usePathname();
   const { roles } = useAuthProfile();
   const { counts } = useWorkQueue();
-  const navItems = getNavItemsForRoles(roles);
+  const { features } = useFeatureAccess();
+  const navItems = filterNavItemsByFeatures(getNavItemsForRoles(roles), features);
   const current = activeHref(
     pathname,
     navItems.map((item) => item.href),

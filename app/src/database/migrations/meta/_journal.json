@@ -897,6 +897,13 @@
       "when": 1798200000000,
       "tag": "0124_password_reset_invite_token",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798300000000,
+      "tag": "0125_feature_access",
+      "breakpoints": true
     }
   ]
 }
