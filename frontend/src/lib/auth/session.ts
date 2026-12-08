@@ -38,6 +38,11 @@ export async function requestPasswordReset(email: string) {
   await post("/auth/password-reset", { email });
 }
 
+/** True when this emailed link is still unused and inside its expiry. */
+export async function passwordResetStatus(token: string) {
+  return post<{ valid: boolean }>("/auth/password-reset/status", { token });
+}
+
 /** Uses the emailed link and sets the new password. Returns the account email for the login page. */
 export async function completePasswordReset(token: string, newPassword: string) {
   return post<{ email: string }>("/auth/password-reset/complete", { token, newPassword });

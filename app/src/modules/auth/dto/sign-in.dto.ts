@@ -33,12 +33,14 @@ export class PasswordResetRequestDto {
   email!: string;
 }
 
-export class PasswordResetCompleteDto {
+export class PasswordResetStatusDto {
   @IsString()
   @MinLength(20)
   @MaxLength(200)
   token!: string;
+}
 
+export class PasswordResetCompleteDto extends PasswordResetStatusDto {
   @IsString()
   @MinLength(8, { message: 'Use at least 8 characters for the new password' })
   @MaxLength(128)

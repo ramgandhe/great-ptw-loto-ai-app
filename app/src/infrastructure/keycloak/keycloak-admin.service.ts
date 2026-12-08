@@ -39,9 +39,13 @@ type KeycloakUser = {
   lastName?: string;
   enabled?: boolean;
   attributes?: Record<string, string[] | string>;
+  requiredActions?: string[];
 };
 
 type KeycloakRole = { id: string; name: string };
+
+/** Browser-only Keycloak steps. This app signs people in itself, so they must not block the token grant. */
+const BROWSER_SETUP_ACTIONS = new Set(['VERIFY_PROFILE', 'UPDATE_PROFILE', 'VERIFY_EMAIL']);
 
 @Injectable()
 export class KeycloakAdminService implements OnApplicationBootstrap {
@@ -55,6 +59,13 @@ export class KeycloakAdminService implements OnApplicationBootstrap {
     } catch (error) {
       this.logger.warn(
         `Keycloak role migration skipped: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    try {
+      await this.disableBrowserOnlyRequiredActions();
+    } catch (error) {
+      this.logger.warn(
+        `Keycloak required-action setup skipped: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
@@ -201,8 +212,9 @@ export class KeycloakAdminService implements OnApplicationBootstrap {
   }
 
   /**
-   * First sign-in with a temporary password: set the permanent one and clear Keycloak's
-   * "update password" step. Callers must have proved the current password first.
+   * Sets a permanent password and clears Keycloak setup steps. This app signs people in
+   * itself, so browser-only steps (verify profile, update profile) must not stay behind.
+   * Callers must have proved the current password, or hold a one-time email link.
    */
   async completePasswordChange(userId: string, password: string): Promise<void> {
     const token = await this.adminToken();
@@ -217,15 +229,34 @@ export class KeycloakAdminService implements OnApplicationBootstrap {
       throw new BadRequestException(detail.error_description ?? detail.errorMessage ?? 'That password is not allowed. Try a longer one.');
     }
     const user = await this.getUser(token, userId);
-    const requiredActions = ((user as { requiredActions?: string[] }).requiredActions ?? []).filter((a) => a !== 'UPDATE_PASSWORD');
-    const update = await fetch(`${this.realmUrl()}/users/${userId}`, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...user, requiredActions }),
-    });
-    if (!update.ok) {
-      throw this.unavailable('Failed to finish the password change', await update.text());
+    const requiredActions = (user.requiredActions ?? []).filter(
+      (action) => action !== 'UPDATE_PASSWORD' && !BROWSER_SETUP_ACTIONS.has(action),
+    );
+    await this.writeRequiredActions(token, userId, user, requiredActions);
+  }
+
+  /**
+   * Drops leftover profile-setup steps after a correct password, except a real temporary password.
+   * Returns true when the account can be signed in again without choosing a new password.
+   */
+  async releaseFinishedAccount(userId: string): Promise<boolean> {
+    const token = await this.adminToken();
+    const user = await this.getUser(token, userId);
+    const actions = user.requiredActions ?? [];
+    if (actions.includes('UPDATE_PASSWORD')) {
+      return false;
     }
+    const leftover = actions.filter((action) => BROWSER_SETUP_ACTIONS.has(action));
+    if (leftover.length === 0) {
+      return false;
+    }
+    await this.writeRequiredActions(
+      token,
+      userId,
+      user,
+      actions.filter((action) => !BROWSER_SETUP_ACTIONS.has(action)),
+    );
+    return true;
   }
 
   async setUserRoleInTenant(userId: string, tenantId: string, role: string): Promise<void> {
@@ -353,6 +384,49 @@ export class KeycloakAdminService implements OnApplicationBootstrap {
     });
     if (!mapResponse.ok) {
       throw this.unavailable(`Failed to assign role ${roleName}`, await mapResponse.text());
+    }
+  }
+
+  /** Profile checks belong on the app's own pages. Keycloak's copies block direct sign-in. */
+  private async disableBrowserOnlyRequiredActions(): Promise<void> {
+    const token = await this.adminToken();
+    const response = await fetch(`${this.realmUrl()}/authentication/required-actions`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      throw this.unavailable('Failed to read Keycloak required actions', await response.text());
+    }
+    const actions = (await response.json()) as Array<{
+      alias?: string;
+      enabled?: boolean;
+      defaultAction?: boolean;
+    }>;
+    for (const action of actions) {
+      if (!action.alias || !BROWSER_SETUP_ACTIONS.has(action.alias)) {
+        continue;
+      }
+      if (action.enabled === false && action.defaultAction === false) {
+        continue;
+      }
+      const update = await fetch(`${this.realmUrl()}/authentication/required-actions/${action.alias}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...action, enabled: false, defaultAction: false }),
+      });
+      if (!update.ok) {
+        throw this.unavailable(`Failed to disable ${action.alias}`, await update.text());
+      }
+    }
+  }
+
+  private async writeRequiredActions(token: string, userId: string, user: KeycloakUser, requiredActions: string[]): Promise<void> {
+    const update = await fetch(`${this.realmUrl()}/users/${userId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...user, requiredActions }),
+    });
+    if (!update.ok) {
+      throw this.unavailable('Failed to update the account', await update.text());
     }
   }
 

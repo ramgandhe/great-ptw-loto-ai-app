@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { PasswordResetService } from '../app/src/modules/auth/password-reset.service';
 
-function build(options: { userId: string | null; claimed: unknown[]; mailSent?: boolean }) {
+function build(options: { userId: string | null; claimed: unknown[]; mailSent?: boolean; lookup?: unknown[] }) {
   const inserts: unknown[] = [];
   const updates: unknown[] = [];
   const db = {
@@ -16,7 +16,7 @@ function build(options: { userId: string | null; claimed: unknown[]; mailSent?: 
     }),
     select: () => ({
       from: () => ({
-        where: async () => [],
+        where: async () => options.lookup ?? [],
       }),
     }),
   };
@@ -56,6 +56,32 @@ describe('PasswordResetService', () => {
     expect(mailArg.html).toContain('Reset password');
     expect(mailArg.text).toContain('We received a request to reset your password for your PermitWiseAI account.');
     expect(mailArg.text).toContain('pat@site.test');
+  });
+
+  it('reports a used or expired link without using it', async () => {
+    const used = build({
+      userId: 'kc-1',
+      claimed: [],
+      lookup: [{ usedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) }],
+    });
+    await expect(used.service.status('x'.repeat(43))).resolves.toEqual({ valid: false });
+
+    const open = build({
+      userId: 'kc-1',
+      claimed: [],
+      lookup: [{ usedAt: null, expiresAt: new Date(Date.now() + 60_000) }],
+    });
+    await expect(open.service.status('x'.repeat(43))).resolves.toEqual({ valid: true });
+
+    const expired = build({
+      userId: 'kc-1',
+      claimed: [],
+      lookup: [{ usedAt: null, expiresAt: new Date(Date.now() - 1) }],
+    });
+    await expect(expired.service.status('x'.repeat(43))).resolves.toEqual({ valid: false });
+
+    const missing = build({ userId: 'kc-1', claimed: [], lookup: [] });
+    await expect(missing.service.status('x'.repeat(43))).resolves.toEqual({ valid: false });
   });
 
   it('refuses an expired or already used link', async () => {

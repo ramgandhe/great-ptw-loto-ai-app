@@ -31,7 +31,12 @@ export class SignInService {
   ) {}
 
   async signIn(email: string, password: string): Promise<Session> {
-    const reply = await this.token({ grant_type: 'password', username: email.trim().toLowerCase(), password, scope: 'openid profile email tenant' });
+    const username = email.trim().toLowerCase();
+    const params = { grant_type: 'password', username, password, scope: 'openid profile email tenant' };
+    const reply = await this.token(params);
+    if (this.needsNewPassword(reply) && (await this.releaseFinishedAccount(username))) {
+      return this.session(await this.token(params));
+    }
     return this.session(reply);
   }
 
@@ -74,6 +79,15 @@ export class SignInService {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: this.clientId(), refresh_token: refreshToken }),
     }).catch((error: unknown) => this.logger.warn(`Sign-out did not reach Keycloak: ${String(error)}`));
+  }
+
+  /** True when Keycloak had a leftover setup step and the same password can be tried again. */
+  private async releaseFinishedAccount(username: string): Promise<boolean> {
+    const userId = await this.keycloakAdmin.findUserIdByEmail(username);
+    if (!userId) {
+      return false;
+    }
+    return this.keycloakAdmin.releaseFinishedAccount(userId);
   }
 
   private needsNewPassword(reply: TokenReply) {

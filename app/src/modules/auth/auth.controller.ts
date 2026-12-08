@@ -16,6 +16,7 @@ import {
   FirstPasswordDto,
   PasswordResetCompleteDto,
   PasswordResetRequestDto,
+  PasswordResetStatusDto,
   RefreshSessionDto,
   SignInDto,
 } from './dto/sign-in.dto';
@@ -40,6 +41,13 @@ export class AuthController {
   async requestPasswordReset(@Body() dto: PasswordResetRequestDto) {
     await this.passwordResetService.request(dto.email);
     return { sent: true };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('password-reset/status')
+  passwordResetStatus(@Body() dto: PasswordResetStatusDto) {
+    return this.passwordResetService.status(dto.token);
   }
 
   @Public()

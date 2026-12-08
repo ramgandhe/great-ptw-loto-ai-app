@@ -74,7 +74,7 @@ export default function DashboardPage() {
                   })}
                 >
                   <FilePlus2 aria-hidden />
-                  Create permit
+                  Request New Permit
                 </Link>
               ) : null}
               {canReport ? (
@@ -167,7 +167,7 @@ export default function DashboardPage() {
                   href="/permits/new"
                   className={buttonVariants({ variant: "outline" })}
                 >
-                  Create permit
+                  Request New Permit
                 </Link>
               ) : null
             }

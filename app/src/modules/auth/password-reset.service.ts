@@ -149,6 +149,15 @@ export class PasswordResetService {
     return { sent };
   }
 
+  /** True only while this exact link is unused and still inside its expiry. Does not use the link. */
+  async status(token: string): Promise<{ valid: boolean }> {
+    const [row] = await this.db
+      .select({ usedAt: passwordResetTokens.usedAt, expiresAt: passwordResetTokens.expiresAt })
+      .from(passwordResetTokens)
+      .where(eq(passwordResetTokens.tokenHash, hash(token)));
+    return { valid: Boolean(row && row.usedAt == null && row.expiresAt > new Date()) };
+  }
+
   /**
    * Uses the link once and sets the password. Does not sign in — caller sends the person to login.
    * When the link carried an org-owner invite, that invite is accepted here.

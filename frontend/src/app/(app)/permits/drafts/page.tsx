@@ -25,7 +25,9 @@ export default function DraftPermitsPage() {
     listPermits("draft")
       .then(setPermits)
       .catch((err) => {
-        setError(err instanceof ApiError ? err.message : "Failed to load drafts");
+        setError(
+          err instanceof ApiError ? err.message : "Failed to load drafts",
+        );
       })
       .finally(() => setIsLoading(false));
   }, []);
@@ -34,7 +36,9 @@ export default function DraftPermitsPage() {
     <main className="flex flex-1 flex-col gap-6 p-4 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-heading text-3xl font-bold tracking-tight">Draft permits</h1>
+          <h1 className="font-heading text-3xl font-bold tracking-tight">
+            Draft permits
+          </h1>
           <p className="text-sm text-muted-foreground">
             {canCreate
               ? "Resume incomplete permits before submission."
@@ -44,7 +48,7 @@ export default function DraftPermitsPage() {
         <div className="flex gap-2">
           {canCreate ? (
             <Link href="/permits/new">
-              <Button>Create permit</Button>
+              <Button>Request New Permit</Button>
             </Link>
           ) : null}
           <Link href="/permits">
@@ -54,7 +58,9 @@ export default function DraftPermitsPage() {
       </div>
 
       {error ? (
-        <div role="alert" className="text-sm text-destructive">{error}</div>
+        <div role="alert" className="text-sm text-destructive">
+          {error}
+        </div>
       ) : null}
 
       {isLoading ? (
@@ -64,7 +70,10 @@ export default function DraftPermitsPage() {
       ) : (
         <div className="grid gap-3">
           {permits.map((permit) => (
-            <article key={permit.id} className="rounded-lg border border-border p-4">
+            <article
+              key={permit.id}
+              className="rounded-lg border border-border p-4"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="mb-1 flex items-center gap-2">
@@ -77,7 +86,9 @@ export default function DraftPermitsPage() {
                 </div>
                 <div className="flex gap-2">
                   <Link href={`/permits/${permit.id}/preview`}>
-                    <Button variant="outline" size="sm">Preview</Button>
+                    <Button variant="outline" size="sm">
+                      Preview
+                    </Button>
                   </Link>
                   <Link href={`/permits/${permit.id}/edit`}>
                     <Button size="sm">Continue editing</Button>

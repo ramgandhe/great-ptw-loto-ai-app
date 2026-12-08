@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LoaderCircle } from "lucide-react";
 import { AUTH_LINK, PasswordInput } from "@/components/auth/password-input";
 import { BackLink } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import { completePasswordReset } from "@/lib/auth/session";
+import { completePasswordReset, passwordResetStatus } from "@/lib/auth/session";
 import { PASSWORD_HINT, validatePassword } from "@/lib/validation";
 
 function ResetContent() {
@@ -18,6 +18,22 @@ function ResetContent() {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [linkState, setLinkState] = useState<"checking" | "ready" | "expired">("checking");
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    passwordResetStatus(token)
+      .then((status) => {
+        if (!cancelled) setLinkState(status.valid ? "ready" : "expired");
+      })
+      .catch(() => {
+        if (!cancelled) setLinkState("ready");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -37,7 +53,11 @@ function ResetContent() {
       const login = `/login?email=${encodeURIComponent(email)}&passwordSet=1`;
       router.replace(login);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "We couldn't reach the server. Check your connection and try again.");
+      const message = err instanceof ApiError ? err.message : "We couldn't reach the server. Check your connection and try again.";
+      if (/expired|already used/i.test(message)) {
+        setLinkState("expired");
+      }
+      setError(message);
       setBusy(false);
     }
   }
@@ -55,7 +75,22 @@ function ResetContent() {
     );
   }
 
-  const expired = Boolean(error && /expired|already used/i.test(error));
+  if (linkState === "checking") {
+    return <p className="text-sm text-muted-foreground">Checking this link…</p>;
+  }
+
+  if (linkState === "expired") {
+    return (
+      <div className="flex flex-col gap-4">
+        <BackLink href="/login" label="Sign in" />
+        <h1 className="font-heading text-3xl font-bold tracking-tight">This link has expired</h1>
+        <p className="text-muted-foreground">This link has expired or was already used. Ask for a new one.</p>
+        <Link href="/forgot-password" className={AUTH_LINK}>
+          Send me a new link
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-7">
@@ -87,12 +122,7 @@ function ResetContent() {
         </div>
         {error ? (
           <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {error}{" "}
-            {expired ? (
-              <Link href="/forgot-password" className="font-semibold underline">
-                Send me a new link
-              </Link>
-            ) : null}
+            {error}
           </p>
         ) : null}
         <Button type="submit" size="lg" disabled={busy} className="mt-1 h-11 w-full text-base">
