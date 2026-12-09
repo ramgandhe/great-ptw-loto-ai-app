@@ -149,7 +149,7 @@ export function LototoPlanCreatePanel({ initialMachineryId, onClose }: { initial
       <Field label="Asset" wide>
         <AppSelect required value={assetId} onChange={(e) => setAssetId(e.target.value)} className={`h-10 ${FIELD}`}>
           <option value="">{assets.length === 0 ? "No assets here yet" : "Select asset"}</option>
-          {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.tag} — {asset.name}</option>)}
+          {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} — {asset.name}</option>)}
         </AppSelect>
       </Field>
       <Field label="Description" optional wide>
@@ -388,7 +388,7 @@ export function IncidentReportPanel({ initialPermitId, onCreated, onClose }: { i
                 checked={assetIds.includes(asset.id)}
                 onChange={() => setAssetIds((current) => current.includes(asset.id) ? current.filter((id) => id !== asset.id) : [...current, asset.id])}
               />
-              {asset.tag} — {asset.name}
+              {asset.code} — {asset.name}
             </label>
           ))}
         </div>

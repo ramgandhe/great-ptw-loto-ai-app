@@ -107,7 +107,7 @@ export const SETUP_STEPS: SetupStep[] = [
     title: "Assets",
     summary: "Equipment that may need isolating.",
     why: "LOTOTO procedures hang off an asset. A permit lists assets only when the job needs them.",
-    tips: ["The tag must be unique on the site.", "Put each asset on the work location where it sits."],
+    tips: ["The code is filled from the name and must stay unique on the site.", "Put each asset on the work location where it sits."],
     optional: true,
     needs: ["work-locations"],
     href: "/organisation/assets",

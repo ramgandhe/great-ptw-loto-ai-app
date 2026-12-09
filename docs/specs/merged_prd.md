@@ -684,7 +684,7 @@ This section defines the functional capabilities that the platform shall provide
 **Master Data**
 - **FR-MDM-001** The platform shall manage permit types.
 - **FR-MDM-002** The platform shall manage PPE catalogues.
-- **FR-MDM-003** The platform shall manage assets (tag, optional asset number, type, work location, optional parent asset). Supersedes machinery.
+- **FR-MDM-003** The platform shall manage assets (code, optional serial number, type, work location, optional parent asset). Supersedes machinery.
 - **FR-MDM-004** The platform shall manage work locations and admin-defined location types and asset types. Supersedes workstations.
 - **FR-MDM-005** The platform shall manage hazard classifications.
 - **FR-MDM-006** The platform shall manage safety checklists.
@@ -916,8 +916,8 @@ Refined 14 October 2026. This section is the place model. It supersedes FR-ORG-0
 - **FR-PLC-023** An operator cannot approve a permit they are executing, even if they are an area authority for that location.
 
 **Asset**
-- **FR-AST-001** An asset has a tag, an optional asset number, a name, an asset type, a description, a required work location, an optional parent asset and a status. LOTOTO procedures and energy sources attach to the asset.
-- **FR-AST-002** Tag is required and unique within the site of the work location. Asset number, when entered, is unique within the tenant. A parent asset is in the same site.
+- **FR-AST-001** An asset has a code, an optional serial number, a name, an asset type, a description, a required work location, an optional parent asset and a status. LOTOTO procedures and energy sources attach to the asset.
+- **FR-AST-002** Code is required and unique within the site of the work location. Serial number, when entered, is unique within the tenant. A parent asset is in the same site.
 - **FR-AST-003** Asset types are an administrator-managed list, seeded with Pump, Motor, Compressor, Valve, Vessel, Tank, Column, Heat exchanger, Electrical panel, Conveyor and Crane.
 - **FR-AST-004** Assets are optional on a permit and more than one may be selected. They are listed from the permit's work location and its sub-locations, with a search across the whole site. At least one asset is required when the permit needs LOTOTO isolation. There is no equipment setting on permit types.
 - **FR-AST-005** Archiving a site, work location or asset is blocked while an active permit uses it. Issued permits keep the names and paths they had. Records are archived, not cascade-deleted.
@@ -942,7 +942,7 @@ Administrator:
 - Assigns people on the Site page, including contractors. Owner and tenant admin already see every site.
 - Assigns approvers on a work location. They hold the approver role and belong to the site. A child with no list of its own uses the parent's approvers.
 - Sees a setup warning when a location and its parents have no approver.
-- Registers assets with a tag unique on the site. An asset number, when entered, is unique in the tenant.
+- Registers assets with a code unique on the site. A serial number, when entered, is unique in the tenant.
 - Cannot archive a site, work location or asset while an open permit uses it.
 - Configures gas tests on a work location or an asset. A child location can add a test or tighten a limit, and cannot loosen one.
 

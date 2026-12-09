@@ -95,7 +95,7 @@ export type IsolationCertificate = {
   updatedAt?: string;
   /** Frozen at isolation start; before start may reflect tenant default from options. */
   executionMode?: LototoExecutionMode | null;
-  asset: { name: string; tag?: string | null } | null;
+  asset: { name: string; code?: string | null } | null;
   workLocation: { name: string; pathText?: string | null } | null;
   points: IsolationCertificatePoint[];
   sequenceSteps?: IsolationCertificateSequenceStep[];
@@ -118,7 +118,7 @@ export type IsolationCertificateListRow = {
     nextAuditDueDate?: string | null;
   };
   assetName: string | null;
-  assetTag: string | null;
+  assetCode: string | null;
   locationName: string | null;
   attachedPermitCount?: number;
   underTest?: boolean;

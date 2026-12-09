@@ -6,7 +6,7 @@ Spec workbook (review layout): `docs/specs/lototo_procedure_template.xlsx`
 
 - **Download:** `GET /api/v1/lototo/procedures/import/template`  
   Filename: `permitwiseai_{tenant-slug}_lototo_procedure_template.xlsx`.  
-  Builds a tenant-specific `.xlsx` with a hidden `Reference` sheet (assets by tag, work locations by code, energy/methods/proofs/phases). Header links use **Asset** and/or **WorkLocation** only (no Machinery or Workstation fields).
+  Builds a tenant-specific `.xlsx` with a hidden `Reference` sheet (assets by code, work locations by code, energy/methods/proofs/phases). Header links use **Asset** and/or **WorkLocation** only (no Machinery or Workstation fields).
 - **Upload:** `POST /api/v1/lototo/procedures/import` (multipart `file`, optional `confirmOverride=true`)
 - **Roles:** `tenant-admin`, `tenant-owner`, `platform-admin`
 - **Result:** always a **draft** procedure (create or replace draft). Publish remains a separate UI step.

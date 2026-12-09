@@ -1,4 +1,4 @@
-/** Short uppercase code/tag from a display name for new work locations and assets. */
+/** Short uppercase code from a display name for new work locations and assets. */
 export function generatePlaceCode(name: string, fallback = "PLACE"): string {
   const cleaned = name
     .trim()

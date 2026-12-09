@@ -55,6 +55,7 @@ export class GasTestingService {
     } else {
       await this.assertAsset(tenantId, dto.assetId!);
       assetId = dto.assetId!;
+      await this.assertAssetNotWider(tenantId, assetId, parameter, dto.minimum, dto.maximum);
     }
     if (workLocationId) {
       await this.assertNotWiderThanAncestors(tenantId, workLocationId, parameter, dto.minimum, dto.maximum);
@@ -68,6 +69,7 @@ export class GasTestingService {
           workstationId,
           workLocationId,
           assetId,
+          name: dto.name.trim(),
           parameter,
           unit: dto.unit.trim(),
           minimum: dto.minimum,
@@ -138,12 +140,12 @@ export class GasTestingService {
       : [];
     const assetNames = assetIds.length
       ? await this.db
-          .select({ id: assets.id, name: assets.name, tag: assets.tag })
+          .select({ id: assets.id, name: assets.name, code: assets.code })
           .from(assets)
           .where(and(eq(assets.tenantId, tenantId), inArray(assets.id, assetIds)))
       : [];
     const locationName = new Map(chain.map((row) => [row.id, row.name]));
-    const assetName = new Map(assetNames.map((row) => [row.id, row.tag || row.name]));
+    const assetName = new Map(assetNames.map((row) => [row.id, row.code || row.name]));
     const limits: GasLimitInput[] = [];
     for (const row of locationRows) {
       const sourceId = row.workLocationId ?? row.workstationId;
@@ -223,6 +225,10 @@ export class GasTestingService {
     const maximum = dto.maximum ?? existing.maximum;
     this.assertRange(minimum, maximum);
     const parameter = dto.parameter?.trim() ?? existing.parameter;
+    const assetId = dto.assetId ?? existing.assetId;
+    if (assetId && (dto.minimum !== undefined || dto.maximum !== undefined || dto.parameter !== undefined || dto.assetId)) {
+      await this.assertAssetNotWider(tenantId, assetId, parameter, minimum, maximum);
+    }
     const workLocationId = dto.assetId ? null : (dto.workLocationId ?? existing.workLocationId);
     if (
       workLocationId &&
@@ -244,6 +250,7 @@ export class GasTestingService {
           ...(dto.assetId !== undefined
             ? { assetId: dto.assetId, workLocationId: null, workstationId: null }
             : {}),
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
           ...(dto.parameter !== undefined ? { parameter: dto.parameter.trim() } : {}),
           ...(dto.unit !== undefined ? { unit: dto.unit.trim() } : {}),
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
@@ -329,6 +336,71 @@ export class GasTestingService {
       .where(and(eq(assets.id, assetId), eq(assets.tenantId, tenantId)));
     if (!row || row.status === 'archived') {
       throw new NotFoundException('Asset not found');
+    }
+  }
+
+  /** An asset may add a test or tighten a limit against its work location and parent assets. */
+  private async assertAssetNotWider(
+    tenantId: string,
+    assetId: string,
+    parameter: string,
+    minimum: number,
+    maximum: number,
+  ) {
+    const [asset] = await this.db
+      .select({ workLocationId: assets.workLocationId, parentAssetId: assets.parentAssetId })
+      .from(assets)
+      .where(and(eq(assets.id, assetId), eq(assets.tenantId, tenantId)));
+    if (!asset) throw new NotFoundException('Asset not found');
+    const locationIds = [asset.workLocationId];
+    let parent: string | null = asset.workLocationId;
+    const seen = new Set<string>();
+    while (parent && !seen.has(parent)) {
+      seen.add(parent);
+      const [row] = await this.db
+        .select({ parentId: workLocations.parentId })
+        .from(workLocations)
+        .where(and(eq(workLocations.id, parent), eq(workLocations.tenantId, tenantId)));
+      parent = row?.parentId ?? null;
+      if (parent) locationIds.push(parent);
+    }
+    const parentAssetIds: string[] = [];
+    let current = asset.parentAssetId;
+    const seenAssets = new Set<string>();
+    while (current && !seenAssets.has(current)) {
+      seenAssets.add(current);
+      parentAssetIds.push(current);
+      const [row] = await this.db
+        .select({ parentAssetId: assets.parentAssetId })
+        .from(assets)
+        .where(and(eq(assets.id, current), eq(assets.tenantId, tenantId)));
+      current = row?.parentAssetId ?? null;
+    }
+    const scope = [
+      ...(locationIds.length > 0 ? [inArray(gasTestingCatalogue.workLocationId, locationIds)] : []),
+      ...(parentAssetIds.length > 0 ? [inArray(gasTestingCatalogue.assetId, parentAssetIds)] : []),
+    ];
+    if (scope.length === 0) return;
+    const rows = await this.db
+      .select({
+        parameter: gasTestingCatalogue.parameter,
+        minimum: gasTestingCatalogue.minimum,
+        maximum: gasTestingCatalogue.maximum,
+      })
+      .from(gasTestingCatalogue)
+      .where(
+        and(
+          eq(gasTestingCatalogue.tenantId, tenantId),
+          eq(gasTestingCatalogue.isActive, true),
+          or(...scope),
+        ),
+      );
+    const key = parameter.trim().toLowerCase();
+    const baselines = rows.filter((row) => row.parameter.trim().toLowerCase() === key);
+    if (widerThanAny({ minimum, maximum }, baselines)) {
+      throw new UnprocessableEntityException(
+        'An asset cannot store a wider gas test limit than its work location or a parent asset',
+      );
     }
   }
 

@@ -30,14 +30,25 @@ export function LototoPlaceFields({
 }) {
   const [options, setOptions] = useState<ProcedureOption[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [droppedNotice, setDroppedNotice] = useState<string | null>(null);
   const ancestorKey = ancestors.map((row) => row.id).join(",");
 
   useEffect(() => {
     let cancelled = false;
     const jobs: Array<Promise<{ rows: LototoProcedureListItem[]; sourceName?: string }>> = [];
-    if (placeKind === "asset" && placeId) {
-      jobs.push(listLototoProcedures({ assetId: placeId, published: true }).then((rows) => ({ rows })));
+    if (placeKind === "asset") {
+      if (placeId) {
+        jobs.push(listLototoProcedures({ assetId: placeId, published: true }).then((rows) => ({ rows })));
+      }
+      for (const ancestor of ancestors) {
+        jobs.push(
+          listLototoProcedures({ assetId: ancestor.id, published: true }).then((rows) => ({
+            rows,
+            sourceName: ancestor.name,
+          })),
+        );
+      }
     }
     if (placeKind === "work-location") {
       if (placeId) {
@@ -54,11 +65,13 @@ export function LototoPlaceFields({
     }
     if (jobs.length === 0) {
       setOptions([]);
+      setLoadError(null);
       setDroppedNotice(null);
       setLoading(false);
       return;
     }
     setLoading(true);
+    setLoadError(null);
     Promise.all(jobs)
       .then((groups) => {
         if (cancelled) return;
@@ -83,7 +96,10 @@ export function LototoPlaceFields({
         }
       })
       .catch(() => {
-        if (!cancelled) setOptions([]);
+        if (!cancelled) {
+          setOptions([]);
+          setLoadError("Failed to load LOTOTO procedures.");
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -96,7 +112,7 @@ export function LototoPlaceFields({
   }, [placeId, ancestorKey, placeKind]);
 
   const selected = useMemo(() => new Set(value.lototoProcedureIds), [value.lototoProcedureIds]);
-  const canList = Boolean(placeId || (placeKind === "work-location" && ancestors.length > 0));
+  const canList = Boolean(placeId || ancestors.length > 0);
 
   function toggleRequired(checked: boolean) {
     if (!checked) {
@@ -149,10 +165,12 @@ export function LototoPlaceFields({
             </p>
           ) : loading ? (
             <p className="text-sm text-muted-foreground">Loading procedures…</p>
+          ) : loadError ? (
+            <p role="alert" className="text-sm text-destructive">{loadError}</p>
           ) : options.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {ancestors.length > 0 && !placeId
-                ? "No published procedures on the parent. Save this location, publish a procedure for it, then attach it here."
+                ? `No published procedures on the parent. Save this ${placeKind === "asset" ? "asset" : "work location"}, publish a procedure for it, then attach it here.`
                 : "No published procedures for this place yet. Create and publish one first, then select it here."}
             </p>
           ) : (

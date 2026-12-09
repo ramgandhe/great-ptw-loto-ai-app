@@ -181,7 +181,7 @@ describe('LOTOTO procedure Excel import HTTP', () => {
       name: 'Bucket Elevator',
     });
     const [asset] = await db
-      .select({ id: schema.assets.id, tag: schema.assets.tag, name: schema.assets.name })
+      .select({ id: schema.assets.id, code: schema.assets.code, name: schema.assets.name })
       .from(schema.assets)
       .where(eq(schema.assets.id, placed.assetId));
     return asset;
@@ -215,7 +215,7 @@ describe('LOTOTO procedure Excel import HTTP', () => {
     const file = await buildImportWorkbook({
       code,
       title: 'Imported lockout',
-      assetLabel: `${asset.tag} — ${asset.name}`,
+      assetLabel: `${asset.code} — ${asset.name}`,
       pointCode: 'E-1',
     });
 
@@ -239,7 +239,7 @@ describe('LOTOTO procedure Excel import HTTP', () => {
     const overriddenFile = await buildImportWorkbook({
       code,
       title: 'Imported lockout updated',
-      assetLabel: `${asset.tag} — ${asset.name}`,
+      assetLabel: `${asset.code} — ${asset.name}`,
       pointCode: 'E-2',
     });
 
@@ -260,7 +260,7 @@ describe('LOTOTO procedure Excel import HTTP', () => {
     const file = await buildImportWorkbook({
       code,
       title: 'Published then revised',
-      assetLabel: `${asset.tag} — ${asset.name}`,
+      assetLabel: `${asset.code} — ${asset.name}`,
       pointCode: 'P-1',
     });
 
@@ -276,7 +276,7 @@ describe('LOTOTO procedure Excel import HTTP', () => {
     const revisedFile = await buildImportWorkbook({
       code,
       title: 'Published then revised',
-      assetLabel: `${asset.tag} — ${asset.name}`,
+      assetLabel: `${asset.code} — ${asset.name}`,
       pointCode: 'P-2',
     });
 
@@ -299,7 +299,7 @@ describe('LOTOTO procedure Excel import HTTP', () => {
     const file = await buildImportWorkbook({
       code: `HOD-${randomUUID().slice(0, 8)}`,
       title: 'Should fail',
-      assetLabel: `${asset.tag} — ${asset.name}`,
+      assetLabel: `${asset.code} — ${asset.name}`,
     });
     await request(hodApp.getHttpServer())
       .post('/api/v1/lototo/procedures/import')

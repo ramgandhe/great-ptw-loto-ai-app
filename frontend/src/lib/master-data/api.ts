@@ -75,6 +75,7 @@ export type GasTestingRecord = {
   workstationId?: string | null;
   workLocationId?: string | null;
   assetId?: string | null;
+  name?: string;
   parameter: string;
   unit: string;
   minimum: number;
@@ -91,6 +92,7 @@ export const gasTestingApi = {
     workstationId?: string;
     workLocationId?: string;
     assetId?: string;
+    name: string;
     parameter: string;
     unit: string;
     minimum: number;
@@ -106,6 +108,7 @@ export const gasTestingApi = {
       workstationId?: string;
       workLocationId?: string;
       assetId?: string;
+      name?: string;
       parameter?: string;
       unit?: string;
       minimum?: number;

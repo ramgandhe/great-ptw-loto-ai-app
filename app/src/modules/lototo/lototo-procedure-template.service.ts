@@ -59,10 +59,10 @@ export class LototoProcedureTemplateService {
         .orderBy(asc(organisations.name))
         .limit(1),
       this.db
-        .select({ tag: assets.tag, name: assets.name })
+        .select({ code: assets.code, name: assets.name })
         .from(assets)
         .where(and(eq(assets.tenantId, tenantId), eq(assets.status, 'active')))
-        .orderBy(asc(assets.tag)),
+        .orderBy(asc(assets.code)),
       this.db
         .select({ code: workLocations.code, name: workLocations.name })
         .from(workLocations)
@@ -89,7 +89,7 @@ export class LototoProcedureTemplateService {
     this.addLockoutPoints(workbook);
     this.addSequenceSteps(workbook);
     this.addReference(workbook, {
-      assets: assetRows.map((row) => codeName(row.tag, row.name)),
+      assets: assetRows.map((row) => codeName(row.code, row.name)),
       locations: locationRows.map((row) => codeName(row.code, row.name)),
       energy: energyList,
       methods: [...LOTOTO_ISOLATION_METHODS],

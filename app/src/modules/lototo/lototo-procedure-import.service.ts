@@ -241,9 +241,9 @@ export class LototoProcedureImportService {
 
     if (parsed.assetCode) {
       const rows = await this.db
-        .select({ id: assets.id, tag: assets.tag })
+        .select({ id: assets.id, code: assets.code })
         .from(assets)
-        .where(and(eq(assets.tenantId, tenantId), eq(assets.tag, parsed.assetCode), eq(assets.status, 'active')));
+        .where(and(eq(assets.tenantId, tenantId), eq(assets.code, parsed.assetCode), eq(assets.status, 'active')));
       if (rows.length === 0) {
         errors.push({
           sheet: 'Header',

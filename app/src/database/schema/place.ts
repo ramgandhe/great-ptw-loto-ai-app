@@ -174,7 +174,7 @@ export const assetTypes = pgTable(
   ],
 );
 
-/** Tag is unique per site. site_id is stored so that uniqueness can be indexed. */
+/** Code is unique per site. site_id is stored so that uniqueness can be indexed. */
 export const assets = pgTable(
   'assets',
   {
@@ -186,8 +186,8 @@ export const assets = pgTable(
     workLocationId: uuid('work_location_id')
       .notNull()
       .references(() => workLocations.id, { onDelete: 'restrict' }),
-    tag: varchar('tag', { length: 64 }).notNull(),
-    assetNumber: varchar('asset_number', { length: 64 }),
+    code: varchar('code', { length: 64 }).notNull(),
+    serialNumber: varchar('serial_number', { length: 64 }),
     name: varchar('name', { length: 255 }).notNull(),
     assetTypeId: uuid('asset_type_id').references(() => assetTypes.id, {
       onDelete: 'set null',
@@ -200,10 +200,10 @@ export const assets = pgTable(
     lototoRequired: boolean('lototo_required').notNull().default(false),
   },
   (table) => [
-    uniqueIndex('assets_site_tag_unique').on(table.siteId, table.tag),
-    uniqueIndex('assets_tenant_asset_number_unique')
-      .on(table.tenantId, table.assetNumber)
-      .where(sql`${table.assetNumber} IS NOT NULL`),
+    uniqueIndex('assets_site_code_unique').on(table.siteId, table.code),
+    uniqueIndex('assets_tenant_serial_number_unique')
+      .on(table.tenantId, table.serialNumber)
+      .where(sql`${table.serialNumber} IS NOT NULL`),
     index('assets_tenant_id_idx').on(table.tenantId),
     index('assets_site_id_idx').on(table.siteId),
     index('assets_work_location_id_idx').on(table.workLocationId),

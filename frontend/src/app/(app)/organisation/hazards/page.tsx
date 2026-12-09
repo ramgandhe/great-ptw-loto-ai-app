@@ -1,5 +1,4 @@
 "use client";
-import { AppSelect } from "@/components/ui/select";
 
 import { useEffect, useRef, useState } from "react";
 import { FileDown, Plus } from "lucide-react";
@@ -8,37 +7,17 @@ import { Button } from "@/components/ui/button";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { RowActions } from "@/components/ui/row-actions";
 import { toast } from "@/components/ui/toast";
-import { AdminPage, AdminPageHeader, FIELD_CLASS } from "@/components/layout/admin-page-header";
+import { AdminPage, AdminPageHeader } from "@/components/layout/admin-page-header";
 import { OrgStatusBadge, stateOf } from "@/components/organisation/org-status-badge";
-import { StringListField } from "@/components/organisation/string-list-field";
+import { emptyHazardDraft, HazardFields, type HazardDraft } from "@/components/organisation/hazard-fields";
 import { deleteWithAssignmentConfirm } from "@/lib/confirm-delete";
 import { hazardsApi } from "@/lib/organisation/api";
 import { HazardRequests } from "@/components/organisation/hazard-requests";
 import { masterDataApi, type HazardRecord, type MasterDataRecord } from "@/lib/master-data/api";
 
-const SEVERITY_OPTIONS = [
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
-  { value: "critical", label: "Critical" },
-];
-
-const emptyForm = {
-  name: "",
-  code: "",
-  category: "",
-  description: "",
-  severity: "medium",
-  consequences: [""],
-  risks: [""],
-  controls: [""],
-  permitTypeCodes: [] as string[],
-  ppeIds: [] as string[],
-};
-
 export default function HazardsPage() {
   const [items, setItems] = useState<HazardRecord[]>([]);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState<HazardDraft>(emptyHazardDraft);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,13 +43,13 @@ export default function HazardsPage() {
   }, []);
 
   function resetForm() {
-    setForm(emptyForm);
+    setForm(emptyHazardDraft());
     setEditingId(null);
     setFormOpen(false);
   }
 
   function openCreate() {
-    setForm(emptyForm);
+    setForm(emptyHazardDraft());
     setEditingId(null);
     setFormOpen(true);
   }
@@ -209,121 +188,7 @@ export default function HazardsPage() {
           className="reveal-in grid gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2"
         >
           <h2 className="font-semibold sm:col-span-2">{editingId ? `Edit ${form.name || "hazard"}` : "New hazard"}</h2>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Name</span>
-            <input required autoFocus value={form.name} className={FIELD_CLASS} onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Code</span>
-            <input required value={form.code} className={`${FIELD_CLASS} font-mono`} onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value }))} />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Category</span>
-            <input required value={form.category} className={FIELD_CLASS} onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))} />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Risk / severity</span>
-            <AppSelect required value={form.severity} className={FIELD_CLASS} onChange={(e) => setForm((prev) => ({ ...prev, severity: e.target.value }))}>
-              {SEVERITY_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </AppSelect>
-          </label>
-          <label className="grid gap-1.5 text-sm sm:col-span-2">
-            <span className="font-medium">
-              Description <span className="font-normal text-muted-foreground">(optional)</span>
-            </span>
-            <textarea
-              value={form.description}
-              rows={3}
-              className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
-            />
-          </label>
-          {types.length > 0 ? (
-            <fieldset className="grid gap-2 sm:col-span-2">
-              <legend className="text-sm font-medium">Associated permit types</legend>
-              <p className="text-xs text-muted-foreground">Shown when this hazard is offered on a permit of that type.</p>
-              <div className="flex flex-wrap gap-2">
-                {types.map((type) => {
-                  const checked = form.permitTypeCodes.includes(type.code ?? "");
-                  return (
-                    <label key={type.id} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => {
-                          const code = type.code ?? "";
-                          setForm((prev) => ({
-                            ...prev,
-                            permitTypeCodes: checked
-                              ? prev.permitTypeCodes.filter((item) => item !== code)
-                              : [...prev.permitTypeCodes, code],
-                          }));
-                        }}
-                      />
-                      {type.name}
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          ) : null}
-          <fieldset className="grid gap-2 sm:col-span-2">
-            <legend className="text-sm font-medium">Associated PPE</legend>
-            <p className="text-xs text-muted-foreground">Optional. The link stays if the PPE name or code is later changed.</p>
-            {ppe.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No PPE items yet.</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {ppe.map((item) => {
-                  const checked = form.ppeIds.includes(item.id);
-                  return (
-                    <label key={item.id} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            ppeIds: checked ? prev.ppeIds.filter((id) => id !== item.id) : [...prev.ppeIds, item.id],
-                          }))
-                        }
-                      />
-                      {item.name}
-                      {item.code ? <span className="text-muted-foreground">{item.code}</span> : null}
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </fieldset>
-          <div className="sm:col-span-2">
-            <StringListField
-              label="Risks"
-              values={form.risks}
-              addLabel="Add risk"
-              onChange={(risks) => setForm((prev) => ({ ...prev, risks }))}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <StringListField
-              label="Potential consequences"
-              values={form.consequences}
-              addLabel="Add consequence"
-              onChange={(consequences) => setForm((prev) => ({ ...prev, consequences }))}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <StringListField
-              label="Controls"
-              values={form.controls}
-              addLabel="Add control"
-              onChange={(controls) => setForm((prev) => ({ ...prev, controls }))}
-            />
-          </div>
+          <HazardFields value={form} onChange={setForm} permitTypes={types} ppe={ppe} autoFocus />
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button type="submit" disabled={saving}>
               {saving ? "Saving…" : editingId ? "Save changes" : "Add hazard"}

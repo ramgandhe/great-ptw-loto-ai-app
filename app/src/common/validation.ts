@@ -26,7 +26,7 @@ export const TEXT_MESSAGE = (field: string = 'field') => `${field} contains inva
 export const PIN_REGEX = /^[\p{L}\p{N}][\p{L}\p{N} -]{0,31}$/u;
 export const PIN_MESSAGE = (field: string = 'pin') => `${field} must be letters or digits (up to 32 characters)`;
 
-/** Codes/identifiers (site code, asset tag, etc.): start with letter or digit, allowed: letters, digits, spaces, dots, underscores, dashes, slashes (up to 64 chars). */
+/** Codes/identifiers (site code, asset code, etc.): start with letter or digit, allowed: letters, digits, spaces, dots, underscores, dashes, slashes (up to 64 chars). */
 export const CODE_REGEX = /^[\p{L}\p{N}][\p{L}\p{N} ._\-/]{0,63}$/u;
 export const CODE_MESSAGE = (field: string = 'code') =>
   `${field} must start with a letter or digit, allowed: letters, digits, spaces, dots, underscores, dashes, slashes`;

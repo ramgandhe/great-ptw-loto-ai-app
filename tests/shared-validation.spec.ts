@@ -548,13 +548,13 @@ describe('Shared Field Validation (Issue #341)', () => {
       expect((await validate(site)).some((e) => e.property === 'code')).toBe(true);
 
       const asset = new CreateAssetDto();
-      asset.tag = 'TAG-100';
+      asset.code = 'TAG-100';
       asset.name = 'Pump 1';
       asset.workLocationId = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
       expect(await validate(asset)).toHaveLength(0);
 
-      asset.tag = '.INVALID';
-      expect((await validate(asset)).some((e) => e.property === 'tag')).toBe(true);
+      asset.code = '.INVALID';
+      expect((await validate(asset)).some((e) => e.property === 'code')).toBe(true);
     });
   });
 });

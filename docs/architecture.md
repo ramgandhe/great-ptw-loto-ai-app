@@ -24,7 +24,7 @@ Site
  └── Work location (parent_id, any depth, same site, no cycles)
        ├── approvers (own list, or inherited from the nearest ancestor)
        ├── gas test limits (own rows, plus inherited; a child may only tighten)
-       └── Asset (tag unique per site; optional parent asset, same site)
+       └── Asset (code unique per site; optional serial number unique in the organisation; optional parent asset, same site)
              ├── LOTOTO procedure and energy sources
              └── gas test limits (added on top of the location's tests)
 ```

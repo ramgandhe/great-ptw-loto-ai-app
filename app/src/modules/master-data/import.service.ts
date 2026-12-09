@@ -57,13 +57,13 @@ export interface MasterDataImportFile {
     description?: string;
   }>;
   assets?: Array<{
-    tag: string;
+    code: string;
     name: string;
     siteCode: string;
     workLocationCode: string;
-    assetNumber?: string;
+    serialNumber?: string;
     description?: string;
-    parentTag?: string;
+    parentCode?: string;
   }>;
   hazards?: Array<{
     code: string;

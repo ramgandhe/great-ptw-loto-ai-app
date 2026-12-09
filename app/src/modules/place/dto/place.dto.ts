@@ -24,6 +24,12 @@ export class LocationGasTestDto {
   @IsString()
   @MinLength(1)
   @MaxLength(255)
+  @Matches(NAME_REGEX, { message: NAME_MESSAGE('name') })
+  name!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
   parameter!: string;
 
   @IsString()
@@ -289,18 +295,20 @@ export class PutApproversDto {
 }
 
 export class CreateAssetDto {
-  @IsString()
-  @MinLength(1)
-  @MaxLength(64)
-  @Matches(CODE_REGEX, { message: CODE_MESSAGE('tag') })
-  tag!: string;
-
   @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(64)
-  @Matches(CODE_REGEX, { message: CODE_MESSAGE('assetNumber') })
-  assetNumber?: string;
+  @Matches(CODE_REGEX, { message: CODE_MESSAGE('code') })
+  code?: string;
+
+  @IsOptional()
+  @ValidateIf((_, value) => typeof value === 'string' && value.trim().length > 0)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  @Matches(CODE_REGEX, { message: CODE_MESSAGE('serialNumber') })
+  serialNumber?: string;
 
   @IsString()
   @MinLength(1)
@@ -346,14 +354,15 @@ export class UpdateAssetDto {
   @IsString()
   @MinLength(1)
   @MaxLength(64)
-  @Matches(CODE_REGEX, { message: CODE_MESSAGE('tag') })
-  tag?: string;
+  @Matches(CODE_REGEX, { message: CODE_MESSAGE('code') })
+  code?: string;
 
   @IsOptional()
+  @ValidateIf((_, value) => typeof value === 'string' && value.trim().length > 0)
   @IsString()
   @MaxLength(64)
-  @Matches(CODE_REGEX, { message: CODE_MESSAGE('assetNumber') })
-  assetNumber?: string | null;
+  @Matches(CODE_REGEX, { message: CODE_MESSAGE('serialNumber') })
+  serialNumber?: string | null;
 
   @IsOptional()
   @IsString()
@@ -394,4 +403,11 @@ export class UpdateAssetDto {
   @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   lototoProcedureIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => LocationGasTestDto)
+  gasTests?: LocationGasTestDto[];
 }

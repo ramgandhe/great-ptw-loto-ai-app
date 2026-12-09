@@ -276,7 +276,7 @@ export default function IncidentDetailPage() {
                 {detail.equipment
                   .map((item) =>
                     item.asset
-                      ? `${item.asset.tag} — ${item.asset.name}`
+                      ? `${item.asset.code} — ${item.asset.name}`
                       : item.machinery?.name,
                   )
                   .filter(Boolean)

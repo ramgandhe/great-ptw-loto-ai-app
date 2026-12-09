@@ -324,7 +324,7 @@ export class IsolationCertificateReportService {
     pdf.section(2, 'Isolation summary');
     pdf.fieldPair(
       ['Place', location?.pathText || location?.name || '—'],
-      ['Asset', asset ? `${asset.tag ? `${asset.tag} — ` : ''}${asset.name}` : '—'],
+      ['Asset', asset ? `${asset.code ? `${asset.code} — ` : ''}${asset.name}` : '—'],
     );
     pdf.fieldPair(
       [

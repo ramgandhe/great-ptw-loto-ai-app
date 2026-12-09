@@ -130,6 +130,7 @@ export const gasTestingCatalogue = pgTable(
       onDelete: 'restrict',
     }),
     assetId: uuid('asset_id').references(() => assets.id, { onDelete: 'restrict' }),
+    name: varchar('name', { length: 255 }).notNull(),
     parameter: varchar('parameter', { length: 255 }).notNull(),
     unit: varchar('unit', { length: 32 }).notNull(),
     minimum: doublePrecision('minimum').notNull(),

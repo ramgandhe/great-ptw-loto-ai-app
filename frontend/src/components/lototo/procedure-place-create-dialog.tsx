@@ -139,7 +139,7 @@ export function ProcedurePlaceCreateDialog({
             />
           </label>
           <label className="grid gap-1 text-sm">
-            <span className="font-medium">{kind === "asset" ? "Tag" : "Code"}</span>
+            <span className="font-medium">Code</span>
             <input
               className={FIELD}
               value={code}

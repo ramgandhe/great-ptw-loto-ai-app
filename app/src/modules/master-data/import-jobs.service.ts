@@ -178,16 +178,16 @@ export class ImportJobsService implements OnModuleInit {
     }
 
     let pendingAssets = [...(parsed.assets ?? [])];
-    const assetTagMap = new Map<string, string>();
+    const assetCodeMap = new Map<string, string>();
     while (pendingAssets.length > 0) {
       const deferred: typeof pendingAssets = [];
       let progressed = false;
       for (const row of pendingAssets) {
         const location = locationCodeMap.get(`${row.siteCode.trim()}:${row.workLocationCode.trim()}`);
-        const parentId = row.parentTag
-          ? assetTagMap.get(`${row.siteCode.trim()}:${row.parentTag.trim()}`)
+        const parentId = row.parentCode
+          ? assetCodeMap.get(`${row.siteCode.trim()}:${row.parentCode.trim()}`)
           : undefined;
-        if (!location || (row.parentTag && !parentId)) {
+        if (!location || (row.parentCode && !parentId)) {
           deferred.push(row);
           continue;
         }
@@ -198,8 +198,8 @@ export class ImportJobsService implements OnModuleInit {
               tenantId,
               siteId: location.siteId,
               workLocationId: location.id,
-              tag: row.tag.trim(),
-              assetNumber: row.assetNumber?.trim() || null,
+              code: row.code.trim(),
+              serialNumber: row.serialNumber?.trim() || null,
               name: row.name.trim(),
               description: row.description,
               parentAssetId: parentId ?? null,
@@ -207,7 +207,7 @@ export class ImportJobsService implements OnModuleInit {
               updatedBy: actorId,
             })
             .returning();
-          assetTagMap.set(`${row.siteCode.trim()}:${row.tag.trim()}`, created.id);
+          assetCodeMap.set(`${row.siteCode.trim()}:${row.code.trim()}`, created.id);
           progressed = true;
           await recordResult('asset', 'success', undefined, created.id);
         } catch (error) {
@@ -219,7 +219,7 @@ export class ImportJobsService implements OnModuleInit {
       }
       if (!progressed) {
         for (const row of deferred) {
-          const message = `Asset '${row.tag}' could not be placed at '${row.workLocationCode}'`;
+          const message = `Asset '${row.code}' could not be placed at '${row.workLocationCode}'`;
           if (!partialImport) throw new Error(message);
           await recordResult('asset', 'failure', message);
         }

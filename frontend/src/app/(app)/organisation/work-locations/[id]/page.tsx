@@ -260,13 +260,13 @@ export default function WorkLocationViewPage() {
                   <ul className="grid gap-1">
                     {inheritedGas.map((row) => (
                       <li key={row.id}>
-                        {row.parameter} {row.minimum}–{row.maximum} {row.unit}
+                        {row.name?.trim() || row.parameter} · {row.parameter} {row.minimum}–{row.maximum} {row.unit}
                         <span className="text-muted-foreground"> · from {row.sourceName ?? "parent"}</span>
                       </li>
                     ))}
                     {ownGas.map((row) => (
                       <li key={row.id}>
-                        {row.parameter} {row.minimum}–{row.maximum} {row.unit}
+                        {row.name?.trim() || row.parameter} · {row.parameter} {row.minimum}–{row.maximum} {row.unit}
                       </li>
                     ))}
                   </ul>

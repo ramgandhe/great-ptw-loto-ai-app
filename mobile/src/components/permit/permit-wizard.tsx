@@ -704,7 +704,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
         ["Site", nameIn(sites, form.siteId) ?? notSet],
         ["Work location", workLocations.find((row) => row.id === form.workLocationId)?.pathText || nameIn(workLocations, form.workLocationId) || notSet],
         ["Exact spot", form.exactSpot.trim() || "—"],
-        ["Assets", assets.filter((row) => form.assetIds.includes(row.id)).map((row) => `${row.tag} — ${row.name}`).join(", ") || "—"],
+        ["Assets", assets.filter((row) => form.assetIds.includes(row.id)).map((row) => `${row.code} — ${row.name}`).join(", ") || "—"],
         ["When", formatWindow(form.plannedStartAt || null, form.plannedEndAt || null)],
       ],
     },
@@ -884,7 +884,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               ) : (
                 <ChoiceGroup
                   label="Assets"
-                  options={assets.map((item) => ({ key: item.id, label: `${item.tag} — ${item.name}` }))}
+                  options={assets.map((item) => ({ key: item.id, label: `${item.code} — ${item.name}` }))}
                   value={form.assetIds}
                   disabled={isReadOnly}
                   onChange={(id) => {

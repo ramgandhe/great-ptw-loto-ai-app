@@ -37,8 +37,8 @@ export type AssetRecord = {
   id: string;
   siteId: string;
   workLocationId: string;
-  tag: string;
-  assetNumber: string | null;
+  code: string;
+  serialNumber: string | null;
   name: string;
   assetTypeId: string | null;
   parentAssetId: string | null;
@@ -89,6 +89,7 @@ export const placeApi = {
       safetyOfficerUserIds?: string[];
       gasTests?: Array<{
         id?: string;
+        name: string;
         parameter: string;
         unit: string;
         minimum: number;
@@ -126,11 +127,30 @@ export const placeApi = {
     if (exact) params.set("exact", "true");
     return fetchApi<AssetRecord[]>(`/assets?${params.toString()}`);
   },
+  /** Active assets, plus any archived ancestor still linked from startParentId. */
+  listAssetsKeepingParent: async (siteId: string, startParentId: string | null) => {
+    const rows = await placeApi.listAssets(siteId);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const extra: AssetRecord[] = [];
+    let current = startParentId;
+    const seen = new Set<string>();
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      let row = byId.get(current);
+      if (!row) {
+        row = await placeApi.getAsset(current);
+        extra.push(row);
+        byId.set(row.id, row);
+      }
+      current = row.parentAssetId;
+    }
+    return extra.length === 0 ? rows : [...rows, ...extra];
+  },
   createAsset: (payload: {
-    tag: string;
+    code?: string;
     name: string;
     workLocationId: string;
-    assetNumber?: string;
+    serialNumber?: string;
     assetTypeId?: string;
     parentAssetId?: string;
     description?: string;
@@ -141,16 +161,24 @@ export const placeApi = {
   updateAsset: (
     id: string,
     payload: {
-      tag?: string;
+      code?: string;
       name?: string;
       workLocationId?: string;
-      assetNumber?: string | null;
+      serialNumber?: string | null;
       assetTypeId?: string | null;
       parentAssetId?: string | null;
       description?: string;
       hazardIds?: string[];
       lototoRequired?: boolean;
       lototoProcedureIds?: string[];
+      gasTests?: Array<{
+        id?: string;
+        name: string;
+        parameter: string;
+        unit: string;
+        minimum: number;
+        maximum: number;
+      }>;
     },
   ) => fetchApi<AssetRecord>(`/assets/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   archiveAsset: (id: string) => fetchApi<AssetRecord>(`/assets/${id}/archive`, { method: "POST" }),

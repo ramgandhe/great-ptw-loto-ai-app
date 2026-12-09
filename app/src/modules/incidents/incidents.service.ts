@@ -529,7 +529,7 @@ export class IncidentsService {
         : [],
       assetIds.length
         ? this.db
-            .select({ id: assets.id, name: assets.name, tag: assets.tag })
+            .select({ id: assets.id, name: assets.name, code: assets.code })
             .from(assets)
             .where(and(eq(assets.tenantId, tenantId), inArray(assets.id, assetIds)))
         : [],

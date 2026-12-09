@@ -24,6 +24,7 @@ const emptyForm = {
   targetKind: "work_location" as TargetKind,
   siteId: "",
   targetId: "",
+  name: "",
   parameter: "",
   unit: "",
   minimum: "",
@@ -107,6 +108,7 @@ export default function GasTestingConfigPage() {
             ...emptyForm,
             ...target,
             siteId: knownSite,
+            name: item.name?.trim() || item.parameter,
             parameter: item.parameter,
             unit: item.unit,
             minimum: String(item.minimum),
@@ -130,8 +132,8 @@ export default function GasTestingConfigPage() {
     event.preventDefault();
     const minimum = Number(form.minimum);
     const maximum = Number(form.maximum);
-    if (!form.targetId || !form.parameter.trim() || !form.unit.trim()) {
-      setError("A place or asset, parameter, and unit are required.");
+    if (!form.targetId || !form.name.trim() || !form.parameter.trim() || !form.unit.trim()) {
+      setError("A place or asset, name, parameter, and unit are required.");
       return;
     }
     if (Number.isNaN(minimum) || Number.isNaN(maximum) || minimum >= maximum) {
@@ -141,6 +143,7 @@ export default function GasTestingConfigPage() {
     setSaving(true);
     setError(null);
     const payload = {
+      name: form.name.trim(),
       parameter: form.parameter.trim(),
       unit: form.unit.trim(),
       minimum,
@@ -152,7 +155,7 @@ export default function GasTestingConfigPage() {
     try {
       if (editingId) await gasTestingApi.update(editingId, payload);
       else await gasTestingApi.create(payload);
-      setSavedMessage(`${editingId ? "Saved" : "Added"} ${payload.parameter}.`);
+      setSavedMessage(`${editingId ? "Saved" : "Added"} ${payload.name}.`);
       if (addAnother.current && !editingId) {
         setForm((prev) => ({ ...emptyForm, targetKind: prev.targetKind, siteId: prev.siteId, targetId: prev.targetId }));
       } else {
@@ -167,11 +170,11 @@ export default function GasTestingConfigPage() {
   }
 
   async function handleSetActive(item: GasTestingRecord, on: boolean) {
-    if (!on && !(await confirmAction(`Deactivate ${item.parameter}? It stays on this list but is not offered on permits.`))) return;
+    if (!on && !(await confirmAction(`Deactivate ${item.name?.trim() || item.parameter}? It stays on this list but is not offered on permits.`))) return;
     setError(null);
     try {
       await gasTestingApi.update(item.id, { isActive: on });
-      toast(`${item.parameter} ${on ? "activated" : "deactivated"}`);
+      toast(`${item.name?.trim() || item.parameter} ${on ? "activated" : "deactivated"}`);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : `${on ? "Activate" : "Deactivate"} failed`);
@@ -179,7 +182,7 @@ export default function GasTestingConfigPage() {
   }
 
   async function handleDelete(id: string) {
-    const name = items.find((item) => item.id === id)?.parameter ?? "this gas test";
+    const name = items.find((item) => item.id === id)?.name?.trim() || items.find((item) => item.id === id)?.parameter || "this gas test";
     setError(null);
     try {
       const ok = await deleteWithAssignmentConfirm(name, (force) =>
@@ -223,7 +226,7 @@ export default function GasTestingConfigPage() {
   function appliesTo(item: GasTestingRecord & { inheritedFrom?: string }): string {
     if (item.assetId) {
       const asset = catalogAssets.find((row) => row.id === item.assetId);
-      return asset ? `Asset ${asset.tag}` : "Asset";
+      return asset ? `Asset ${asset.code}` : "Asset";
     }
     if (item.workLocationId) {
       const location = catalogLocations.find((row) => row.id === item.workLocationId);
@@ -245,7 +248,7 @@ export default function GasTestingConfigPage() {
           !formOpen ? (
             <Button type="button" size="lg" onClick={() => openForm()} disabled={!loading && !canAdd}>
               <Plus aria-hidden />
-              Add parameter
+              Add gas test
             </Button>
           ) : null
         }
@@ -258,7 +261,7 @@ export default function GasTestingConfigPage() {
       {savedMessage ? <p role="status" className="text-sm font-medium text-(--status-success)">{savedMessage}</p> : null}
       {formOpen ? (
         <form ref={formRef} onSubmit={(event) => void handleSubmit(event)} className="reveal-in grid gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">
-          <h2 className="font-semibold sm:col-span-2">{editingId ? `Edit ${form.parameter || "parameter"}` : "New parameter"}</h2>
+          <h2 className="font-semibold sm:col-span-2">{editingId ? `Edit ${form.name || "gas test"}` : "New gas test"}</h2>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">Applies to</span>
             <AppSelect
@@ -291,12 +294,16 @@ export default function GasTestingConfigPage() {
                   ))
                 : form.targetKind === "asset"
                   ? assets.map((item) => (
-                      <option key={item.id} value={item.id}>{item.tag} — {item.name}</option>
+                      <option key={item.id} value={item.id}>{item.code} — {item.name}</option>
                     ))
                   : locations.map((item) => (
                       <option key={item.id} value={item.id}>{item.pathText || item.name}</option>
                     ))}
             </AppSelect>
+          </label>
+          <label className="grid gap-1.5 text-sm sm:col-span-2">
+            <span className="font-medium">Name</span>
+            <input required className={FIELD_CLASS} value={form.name} placeholder="Oxygen Testing at storage tank" onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
           </label>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">Parameter</span>
@@ -316,7 +323,7 @@ export default function GasTestingConfigPage() {
           </label>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button type="submit" disabled={saving} onClick={() => (addAnother.current = false)}>
-              {saving ? "Saving…" : editingId ? "Save changes" : "Add parameter"}
+              {saving ? "Saving…" : editingId ? "Save changes" : "Add gas test"}
             </Button>
             {!editingId ? (
               <Button type="submit" variant="outline" disabled={saving} onClick={() => (addAnother.current = true)}>
@@ -348,14 +355,15 @@ export default function GasTestingConfigPage() {
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-5 py-10 text-center">
-          <p className="font-medium">No gas testing parameters yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">Add the first parameter so permits can record gas readings.</p>
+          <p className="font-medium">No gas tests yet</p>
+          <p className="mt-1 text-sm text-muted-foreground">Add the first gas test so permits can record readings.</p>
         </div>
       ) : (
         <div className="table-box">
           <table className="min-w-full text-sm">
             <thead className="table-tone text-left text-xs">
               <tr className="border-b border-border">
+                <th className="px-4 py-2.5 font-medium">Name</th>
                 <th className="px-4 py-2.5 font-medium">Parameter</th>
                 <th className="px-4 py-2.5 font-medium">Applies to</th>
                 <th className="px-4 py-2.5 font-medium">Safe range</th>
@@ -366,7 +374,8 @@ export default function GasTestingConfigPage() {
             <tbody>
               {shown.map((item) => (
                 <tr key={`${item.id}-${item.inheritedFrom ?? "own"}`} className={`row-hover cursor-pointer border-t border-border first:border-t-0 ${editingId === item.id ? "bg-muted/60" : ""}`} onClick={() => openForm(item)}>
-                  <td className="px-4 py-3 font-medium">{item.parameter}</td>
+                  <td className="px-4 py-3 font-medium">{item.name?.trim() || item.parameter}</td>
+                  <td className="px-4 py-3">{item.parameter}</td>
                   <td className="px-4 py-3 text-muted-foreground">{appliesTo(item)}</td>
                   <td className="px-4 py-3 tabular-nums">{item.minimum} to {item.maximum} {item.unit}</td>
                   <td className="px-4 py-3"><OrgStatusBadge status={stateOf(item)} /></td>

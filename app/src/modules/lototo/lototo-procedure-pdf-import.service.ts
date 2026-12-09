@@ -241,7 +241,7 @@ export class LototoProcedurePdfImportService {
   private async tenantHints(tenantId: string) {
     const [assetRows, locationRows] = await Promise.all([
       this.db
-        .select({ code: assets.tag, name: assets.name })
+        .select({ code: assets.code, name: assets.name })
         .from(assets)
         .where(and(eq(assets.tenantId, tenantId), eq(assets.status, 'active')))
         .limit(200),

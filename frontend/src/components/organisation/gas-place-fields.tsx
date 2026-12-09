@@ -7,6 +7,7 @@ import type { GasTestingRecord } from "@/lib/master-data/api";
 
 export type LocationGasDraft = {
   id?: string;
+  name: string;
   parameter: string;
   unit: string;
   minimum: string;
@@ -15,6 +16,7 @@ export type LocationGasDraft = {
 
 export type LocationGasTestPayload = {
   id?: string;
+  name: string;
   parameter: string;
   unit: string;
   minimum: number;
@@ -22,12 +24,13 @@ export type LocationGasTestPayload = {
 };
 
 export function emptyLocationGasDraft(): LocationGasDraft {
-  return { parameter: "", unit: "", minimum: "", maximum: "" };
+  return { name: "", parameter: "", unit: "", minimum: "", maximum: "" };
 }
 
 export function toLocationGasDraft(row: GasTestingRecord): LocationGasDraft {
   return {
     id: row.id,
+    name: row.name?.trim() || row.parameter,
     parameter: row.parameter,
     unit: row.unit,
     minimum: String(row.minimum),
@@ -52,13 +55,14 @@ export function parseLocationGasTests(
 ): { tests: LocationGasTestPayload[] } | { error: string } {
   const tests: LocationGasTestPayload[] = [];
   for (const row of own) {
+    const name = row.name.trim();
     const parameter = row.parameter.trim();
     const unit = row.unit.trim();
     const minRaw = row.minimum.trim();
     const maxRaw = row.maximum.trim();
-    if (!parameter && !unit && !minRaw && !maxRaw) continue;
-    if (!parameter || !unit || !minRaw || !maxRaw) {
-      return { error: "Each gas parameter needs a name, unit, min and max." };
+    if (!name && !parameter && !unit && !minRaw && !maxRaw) continue;
+    if (!name || !parameter || !unit || !minRaw || !maxRaw) {
+      return { error: "Each gas test needs a name, parameter, unit, min and max." };
     }
     const minimum = Number(minRaw);
     const maximum = Number(maxRaw);
@@ -70,6 +74,7 @@ export function parseLocationGasTests(
     }
     tests.push({
       ...(row.id ? { id: row.id } : {}),
+      name,
       parameter,
       unit,
       minimum,
@@ -79,16 +84,43 @@ export function parseLocationGasTests(
   return { tests };
 }
 
+export function collectAssetInheritedGas(
+  rows: GasTestingRecord[],
+  workLocationId: string | null,
+  locations: Array<{ id: string; parentId: string | null; name: string }>,
+  parentAssetId: string | null,
+  assetRows: Array<{ id: string; parentAssetId: string | null; name: string }>,
+): Array<GasTestingRecord & { sourceName?: string }> {
+  const locationChain = workLocationId ? locationAncestorChain(workLocationId, locations) : [];
+  const assetChain = locationAncestorChain(
+    parentAssetId,
+    assetRows.map((row) => ({ id: row.id, parentId: row.parentAssetId, name: row.name })),
+  );
+  const fromLocations = locationChain.flatMap((source) =>
+    rows
+      .filter((row) => row.workLocationId === source.id && row.isActive !== false)
+      .map((row) => ({ ...row, sourceName: source.name })),
+  );
+  const fromAssets = assetChain.flatMap((source) =>
+    rows
+      .filter((row) => row.assetId === source.id && row.isActive !== false)
+      .map((row) => ({ ...row, sourceName: source.name })),
+  );
+  return [...fromLocations, ...fromAssets];
+}
+
 export function LocationGasFields({
   inherited,
   own,
   onChange,
   canEdit,
+  placeLabel = "location",
 }: {
   inherited: Array<GasTestingRecord & { sourceName?: string }>;
   own: LocationGasDraft[];
   onChange?: (next: LocationGasDraft[]) => void;
   canEdit: boolean;
+  placeLabel?: string;
 }) {
   function patch(index: number, next: Partial<LocationGasDraft>) {
     onChange?.(own.map((row, rowIndex) => (rowIndex === index ? { ...row, ...next } : row)));
@@ -97,16 +129,20 @@ export function LocationGasFields({
   return (
     <div className="grid gap-3">
       <p className="text-sm text-muted-foreground">
-        Parent tests apply on permits even when this location has none of its own. Add a parameter here only for a new
-        test or a tighter limit.
+        Inherited tests apply on permits even when this {placeLabel} has none of its own. Add a test here only when it is
+        new or a tighter limit.
       </p>
       {inherited.length > 0 ? (
         <div className="grid gap-2">
-          <h3 className="text-sm font-medium">Inherited from parent</h3>
+          <h3 className="text-sm font-medium">Inherited</h3>
           <ul className="grid gap-1 rounded-md border border-border p-3 text-sm">
             {inherited.map((row) => (
               <li key={row.id}>
-                {row.parameter} {row.minimum}–{row.maximum} {row.unit}
+                <span className="font-medium">{row.name?.trim() || row.parameter}</span>
+                <span className="text-muted-foreground">
+                  {" "}
+                  · {row.parameter} {row.minimum}–{row.maximum} {row.unit}
+                </span>
                 {row.sourceName ? <span className="text-muted-foreground"> · {row.sourceName}</span> : null}
               </li>
             ))}
@@ -118,17 +154,26 @@ export function LocationGasFields({
       {canEdit ? (
         <div className="grid gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">This location</h3>
+            <h3 className="text-sm font-medium">This {placeLabel}</h3>
             <Button type="button" variant="ghost" size="sm" onClick={() => onChange?.([...own, emptyLocationGasDraft()])}>
-              Add parameter
+              Add test
             </Button>
           </div>
           {own.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No parameters on this location yet.</p>
+            <p className="text-sm text-muted-foreground">No tests on this {placeLabel} yet.</p>
           ) : (
             <div className="grid gap-3">
               {own.map((row, index) => (
                 <div key={row.id ?? `new-${index}`} className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-4">
+                  <label className="grid gap-1 text-sm sm:col-span-4">
+                    <span className="font-medium">Name</span>
+                    <input
+                      className={FIELD_CLASS}
+                      value={row.name}
+                      placeholder="Oxygen Testing at storage tank"
+                      onChange={(event) => patch(index, { name: event.target.value })}
+                    />
+                  </label>
                   <label className="grid gap-1 text-sm">
                     <span className="font-medium">Parameter</span>
                     <input
@@ -178,7 +223,7 @@ export function LocationGasFields({
           )}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">Save this location first, then add gas parameters for it on edit.</p>
+        <p className="text-sm text-muted-foreground">Save this {placeLabel} first, then add gas tests for it on edit.</p>
       )}
     </div>
   );

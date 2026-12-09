@@ -40,7 +40,7 @@ export async function insertAssetTarget(
     tenantId: input.tenantId,
     siteId,
     workLocationId,
-    tag: `TAG-${suffix}`,
+    code: `TAG-${suffix}`,
     name: input.name ?? 'Test asset',
     status: 'active',
     createdBy: actor,

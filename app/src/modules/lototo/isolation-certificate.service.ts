@@ -256,7 +256,7 @@ export class IsolationCertificateService {
       .select({
         certificate: isolationCertificates,
         assetName: assets.name,
-        assetTag: assets.tag,
+        assetCode: assets.code,
         locationName: workLocations.name,
       })
       .from(isolationCertificates)

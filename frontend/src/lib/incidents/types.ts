@@ -55,7 +55,7 @@ export type IncidentDetail = {
     machineryId?: string | null;
     assetId?: string | null;
     machinery?: { id: string; name: string; code: string } | null;
-    asset?: { id: string; name: string; tag: string } | null;
+    asset?: { id: string; name: string; code: string } | null;
   }>;
   permits: IncidentPermitLink[];
 };

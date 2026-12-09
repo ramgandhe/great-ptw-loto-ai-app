@@ -674,7 +674,7 @@ async function seedPlaces(db: Database): Promise<void> {
           tenantId: DEMO_TENANT_ID,
           siteId: parent.siteId,
           workLocationId: machine.workstationId,
-          tag: machine.code,
+          code: machine.code,
           name: machine.name,
           description: machine.description,
           ...stamp,

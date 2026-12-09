@@ -2178,7 +2178,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                       };
                     })}
                   />
-                  {asset.tag} — {asset.name}
+                  {asset.code} — {asset.name}
                 </label>
               ))}
             </div>
@@ -3248,7 +3248,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             sites.find((row) => row.id === form.siteId)?.name,
             workLocations.find((row) => row.id === form.workLocationId)?.pathText,
             form.exactSpot,
-            siteAssets.filter((row) => form.assetIds.includes(row.id)).map((row) => `${row.tag} ${row.name}`).join(", "),
+            siteAssets.filter((row) => form.assetIds.includes(row.id)).map((row) => `${row.code} ${row.name}`).join(", "),
           ].filter(Boolean).join(" — ")}
           identity={initialDetail ? identityFromPermit(initialDetail.permit) : { version: 1 }}
         />

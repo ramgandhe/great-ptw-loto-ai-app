@@ -932,6 +932,13 @@
       "when": 1798700000000,
       "tag": "0129_tenant_users_phone",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1798800000000,
+      "tag": "0130_asset_code_gas_name",
+      "breakpoints": true
     }
   ]
 }

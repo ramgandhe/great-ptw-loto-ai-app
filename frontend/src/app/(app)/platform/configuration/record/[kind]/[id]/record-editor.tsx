@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminPage, AdminPageHeader, FIELD_CLASS } from "@/components/layout/admin-page-header";
-import { StringListField } from "@/components/organisation/string-list-field";
+import { emptyHazardDraft, HazardFields, type HazardDraft } from "@/components/organisation/hazard-fields";
 import { Button } from "@/components/ui/button";
 import { AppSelect } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
@@ -23,13 +23,6 @@ const TEXTAREA_CLASS =
 const CODE_PATTERN = String.raw`[A-Za-z0-9][A-Za-z0-9._\-/]*`;
 const DEFAULT_COLOR = "#2563EB";
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
-
-const SEVERITY_OPTIONS = [
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
-  { value: "critical", label: "Critical" },
-];
 
 const KINDS = {
   industry: { noun: "industry", back: "Industries", href: "/platform/configuration?tab=industries" },
@@ -366,35 +359,9 @@ function PpeItemForm({ id, back }: { id: string | null; back: string }) {
   );
 }
 
-type HazardDraft = {
-  code: string;
-  name: string;
-  category: string;
-  severity: string;
-  description: string;
-  risks: string[];
-  consequences: string[];
-  controls: string[];
-  permitTypeCodes: string[];
-  ppeIds: string[];
-};
-
-const EMPTY_HAZARD: HazardDraft = {
-  code: "",
-  name: "",
-  category: "",
-  severity: "medium",
-  description: "",
-  risks: [],
-  consequences: [],
-  controls: [],
-  permitTypeCodes: [],
-  ppeIds: [],
-};
-
 function HazardForm({ id, back }: { id: string | null; back: string }) {
   const router = useRouter();
-  const [form, setForm] = useState<HazardDraft>(EMPTY_HAZARD);
+  const [form, setForm] = useState<HazardDraft>(emptyHazardDraft);
   const [permitTypes, setPermitTypes] = useState<DefaultPermitType[]>([]);
   const [ppe, setPpe] = useState<DefaultPpeItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -465,87 +432,7 @@ function HazardForm({ id, back }: { id: string | null; back: string }) {
   return (
     <form onSubmit={(event) => void save(event)} className="grid max-w-3xl gap-4 sm:grid-cols-2">
       {error ? <div className="sm:col-span-2"><Alert message={error} /></div> : null}
-      <label className="grid gap-1.5 text-sm">
-        <span className="font-medium">Name</span>
-        <input required pattern={NAME_PATTERN} title={NAME_HINT} maxLength={255} className={FIELD_CLASS} value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
-      </label>
-      <label className="grid gap-1.5 text-sm">
-        <span className="font-medium">Code</span>
-        <input required pattern={CODE_PATTERN} maxLength={64} className={`${FIELD_CLASS} font-mono`} value={form.code} onChange={(event) => setForm((prev) => ({ ...prev, code: event.target.value }))} />
-      </label>
-      <label className="grid gap-1.5 text-sm">
-        <span className="font-medium">Category</span>
-        <input required pattern={NAME_PATTERN} title={NAME_HINT} maxLength={255} className={FIELD_CLASS} value={form.category} onChange={(event) => setForm((prev) => ({ ...prev, category: event.target.value }))} />
-      </label>
-      <label className="grid gap-1.5 text-sm">
-        <span className="font-medium">Risk / severity</span>
-        <AppSelect value={form.severity} className={FIELD_CLASS} onChange={(event) => setForm((prev) => ({ ...prev, severity: event.target.value }))}>
-          {SEVERITY_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </AppSelect>
-      </label>
-      <label className="grid gap-1.5 text-sm sm:col-span-2">
-        <span className="font-medium">Description <span className="font-normal text-muted-foreground">(optional)</span></span>
-        <textarea rows={3} className={TEXTAREA_CLASS} value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} />
-      </label>
-      <fieldset className="grid gap-2 sm:col-span-2">
-        <legend className="text-sm font-medium">Associated permit types</legend>
-        <div className="flex flex-wrap gap-2">
-          {permitTypes.map((type) => {
-            const checked = form.permitTypeCodes.includes(type.code);
-            return (
-              <label key={type.id} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() =>
-                    setForm((prev) => ({
-                      ...prev,
-                      permitTypeCodes: checked
-                        ? prev.permitTypeCodes.filter((code) => code !== type.code)
-                        : [...prev.permitTypeCodes, type.code],
-                    }))
-                  }
-                />
-                {type.name}
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
-      <fieldset className="grid gap-2 sm:col-span-2">
-        <legend className="text-sm font-medium">Associated PPE</legend>
-        <div className="flex flex-wrap gap-2">
-          {ppe.map((item) => {
-            const checked = form.ppeIds.includes(item.id);
-            return (
-              <label key={item.id} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() =>
-                    setForm((prev) => ({
-                      ...prev,
-                      ppeIds: checked ? prev.ppeIds.filter((ppeId) => ppeId !== item.id) : [...prev.ppeIds, item.id],
-                    }))
-                  }
-                />
-                {item.name} <span className="text-muted-foreground">{item.code}</span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
-      <div className="sm:col-span-2">
-        <StringListField label="Risks" values={form.risks} addLabel="Add risk" onChange={(risks) => setForm((prev) => ({ ...prev, risks }))} />
-      </div>
-      <div className="sm:col-span-2">
-        <StringListField label="Potential consequences" values={form.consequences} addLabel="Add consequence" onChange={(consequences) => setForm((prev) => ({ ...prev, consequences }))} />
-      </div>
-      <div className="sm:col-span-2">
-        <StringListField label="Controls" values={form.controls} addLabel="Add control" onChange={(controls) => setForm((prev) => ({ ...prev, controls }))} />
-      </div>
+      <HazardFields value={form} onChange={setForm} permitTypes={permitTypes} ppe={ppe} />
       <div className="sm:col-span-2">
         <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
       </div>

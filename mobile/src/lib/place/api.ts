@@ -24,7 +24,7 @@ export type AssetRecord = {
   id: string;
   siteId: string;
   workLocationId: string;
-  tag: string;
+  code: string;
   name: string;
   status: string;
   hazardIds?: string[];

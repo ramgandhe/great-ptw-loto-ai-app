@@ -43,7 +43,7 @@ export type IsolationCertificate = {
   title: string;
   status: string;
   executionMode?: LototoExecutionMode | null;
-  asset: { name: string; tag?: string | null } | null;
+  asset: { name: string; code?: string | null } | null;
   workLocation: { name: string; pathText?: string | null } | null;
   points: IsolationCertificatePoint[];
   sequenceSteps?: Array<{

@@ -522,7 +522,7 @@ export function LototoProcedureEditor({
           return;
         }
         const asset = await placeApi.createAsset({
-          tag: values.code.trim(),
+          code: values.code.trim(),
           name: values.name.trim(),
           workLocationId,
         });
@@ -727,7 +727,7 @@ export function LototoProcedureEditor({
           >
             <option value="">{form.workLocationId ? "None — this procedure is for the location" : "Select a work location first"}</option>
             {locationAssets.map((item) => (
-              <option key={item.id} value={item.id}>{item.tag} — {item.name}</option>
+              <option key={item.id} value={item.id}>{item.code} — {item.name}</option>
             ))}
           </AppSelect>
         </label>
@@ -807,7 +807,7 @@ export function LototoProcedureEditor({
         </label>
         <label className="grid gap-1 text-sm sm:col-span-2">
           <span className="font-medium">Note</span>
-          <textarea className={`${FIELD} min-h-20`} disabled={readOnly} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={selectedAsset ? `${selectedAsset.tag} ${selectedAsset.name}` : "Prerequisites, warnings, or anything the isolator should know before starting"} />
+          <textarea className={`${FIELD} min-h-20`} disabled={readOnly} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={selectedAsset ? `${selectedAsset.code} ${selectedAsset.name}` : "Prerequisites, warnings, or anything the isolator should know before starting"} />
         </label>
       </section>
 
