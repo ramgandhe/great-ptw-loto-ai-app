@@ -97,11 +97,12 @@ export class DefaultAssetTypeDto {
 }
 
 export class DefaultHazardDto {
+  /** Omitted when the form does not ask for a code. The service stores one from the name. */
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(64)
   @Matches(CODE_REGEX, { message: CODE_MESSAGE('code') })
-  code!: string;
+  code?: string;
 
   @IsString()
   @MinLength(1)

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { emptyHazardDraft, HazardFields, type HazardDraft } from "@/components/organisation/hazard-fields";
 import { hazardsApi } from "@/lib/organisation/api";
-import { masterDataApi, type HazardRecord, type MasterDataRecord } from "@/lib/master-data/api";
+import { hazardCategoryApi, masterDataApi, type HazardRecord, type MasterDataRecord } from "@/lib/master-data/api";
 
 /** Link hazards that already exist, or add one with the organisation hazard fields. */
 export function HazardLinks({
@@ -19,6 +19,7 @@ export function HazardLinks({
   const [hazards, setHazards] = useState<HazardRecord[]>([]);
   const [ppe, setPpe] = useState<MasterDataRecord[]>([]);
   const [types, setTypes] = useState<MasterDataRecord[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<HazardDraft>(emptyHazardDraft);
   const [saving, setSaving] = useState(false);
@@ -37,6 +38,10 @@ export function HazardLinks({
     reload();
     masterDataApi.ppe().then(setPpe).catch(() => setPpe([]));
     masterDataApi.permitTypes().then(setTypes).catch(() => setTypes([]));
+    hazardCategoryApi
+      .list()
+      .then((rows) => setCategories(rows.map((row) => row.name)))
+      .catch(() => setCategories([]));
   }, []);
 
   function toggle(id: string) {
@@ -46,8 +51,8 @@ export function HazardLinks({
   async function createHazard(event: React.SyntheticEvent) {
     event.preventDefault();
     event.stopPropagation();
-    if (!draft.name.trim() || !draft.code.trim() || !draft.category.trim()) {
-      setError("Name, code and category are required.");
+    if (!draft.name.trim() || !draft.category.trim()) {
+      setError("Name and category are required.");
       return;
     }
     setSaving(true);
@@ -55,7 +60,6 @@ export function HazardLinks({
     try {
       const created = await hazardsApi.create({
         name: draft.name.trim(),
-        code: draft.code.trim(),
         category: draft.category.trim(),
         description: draft.description.trim() || undefined,
         severity: draft.severity,
@@ -96,14 +100,13 @@ export function HazardLinks({
             <label key={hazard.id} className="flex items-center gap-2 py-1 text-sm">
               <input type="checkbox" checked={hazardIds.includes(hazard.id)} onChange={() => toggle(hazard.id)} />
               <span>{hazard.name}</span>
-              {hazard.code ? <span className="text-muted-foreground">{hazard.code}</span> : null}
             </label>
           ))}
         </div>
       )}
       {adding ? (
         <div className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
-          <HazardFields value={draft} onChange={setDraft} permitTypes={types} ppe={ppe} />
+          <HazardFields value={draft} onChange={setDraft} permitTypes={types} ppe={ppe} categories={categories} />
           {error ? <p className="text-sm text-destructive sm:col-span-2">{error}</p> : null}
           <div>
             <Button type="button" disabled={saving} onClick={(event) => void createHazard(event)}>

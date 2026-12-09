@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { asc, eq, sql } from 'drizzle-orm';
 import { optionalUuid } from '../../common/helpers/optional-uuid';
+import { nextHazardCode as allocateHazardCode } from '../master-data/hazard-code';
 import { throwInUse } from '../../common/http/in-use';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { DATABASE_CONNECTION, Database } from '../../database/database.module';
@@ -357,14 +358,15 @@ export class PlatformDefaultsService {
   }
 
   async createHazard(dto: DefaultHazardDto, user: AuthenticatedUser) {
-    const code = dto.code.trim();
+    const existing = await this.db.select({ code: defaultHazards.code }).from(defaultHazards);
+    const code = dto.code?.trim() || allocateHazardCode(dto.name, existing.map((row) => row.code));
     await this.assertHazardCodeFree(code);
     await this.assertHazardRefs(dto);
     const actor = optionalUuid(user.id) ?? null;
     return this.db.transaction(async (tx) => {
       const [row] = await tx
         .insert(defaultHazards)
-        .values({ ...this.hazardValues(dto, actor), createdBy: actor })
+        .values({ ...this.hazardValues(dto, actor, code), createdBy: actor })
         .returning();
       await this.replaceHazardPpe(tx, row.id, dto.ppeIds ?? [], actor);
       return { ...row, ppeIds: dto.ppeIds ?? [] };
@@ -372,15 +374,15 @@ export class PlatformDefaultsService {
   }
 
   async updateHazard(id: string, dto: DefaultHazardDto, user: AuthenticatedUser) {
-    await this.getHazard(id);
-    const code = dto.code.trim();
+    const current = await this.getHazard(id);
+    const code = dto.code?.trim() || current.code;
     await this.assertHazardCodeFree(code, id);
     await this.assertHazardRefs(dto);
     const actor = optionalUuid(user.id) ?? null;
     return this.db.transaction(async (tx) => {
       const [row] = await tx
         .update(defaultHazards)
-        .set({ ...this.hazardValues(dto, actor), updatedAt: new Date() })
+        .set({ ...this.hazardValues(dto, actor, code), updatedAt: new Date() })
         .where(eq(defaultHazards.id, id))
         .returning();
       await this.replaceHazardPpe(tx, id, dto.ppeIds ?? [], actor);
@@ -394,9 +396,9 @@ export class PlatformDefaultsService {
     return { id, deleted: true };
   }
 
-  private hazardValues(dto: DefaultHazardDto, actor: string | null) {
+  private hazardValues(dto: DefaultHazardDto, actor: string | null, code: string) {
     return {
-      code: dto.code.trim(),
+      code,
       name: dto.name.trim(),
       category: dto.category.trim(),
       severity: dto.severity ?? 'medium',

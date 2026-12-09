@@ -185,7 +185,7 @@ export type DefaultHazard = {
 };
 
 export type DefaultHazardInput = {
-  code: string;
+  code?: string;
   name: string;
   category: string;
   severity: string;

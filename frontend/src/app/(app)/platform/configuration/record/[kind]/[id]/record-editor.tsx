@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminPage, AdminPageHeader, FIELD_CLASS } from "@/components/layout/admin-page-header";
-import { emptyHazardDraft, HazardFields, type HazardDraft } from "@/components/organisation/hazard-fields";
+import { emptyHazardDraft, HAZARD_CATEGORY_OTHERS, HazardFields, type HazardDraft } from "@/components/organisation/hazard-fields";
 import { Button } from "@/components/ui/button";
 import { AppSelect } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
@@ -364,6 +364,7 @@ function HazardForm({ id, back }: { id: string | null; back: string }) {
   const [form, setForm] = useState<HazardDraft>(emptyHazardDraft);
   const [permitTypes, setPermitTypes] = useState<DefaultPermitType[]>([]);
   const [ppe, setPpe] = useState<DefaultPpeItem[]>([]);
+  const [categories, setCategories] = useState<string[]>([HAZARD_CATEGORY_OTHERS]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -372,11 +373,12 @@ function HazardForm({ id, back }: { id: string | null; back: string }) {
     Promise.all([
       platformDefaultsApi.permitTypes(),
       platformDefaultsApi.ppeItems(),
-      id ? platformDefaultsApi.hazards() : Promise.resolve([]),
+      platformDefaultsApi.hazards(),
     ])
       .then(([types, items, hazards]) => {
         setPermitTypes(types);
         setPpe(items);
+        setCategories([...new Set([HAZARD_CATEGORY_OTHERS, ...hazards.map((item) => item.category.trim()).filter(Boolean)])]);
         if (!id) return;
         const row = hazards.find((item) => item.id === id);
         if (!row) {
@@ -384,7 +386,6 @@ function HazardForm({ id, back }: { id: string | null; back: string }) {
           return;
         }
         setForm({
-          code: row.code,
           name: row.name,
           category: row.category,
           severity: row.severity,
@@ -405,7 +406,6 @@ function HazardForm({ id, back }: { id: string | null; back: string }) {
     setSaving(true);
     setError(null);
     const body = {
-      code: form.code.trim(),
       name: form.name.trim(),
       category: form.category.trim(),
       severity: form.severity,
@@ -432,7 +432,7 @@ function HazardForm({ id, back }: { id: string | null; back: string }) {
   return (
     <form onSubmit={(event) => void save(event)} className="grid max-w-3xl gap-4 sm:grid-cols-2">
       {error ? <div className="sm:col-span-2"><Alert message={error} /></div> : null}
-      <HazardFields value={form} onChange={setForm} permitTypes={permitTypes} ppe={ppe} />
+      <HazardFields value={form} onChange={setForm} permitTypes={permitTypes} ppe={ppe} categories={categories} />
       <div className="sm:col-span-2">
         <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
       </div>

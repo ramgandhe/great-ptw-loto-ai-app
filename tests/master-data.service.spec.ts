@@ -92,7 +92,7 @@ describe('Master data services (PUS-70)', () => {
   dbTest('imports the standard hazard catalogue and remaps legacy codes', async () => {
     const tenantId = randomUUID();
     const user = adminUser(tenantId);
-    await hazardService.create({ code: 'FIRE', name: 'Flammable atmosphere', category: 'Fire / Explosion' }, user);
+    await hazardService.create({ code: 'FIRE', name: 'Flammable atmosphere', category: 'Fire and Explosion' }, user);
 
     const first = await hazardService.importDefaults(user);
     expect(first.updated).toBe(1);

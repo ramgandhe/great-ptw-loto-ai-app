@@ -2193,7 +2193,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             label="Hazards"
             options={offeredHazards.map((hazard) => ({
               id: hazard.id,
-              name: hazard.code ? `${hazard.name} (${hazard.code})` : hazard.name,
+              name: hazard.name,
               hint: originLabel(hazardPlan.origin.get(hazard.id)),
             }))}
             selected={hazardRows.map((h) => h.hazardCategoryId)}
@@ -2253,7 +2253,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                 <div>
                   <p className="text-sm font-medium">
                     {name}
-                    {catalogue?.code ? ` (${catalogue.code})` : ""}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {catalogue?.category || "Uncategorised"}

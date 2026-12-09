@@ -420,7 +420,6 @@ export function PermitSummary({
                     <div className="min-w-0 flex-1">
                       <h4 className="font-semibold">
                         {item.customName?.trim() || catalogue?.name || "Hazard"}
-                        {catalogue?.code ? <span className="ml-1 font-mono text-xs font-normal text-muted-foreground">{catalogue.code}</span> : null}
                       </h4>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {item.customName?.trim() ? "Added for this permit" : catalogue?.category || "Uncategorised"}

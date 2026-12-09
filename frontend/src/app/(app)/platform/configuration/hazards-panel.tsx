@@ -54,7 +54,6 @@ export function HazardsPanel() {
           <table className="min-w-full text-sm">
             <thead className="table-tone text-left text-xs">
               <tr className="border-b border-border">
-                <th className="px-4 py-2.5 font-medium">Code</th>
                 <th className="px-4 py-2.5 font-medium">Name</th>
                 <th className="px-4 py-2.5 font-medium">Category</th>
                 <th className="px-4 py-2.5 text-right font-medium">
@@ -65,7 +64,6 @@ export function HazardsPanel() {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} className="row-hover border-t border-border first:border-t-0">
-                  <td className="px-4 py-3 font-mono text-xs">{row.code}</td>
                   <td className="px-4 py-3 font-medium">{row.name}</td>
                   <td className="px-4 py-3 text-muted-foreground">{row.category}</td>
                   <td className="px-4 py-3">

@@ -4,7 +4,7 @@ import { Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { MASTER_DATA_READ_ROLES, MASTER_DATA_WRITE_ROLES } from './master-data.constants';
-import { CreateHazardDto } from './dto/create-hazard.dto';
+import { CreateHazardDto, HazardCategoryNameDto } from './dto/create-hazard.dto';
 import { DecideHazardRequestDto } from './dto/decide-hazard-request.dto';
 import { HazardService } from './hazard.service';
 
@@ -70,5 +70,42 @@ export class HazardController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.hazardService.remove(id, user, force);
+  }
+}
+
+@Controller('hazard-category-names')
+export class HazardCategoryNameController {
+  constructor(private readonly hazardService: HazardService) {}
+
+  @Roles(...MASTER_DATA_READ_ROLES)
+  @Get()
+  list(@CurrentUser() user: AuthenticatedUser) {
+    return this.hazardService.listCategoryNames(user);
+  }
+
+  @Roles(...MASTER_DATA_WRITE_ROLES)
+  @Post()
+  create(@Body() body: HazardCategoryNameDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.hazardService.createCategoryName(body.name, user);
+  }
+
+  @Roles(...MASTER_DATA_WRITE_ROLES)
+  @Patch(':id')
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: HazardCategoryNameDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.hazardService.updateCategoryName(id, body.name, user);
+  }
+
+  @Roles(...MASTER_DATA_WRITE_ROLES)
+  @Delete(':id')
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @ForceQuery() force: boolean,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.hazardService.deleteCategoryName(id, user, force);
   }
 }

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { randomUUID } from 'crypto';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
+import { throwInUse } from '../../common/http/in-use';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { DATABASE_CONNECTION, Database } from '../../database/database.module';
 import {
@@ -8,6 +8,7 @@ import {
   assets,
   hazardCatalogueRequests,
   hazardCategories,
+  hazardCategoryNames,
   hazardPpe,
   permitHazards,
   permitTypes,
@@ -24,10 +25,16 @@ import { DecideHazardRequestDto } from './dto/decide-hazard-request.dto';
 import { MasterDataCacheService } from './master-data-cache.service';
 import { MasterDataLogService } from './master-data-log.service';
 import { ensureDefaultHazards } from './default-hazards';
+import { nextHazardCode as allocateHazardCode } from './hazard-code';
+import { ensureHazardCategoryNames, HAZARD_CATEGORY_OTHERS } from './hazard-category-names';
 import { ReferenceIntegrityService } from './reference-integrity.service';
 
 function trimLines(values?: string[]): string[] {
   return (values ?? []).map((value) => value.trim()).filter(Boolean);
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('unique');
 }
 
 @Injectable()
@@ -41,17 +48,109 @@ export class HazardService {
     @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
+  async listCategoryNames(user: AuthenticatedUser) {
+    const tenantId = this.referenceIntegrity.requireTenant(user);
+    await ensureHazardCategoryNames(this.db, tenantId, user.id);
+    return this.db
+      .select()
+      .from(hazardCategoryNames)
+      .where(and(eq(hazardCategoryNames.tenantId, tenantId), ne(hazardCategoryNames.status, 'archived')))
+      .orderBy(asc(hazardCategoryNames.name));
+  }
+
+  async createCategoryName(name: string, user: AuthenticatedUser) {
+    const tenantId = this.referenceIntegrity.requireTenant(user);
+    const trimmed = name.trim();
+    if (!trimmed) throw new ConflictException('Category name is required');
+    try {
+      const [row] = await this.db
+        .insert(hazardCategoryNames)
+        .values({ tenantId, name: trimmed, createdBy: user.id, updatedBy: user.id })
+        .returning();
+      return row;
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException('This category already exists');
+      throw error;
+    }
+  }
+
+  async updateCategoryName(id: string, name: string, user: AuthenticatedUser) {
+    const tenantId = this.referenceIntegrity.requireTenant(user);
+    const trimmed = name.trim();
+    if (!trimmed) throw new ConflictException('Category name is required');
+    const [current] = await this.db
+      .select()
+      .from(hazardCategoryNames)
+      .where(and(eq(hazardCategoryNames.id, id), eq(hazardCategoryNames.tenantId, tenantId)));
+    if (!current) throw new NotFoundException('Category not found');
+    if (current.name === HAZARD_CATEGORY_OTHERS && trimmed !== HAZARD_CATEGORY_OTHERS) {
+      throw new ConflictException('Others stays on the list');
+    }
+    try {
+      const [row] = await this.db
+        .update(hazardCategoryNames)
+        .set({ name: trimmed, updatedBy: user.id, updatedAt: new Date() })
+        .where(and(eq(hazardCategoryNames.id, id), eq(hazardCategoryNames.tenantId, tenantId)))
+        .returning();
+      if (current.name !== trimmed) {
+        await this.db
+          .update(hazardCategories)
+          .set({ category: trimmed, updatedAt: new Date() })
+          .where(and(eq(hazardCategories.tenantId, tenantId), eq(hazardCategories.category, current.name)));
+        await this.cacheService.invalidate(tenantId, 'hazards-v2');
+      }
+      return row;
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException('This category already exists');
+      throw error;
+    }
+  }
+
+  async deleteCategoryName(id: string, user: AuthenticatedUser, force = false) {
+    const tenantId = this.referenceIntegrity.requireTenant(user);
+    const [current] = await this.db
+      .select()
+      .from(hazardCategoryNames)
+      .where(and(eq(hazardCategoryNames.id, id), eq(hazardCategoryNames.tenantId, tenantId)));
+    if (!current) throw new NotFoundException('Category not found');
+    if (current.name === HAZARD_CATEGORY_OTHERS) {
+      throw new ConflictException('Others stays on the list');
+    }
+    const used = await this.db
+      .select({ name: hazardCategories.name })
+      .from(hazardCategories)
+      .where(and(eq(hazardCategories.tenantId, tenantId), eq(hazardCategories.category, current.name)))
+      .limit(8);
+    if (used.length > 0 && !force) {
+      throwInUse(used.map((row) => `${row.name} uses this category`));
+    }
+    if (force) {
+      await this.db
+        .update(hazardCategories)
+        .set({ category: HAZARD_CATEGORY_OTHERS, updatedAt: new Date() })
+        .where(and(eq(hazardCategories.tenantId, tenantId), eq(hazardCategories.category, current.name)));
+      await this.cacheService.invalidate(tenantId, 'hazards-v2');
+    }
+    await this.db
+      .delete(hazardCategoryNames)
+      .where(and(eq(hazardCategoryNames.id, id), eq(hazardCategoryNames.tenantId, tenantId)));
+    return { deleted: true };
+  }
+
   async create(dto: CreateHazardDto, user: AuthenticatedUser) {
     const tenantId = this.referenceIntegrity.requireTenant(user);
+    const category = await this.requireCategoryName(tenantId, dto.category, user.id);
+    const name = dto.name.trim();
+    const code = dto.code?.trim() || (await this.nextHazardCode(tenantId, name));
 
     try {
       const [row] = await this.db
         .insert(hazardCategories)
         .values({
           tenantId,
-          code: dto.code.trim(),
-          name: dto.name.trim(),
-          category: dto.category.trim(),
+          code,
+          name,
+          category,
           description: dto.description,
           severity: dto.severity ?? 'medium',
           consequences: trimLines(dto.consequences),
@@ -68,9 +167,7 @@ export class HazardService {
       await this.afterMutation(tenantId, user, 'hazard.created', row.id);
       return { ...row, ppeIds: dto.ppeIds ?? [] };
     } catch (error) {
-      if (error instanceof Error && error.message.includes('unique')) {
-        throw new ConflictException(`Hazard code '${dto.code}' already exists`);
-      }
+      if (isUniqueViolation(error)) throw new ConflictException('A hazard with this code already exists');
       throw error;
     }
   }
@@ -80,9 +177,11 @@ export class HazardService {
     const [row] = await this.db
       .update(hazardCategories)
       .set({
-        ...(dto.code !== undefined ? { code: dto.code.trim() } : {}),
+        ...(dto.code !== undefined && dto.code.trim() ? { code: dto.code.trim() } : {}),
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-        ...(dto.category !== undefined ? { category: dto.category.trim() } : {}),
+        ...(dto.category !== undefined
+          ? { category: await this.requireCategoryName(tenantId, dto.category, user.id) }
+          : {}),
         ...(dto.description !== undefined ? { description: dto.description } : {}),
         ...(dto.severity !== undefined ? { severity: dto.severity } : {}),
         ...(dto.consequences !== undefined ? { consequences: trimLines(dto.consequences) } : {}),
@@ -162,6 +261,26 @@ export class HazardService {
 
     await this.afterMutation(tenantId, user, 'hazard.deleted', id);
     return row;
+  }
+
+  private async requireCategoryName(tenantId: string, category: string, actorId: string) {
+    const name = category.trim();
+    if (!name) throw new BadRequestException('Choose a category');
+    await ensureHazardCategoryNames(this.db, tenantId, actorId);
+    const [row] = await this.db
+      .select({ name: hazardCategoryNames.name })
+      .from(hazardCategoryNames)
+      .where(and(eq(hazardCategoryNames.tenantId, tenantId), eq(hazardCategoryNames.name, name)));
+    if (!row) throw new BadRequestException('Choose a category from the list');
+    return row.name;
+  }
+
+  private async nextHazardCode(tenantId: string, name: string) {
+    const rows = await this.db
+      .select({ code: hazardCategories.code })
+      .from(hazardCategories)
+      .where(eq(hazardCategories.tenantId, tenantId));
+    return allocateHazardCode(name, rows.map((row) => row.code));
   }
 
   private async ppeIdsFor(tenantId: string, hazardIds: string[]) {
@@ -346,17 +465,10 @@ export class HazardService {
       }
     }
 
-    const slug = dto.name
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 40) || 'hazard';
     const created = await this.create(
       {
         name: dto.name.trim(),
-        code: `${slug}-${randomUUID().slice(0, 8)}`,
-        category: 'Custom',
+        category: HAZARD_CATEGORY_OTHERS,
         description: dto.description?.trim() || undefined,
         severity: 'medium',
         consequences,

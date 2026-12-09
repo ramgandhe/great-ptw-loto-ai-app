@@ -8,6 +8,7 @@ import {
   hazardPpe,
   ppeCatalogue,
 } from '../../database/schema';
+import { ensureHazardCategoryNames } from './hazard-category-names';
 
 export function splitEmbeddedRisks(description: string | null | undefined): {
   description: string | null;
@@ -881,6 +882,7 @@ export async function ensureDefaultHazards(
   tenantId: string,
   actorId: string,
 ): Promise<{ created: number; updated: number }> {
+  await ensureHazardCategoryNames(db, tenantId, actorId);
   const catalogue = await db.select().from(defaultHazards);
   const existing = await db.select().from(hazardCategories).where(eq(hazardCategories.tenantId, tenantId));
   let created = 0;

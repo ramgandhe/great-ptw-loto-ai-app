@@ -10,12 +10,15 @@ export function StringListField({
   disabled,
   onChange,
   addLabel,
+  fullWidth = false,
 }: {
   label: string;
   values: string[];
   disabled?: boolean;
   onChange: (next: string[]) => void;
   addLabel: string;
+  /** The line fills the row. The add button stays only as wide as its label. */
+  fullWidth?: boolean;
 }) {
   const rows = values.length ? values : [""];
   return (
@@ -24,7 +27,7 @@ export function StringListField({
       {rows.map((value, index) => (
         <div key={index} className="flex gap-2">
           <input
-            className={FIELD_CLASS}
+            className={fullWidth ? `${FIELD_CLASS} min-w-0 flex-1` : FIELD_CLASS}
             value={value}
             disabled={disabled}
             onChange={(event) => {
@@ -47,7 +50,7 @@ export function StringListField({
         </div>
       ))}
       {disabled ? null : (
-        <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, ""])}>
+        <Button type="button" variant="outline" size="sm" className={fullWidth ? "w-fit" : undefined} onClick={() => onChange([...rows, ""])}>
           <Plus className="size-4" /> {addLabel}
         </Button>
       )}

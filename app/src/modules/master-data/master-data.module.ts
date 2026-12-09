@@ -6,7 +6,7 @@ import {
   PpeConfigurationAliasController,
   SafetyChecklistAliasController,
 } from './master-data-alias.controller';
-import { HazardController } from './hazard.controller';
+import { HazardCategoryNameController, HazardController } from './hazard.controller';
 import { HazardService } from './hazard.service';
 import { ImportController } from './import.controller';
 import { ImportJobsService } from './import-jobs.service';
@@ -35,6 +35,7 @@ import { WorkstationService } from './workstation.service';
     WorkstationController,
     MachineryController,
     HazardController,
+    HazardCategoryNameController,
     ChecklistController,
     ImportController,
     PpeConfigurationAliasController,

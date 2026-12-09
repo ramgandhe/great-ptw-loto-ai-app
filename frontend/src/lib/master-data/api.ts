@@ -128,3 +128,15 @@ export const gasTestingApi = {
   remove: (id: string, force = false) =>
     fetchApi<GasTestingRecord>(`/gas-testing/${id}${forceQuery(force)}`, { method: "DELETE" }),
 };
+
+export type HazardCategoryName = { id: string; name: string };
+
+export const hazardCategoryApi = {
+  list: () => fetchApi<HazardCategoryName[]>("/hazard-category-names"),
+  create: (name: string) =>
+    fetchApi<HazardCategoryName>("/hazard-category-names", { method: "POST", body: JSON.stringify({ name }) }),
+  update: (id: string, name: string) =>
+    fetchApi<HazardCategoryName>(`/hazard-category-names/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+  remove: (id: string, force = false) =>
+    fetchApi<void>(`/hazard-category-names/${id}${forceQuery(force)}`, { method: "DELETE" }),
+};

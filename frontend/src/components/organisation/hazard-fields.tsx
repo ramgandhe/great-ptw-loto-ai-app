@@ -3,7 +3,9 @@
 import { AppSelect } from "@/components/ui/select";
 import { FIELD_CLASS } from "@/components/layout/admin-page-header";
 import { StringListField } from "@/components/organisation/string-list-field";
-import { CODE_HINT, CODE_PATTERN, NAME_HINT, NAME_PATTERN } from "@/lib/validation";
+import { NAME_HINT, NAME_PATTERN } from "@/lib/validation";
+
+export const HAZARD_CATEGORY_OTHERS = "Others";
 
 const SEVERITIES = [
   { value: "low", label: "Low" },
@@ -14,7 +16,6 @@ const SEVERITIES = [
 
 export type HazardDraft = {
   name: string;
-  code: string;
   category: string;
   description: string;
   severity: string;
@@ -28,8 +29,7 @@ export type HazardDraft = {
 export function emptyHazardDraft(): HazardDraft {
   return {
     name: "",
-    code: "",
-    category: "",
+    category: HAZARD_CATEGORY_OTHERS,
     description: "",
     severity: "medium",
     risks: [""],
@@ -48,15 +48,20 @@ export function HazardFields({
   onChange,
   permitTypes,
   ppe,
+  categories,
   autoFocus = false,
 }: {
   value: HazardDraft;
   onChange: (next: HazardDraft) => void;
   permitTypes: NamedOption[];
   ppe: NamedOption[];
+  categories: string[];
   autoFocus?: boolean;
 }) {
   const types = permitTypes.filter((type) => type.code?.trim());
+  const categoryOptions = [...new Set([value.category, ...categories].map((name) => name.trim()).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b),
+  );
 
   return (
     <>
@@ -74,28 +79,19 @@ export function HazardFields({
         />
       </label>
       <label className="grid gap-1.5 text-sm">
-        <span className="font-medium">Code</span>
-        <input
-          required
-          pattern={CODE_PATTERN}
-          title={CODE_HINT}
-          maxLength={64}
-          className={`${FIELD_CLASS} font-mono`}
-          value={value.code}
-          onChange={(event) => onChange({ ...value, code: event.target.value })}
-        />
-      </label>
-      <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Category</span>
-        <input
+        <AppSelect
           required
-          pattern={NAME_PATTERN}
-          title={NAME_HINT}
-          maxLength={255}
           className={FIELD_CLASS}
           value={value.category}
           onChange={(event) => onChange({ ...value, category: event.target.value })}
-        />
+        >
+          {categoryOptions.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </AppSelect>
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Risk / severity</span>
@@ -119,18 +115,19 @@ export function HazardFields({
         />
       </label>
       <div className="sm:col-span-2">
-        <StringListField label="Risks" values={value.risks} addLabel="Add risk" onChange={(risks) => onChange({ ...value, risks })} />
+        <StringListField fullWidth label="Risks" values={value.risks} addLabel="Add risk" onChange={(risks) => onChange({ ...value, risks })} />
       </div>
       <div className="sm:col-span-2">
         <StringListField
           label="Potential consequences"
           values={value.consequences}
+          fullWidth
           addLabel="Add consequence"
           onChange={(consequences) => onChange({ ...value, consequences })}
         />
       </div>
       <div className="sm:col-span-2">
-        <StringListField label="Controls" values={value.controls} addLabel="Add control" onChange={(controls) => onChange({ ...value, controls })} />
+        <StringListField fullWidth label="Controls" values={value.controls} addLabel="Add control" onChange={(controls) => onChange({ ...value, controls })} />
       </div>
       <fieldset className="grid gap-2 sm:col-span-2">
         <legend className="text-sm font-medium">Associated permit types</legend>

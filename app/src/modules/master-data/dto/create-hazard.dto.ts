@@ -6,14 +6,24 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   MinLength,
 } from 'class-validator';
 import { HAZARD_SEVERITIES } from '../master-data.constants';
 
-export class CreateHazardDto {
+export class HazardCategoryNameDto {
   @IsString()
   @MinLength(1)
-  code!: string;
+  @MaxLength(255)
+  name!: string;
+}
+
+export class CreateHazardDto {
+  /** Omitted on the organisation form. The service stores a code from the name. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  code?: string;
 
   @IsString()
   @MinLength(1)

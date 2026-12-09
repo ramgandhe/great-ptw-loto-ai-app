@@ -156,6 +156,21 @@ export const gasTestingCatalogue = pgTable(
   ],
 );
 
+/** Names a hazard can be filed under. The hazard row stores the chosen name. */
+export const hazardCategoryNames = pgTable(
+  'hazard_category_names',
+  {
+    ...auditColumns,
+    tenantId: uuid('tenant_id').notNull(),
+    name: varchar('name', { length: 255 }).notNull(),
+    status: varchar('status', { length: 32 }).notNull().default('active'),
+  },
+  (table) => [
+    uniqueIndex('hazard_category_names_tenant_name_unique').on(table.tenantId, sql`lower(${table.name})`),
+    index('hazard_category_names_tenant_id_idx').on(table.tenantId),
+  ],
+);
+
 export const hazardCategories = pgTable(
   'hazard_categories',
   {

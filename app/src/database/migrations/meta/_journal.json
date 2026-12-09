@@ -939,6 +939,13 @@
       "when": 1798800000000,
       "tag": "0130_asset_code_gas_name",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1798900000000,
+      "tag": "0131_hazard_category_names",
+      "breakpoints": true
     }
   ]
 }
