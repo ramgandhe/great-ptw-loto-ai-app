@@ -1,9 +1,11 @@
 import { IsBoolean, IsObject, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 
 export class CreatePermitTypeDto {
+  /** Omitted on the organisation form. The service stores a code from the name. */
+  @IsOptional()
   @IsString()
   @MinLength(1)
-  code!: string;
+  code?: string;
 
   @IsString()
   @MinLength(1)

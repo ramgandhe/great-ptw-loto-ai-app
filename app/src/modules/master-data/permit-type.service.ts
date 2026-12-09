@@ -9,6 +9,7 @@ import { UpdatePermitTypeDto } from './dto/update-permit-type.dto';
 import { MasterDataCacheService } from './master-data-cache.service';
 import { MasterDataLogService } from './master-data-log.service';
 import { ensureDefaultPermitTypes } from './default-permit-types';
+import { locationCodeFromName, nextUniqueCode } from '../place/place-rules';
 import { ReferenceIntegrityService } from './reference-integrity.service';
 
 @Injectable()
@@ -23,13 +24,14 @@ export class PermitTypeService {
 
   async create(dto: CreatePermitTypeDto, user: AuthenticatedUser) {
     const tenantId = this.referenceIntegrity.requireTenant(user);
+    const code = await this.nextCode(tenantId, dto.name, dto.code);
 
     try {
       const [row] = await this.db
         .insert(permitTypes)
         .values({
           tenantId,
-          code: dto.code.trim(),
+          code,
           name: dto.name.trim(),
           description: dto.description,
           color: dto.color ? dto.color.toUpperCase() : null,
@@ -45,7 +47,7 @@ export class PermitTypeService {
       return row;
     } catch (error) {
       if (this.isUniqueViolation(error)) {
-        throw new ConflictException(`Permit type code '${dto.code}' already exists`);
+        throw new ConflictException(`Permit type code '${code}' already exists`);
       }
       throw error;
     }
@@ -158,6 +160,23 @@ export class PermitTypeService {
       entityType: 'permit_type',
       entityId,
     });
+  }
+
+  private async nextCode(tenantId: string, name: string, requested?: string) {
+    const trimmed = requested?.trim() ?? '';
+    const fromName = locationCodeFromName(name);
+    const generating = !trimmed || trimmed.toUpperCase() === fromName;
+    const rows = await this.db
+      .select({ code: permitTypes.code })
+      .from(permitTypes)
+      .where(eq(permitTypes.tenantId, tenantId));
+    const taken = new Set(rows.map((row) => row.code));
+    if (!generating) {
+      const clash = [...taken].some((code) => code.toLowerCase() === trimmed.toLowerCase());
+      if (clash) throw new ConflictException(`Permit type code '${trimmed}' already exists`);
+      return trimmed;
+    }
+    return nextUniqueCode(name, taken);
   }
 
   private isUniqueViolation(error: unknown): boolean {

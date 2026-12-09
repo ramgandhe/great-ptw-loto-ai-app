@@ -84,6 +84,10 @@ export type PermitTemplateInput = Partial<Pick<PermitTemplate, "name" | "code" |
   config?: TemplateConfig;
 };
 
+export function templatesForPermitType(templates: PermitTemplate[], permitTypeId: string): PermitTemplate[] {
+  return templates.filter((template) => template.appliesToAllTypes || template.permitTypeIds.includes(permitTypeId));
+}
+
 export const KIND_LABEL: Record<TemplateKind, string> = { permit: "Permit form", "check-sheet": "Check sheet" };
 
 export const permitTemplatesApi = {

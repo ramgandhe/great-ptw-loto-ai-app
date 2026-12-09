@@ -24,7 +24,7 @@ export type HazardRecord = MasterDataRecord & {
 export const masterDataApi = {
   permitTypes: () => fetchApi<MasterDataRecord[]>("/permit-types"),
   createPermitType: (payload: {
-    code: string;
+    code?: string;
     name: string;
     description?: string;
     color?: string;
