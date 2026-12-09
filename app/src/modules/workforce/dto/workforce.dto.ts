@@ -1,4 +1,5 @@
 import {
+  ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsDateString,
@@ -124,6 +125,18 @@ export class CreateTenantUserDto {
   @IsOptional()
   @IsString()
   workLocationId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  workLocationIds?: string[];
+
+  @IsOptional()
+  @ValidateIf((_, value) => typeof value === 'string' && value.trim().length > 0)
+  @IsString()
+  @Matches(PHONE_REGEX, { message: PHONE_MESSAGE })
+  phone?: string | null;
 }
 
 export class UpdateTenantUserDto {
@@ -141,4 +154,16 @@ export class UpdateTenantUserDto {
   @IsOptional()
   @IsString()
   workLocationId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  workLocationIds?: string[];
+
+  @IsOptional()
+  @ValidateIf((_, value) => typeof value === 'string' && value.trim().length > 0)
+  @IsString()
+  @Matches(PHONE_REGEX, { message: PHONE_MESSAGE })
+  phone?: string | null;
 }

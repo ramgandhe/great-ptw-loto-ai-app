@@ -34,6 +34,8 @@ export type TenantUser = {
   roles: string[];
   departmentId?: string | null;
   workLocationId?: string | null;
+  workLocationIds?: string[];
+  phone?: string | null;
   executorKind?: "internal" | "contractor" | "agency";
   temporaryPassword?: string | null;
   emailSent?: boolean;

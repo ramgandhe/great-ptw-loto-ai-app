@@ -1,273 +1,58 @@
 "use client";
 
-import { inUse } from "@/components/organisation/org-status-badge";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { ApiError } from "@/lib/api";
-import { sitesApi } from "@/lib/organisation/api";
-import { placeApi } from "@/lib/place/api";
-import {
-  createTenantUser,
-  listTenantUsers,
-} from "@/lib/workforce/api";
-import type { CreatedTenantUser, TenantUser } from "@/lib/workforce/types";
-import { useAuthProfile } from "@/lib/auth/auth-profile-context";
-import { ASSIGNABLE_ROLES, rolesAssignableBy } from "@/lib/form-options";
+import { loadSiteNamesByUser, userSeesAllWorkLocations } from "@/components/workforce/work-location-assign";
+import { listTenantUsers } from "@/lib/workforce/api";
+import type { TenantUser } from "@/lib/workforce/types";
 import { formatRoleLabel } from "@/lib/auth/rbac";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
 import { RowActions } from "@/components/ui/row-actions";
 import { OrgStatusBadge } from "@/components/organisation/org-status-badge";
-import { copyText } from "@/lib/utils";
-import { NAME_HINT, NAME_PATTERN } from "@/lib/validation";
-import {
-  AdminPage,
-  AdminPageHeader,
-  FIELD_CLASS,
-} from "@/components/layout/admin-page-header";
+import { AdminPage, AdminPageHeader } from "@/components/layout/admin-page-header";
 
 export default function UserRolesPage() {
   const router = useRouter();
-  const { roles: actorRoles } = useAuthProfile();
-  const assignableRoles = ASSIGNABLE_ROLES.filter((option) =>
-    rolesAssignableBy(actorRoles).includes(option.value),
-  );
   const [users, setUsers] = useState<TenantUser[]>([]);
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    roles: [] as string[],
-  });
-  const [formOpen, setFormOpen] = useState(false);
-  const [created, setCreated] = useState<CreatedTenantUser | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [sitesByUser, setSitesByUser] = useState<Record<string, string[]>>({});
-
-  function loadUsers() {
-    return listTenantUsers()
-      .then(setUsers)
-      .catch((err) =>
-        setError(
-          err instanceof ApiError ? err.message : "Failed to load users",
-        ),
-      );
-  }
+  const [sitesError, setSitesError] = useState<string | null>(null);
 
   useEffect(() => {
-    loadUsers().finally(() => setLoading(false));
-    sitesApi
-      .list()
-      .then(async (sites) => {
-        const groups = await Promise.all(
-          sites.filter(inUse).map(async (site) => ({
-            name: site.name,
-            members: await placeApi.listMembers(site.id).catch(() => []),
-          })),
-        );
-        const next: Record<string, string[]> = {};
-        for (const group of groups) {
-          for (const member of group.members) {
-            (next[member.userId] ??= []).push(group.name);
-          }
-        }
-        setSitesByUser(next);
-      })
-      .catch(() => setSitesByUser({}));
+    listTenantUsers()
+      .then(setUsers)
+      .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load users"))
+      .finally(() => setLoading(false));
+    loadSiteNamesByUser()
+      .then(setSitesByUser)
+      .catch((err) => setSitesError(err instanceof ApiError ? err.message : "Failed to load sites"));
   }, []);
-
-  function toggleFormRole(role: string) {
-    setForm((prev) => ({
-      ...prev,
-      roles: prev.roles.includes(role)
-        ? prev.roles.filter((entry) => entry !== role)
-        : [...prev.roles, role],
-    }));
-  }
-
-  async function handleCreate(event: React.FormEvent) {
-    event.preventDefault();
-    if (form.roles.length === 0) {
-      setError("Select at least one role");
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    setCreated(null);
-    try {
-      const result = await createTenantUser({
-        name: form.name.trim(),
-        email: form.email.trim(),
-        roles: form.roles,
-      });
-      setCreated(result);
-      toast(
-        `${result.name} added as ${(result.roles ?? [result.role]).map(formatRoleLabel).join(", ")}`,
-      );
-      setForm({ name: "", email: "", roles: [] });
-      setFormOpen(false);
-      await loadUsers();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to create user");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   return (
     <AdminPage>
       <AdminPageHeader
         title="Users and roles"
-        description="Add people with a name, email and login role. They get a set-password email; you can copy the temporary password until they set their own."
+        description="People who can sign in, with a login role. They get a set-password email; you can copy the temporary password until they set their own."
         action={
-          !formOpen ? (
-            <Button
-              type="button"
-              size="lg"
-              onClick={() => {
-                setCreated(null);
-                setFormOpen(true);
-              }}
-            >
-              <Plus aria-hidden />
-              Add user
-            </Button>
-          ) : null
+          <Button type="button" size="lg" onClick={() => router.push("/workforce/roles/new")}>
+            <Plus aria-hidden />
+            Add user
+          </Button>
         }
       />
 
       {error ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-        >
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
       ) : null}
-
-      {created ? (
-        <div
-          role="status"
-          className={`rounded-xl border bg-card p-5 text-sm ${
-            created.emailSent
-              ? "border-(--status-success)/40"
-              : "border-destructive/30"
-          }`}
-        >
-          <p className="font-semibold">
-            {created.emailSent ? "User created" : "User created, but the email could not be sent"}
-          </p>
-          <p className="mt-2 text-muted-foreground">{created.signInHint}</p>
-          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div>
-              <dt className="text-muted-foreground">Name</dt>
-              <dd className="font-medium">{created.name}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Email</dt>
-              <dd className="font-medium">{created.email}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Role</dt>
-              <dd className="font-medium">
-                {(created.roles ?? [created.role])
-                  .map(formatRoleLabel)
-                  .join(", ")}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Temporary password</dt>
-              <dd className="flex items-center gap-2">
-                <span className="font-mono">{created.temporaryPassword}</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    void copyText(created.temporaryPassword).then((ok) =>
-                      toast(
-                        ok
-                          ? "Temporary password copied"
-                          : "Copy failed: select the password and copy it",
-                        ok ? "success" : "error",
-                      ),
-                    )
-                  }
-                >
-                  Copy
-                </Button>
-              </dd>
-            </div>
-          </dl>
+      {sitesError ? (
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {sitesError}
         </div>
-      ) : null}
-
-      {formOpen ? (
-        <form
-          onSubmit={handleCreate}
-          className="reveal-in grid gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2"
-        >
-          <h2 className="font-semibold sm:col-span-2">New user</h2>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Name</span>
-            <input
-              required
-              pattern={NAME_PATTERN}
-              title={NAME_HINT}
-              maxLength={255}
-              value={form.name}
-              className={FIELD_CLASS}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, name: e.target.value }))
-              }
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Email</span>
-            <input
-              required
-              type="email"
-              value={form.email}
-              className={FIELD_CLASS}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, email: e.target.value }))
-              }
-            />
-          </label>
-          <fieldset className="grid gap-1.5 text-sm sm:col-span-2">
-            <legend className="font-medium">Roles</legend>
-            <p className="text-muted-foreground">
-              A person can hold more than one role, for example Permit receiver
-              and Permit operator.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              {assignableRoles.map((option) => (
-                <label key={option.value} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={form.roles.includes(option.value)}
-                    onChange={() => toggleFormRole(option.value)}
-                  />
-                  {option.label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <div className="flex flex-wrap gap-2 sm:col-span-2">
-            <Button type="submit" disabled={saving || form.roles.length === 0}>
-              {saving ? "Adding…" : "Add user"}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setFormOpen(false)}
-            >
-              Cancel
-            </Button>
-          </div>
-        </form>
       ) : null}
 
       {loading ? (
@@ -275,9 +60,7 @@ export default function UserRolesPage() {
       ) : users.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-5 py-10 text-center">
           <p className="font-medium">No users yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Add the first user so they can sign in.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">Add the first user so they can sign in.</p>
         </div>
       ) : (
         <div className="table-box">
@@ -295,27 +78,29 @@ export default function UserRolesPage() {
             </thead>
             <tbody>
               {users.map((user) => (
-                  <tr key={user.id} className="row-hover border-t border-border first:border-t-0">
-                    <td className="px-4 py-3">
-                      <span className="block font-medium">
-                        {user.name || [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">{user.email ?? user.username}</span>
-                    </td>
-                    <td className="px-4 py-3">{user.roles.map(formatRoleLabel).join(", ")}</td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {user.roles.some((role) => role === "tenant-owner" || role === "tenant-admin" || role === "org-admin" || role === "platform-admin")
-                        ? "All sites"
+                <tr key={user.id} className="row-hover border-t border-border first:border-t-0">
+                  <td className="px-4 py-3">
+                    <span className="block font-medium">
+                      {user.name || [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">{user.email ?? user.username}</span>
+                  </td>
+                  <td className="px-4 py-3">{user.roles.map(formatRoleLabel).join(", ")}</td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    {userSeesAllWorkLocations(user.roles)
+                      ? "All sites"
+                      : sitesError
+                        ? "—"
                         : sitesByUser[user.id]?.join(", ") || "No sites"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <OrgStatusBadge status={user.enabled ? "active" : "disabled"} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <RowActions actions={[{ label: "View", onClick: () => router.push(`/workforce/roles/${user.id}`) }]} />
-                    </td>
-                  </tr>
-                ))}
+                  </td>
+                  <td className="px-4 py-3">
+                    <OrgStatusBadge status={user.enabled ? "active" : "disabled"} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <RowActions actions={[{ label: "View", onClick: () => router.push(`/workforce/roles/${user.id}`) }]} />
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

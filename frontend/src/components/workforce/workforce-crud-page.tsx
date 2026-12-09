@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { RowActions } from "@/components/ui/row-actions";
 import { toast } from "@/components/ui/toast";
 import { AdminPage, AdminPageHeader } from "@/components/layout/admin-page-header";
+import { PhoneInput } from "@/components/workforce/phone-input";
 import { NAME_HINT, NAME_PATTERN, PHONE_COUNTRIES, splitPhone } from "@/lib/validation";
 import { copyText } from "@/lib/utils";
 import { formatDate } from "@/lib/format";
@@ -43,35 +44,6 @@ function emptyForm(fields: EntityField[]) {
 const INPUT_CLASS =
   "h-11 rounded-lg border border-border bg-background px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 user-invalid:border-destructive";
 const isDate = (key: string) => key.endsWith("Date");
-
-/** Country code plus a national number of the right length; stored as "+91 9876543210". */
-function PhoneInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const { code, number } = splitPhone(value);
-  const digits = PHONE_COUNTRIES.find((c) => c.code === code)?.digits ?? 10;
-  return (
-    <span className="flex gap-2">
-      <AppSelect aria-label="Country code" value={code} className={`${INPUT_CLASS} w-36 px-2`} onChange={(e) => onChange(`${e.target.value} ${number}`)}>
-        {PHONE_COUNTRIES.map((c) => (
-          <option key={c.code} value={c.code}>
-            {c.label}
-          </option>
-        ))}
-      </AppSelect>
-      <input
-        type="tel"
-        inputMode="numeric"
-        autoComplete="tel-national"
-        value={number}
-        pattern={`[0-9]{${digits}}`}
-        maxLength={digits}
-        title={`${digits} digits, numbers only`}
-        placeholder={"9".repeat(digits)}
-        className={`${INPUT_CLASS} min-w-0 flex-1 tabular-nums`}
-        onChange={(e) => onChange(`${code} ${e.target.value.replace(/\D/g, "").slice(0, digits)}`)}
-      />
-    </span>
-  );
-}
 
 export function WorkforceCrudPage({
   title,
@@ -370,7 +342,11 @@ export function WorkforceCrudPage({
                 ))}
               </AppSelect>
             ) : field.key === "phone" ? (
-              <PhoneInput value={form.phone ?? ""} onChange={(phone) => setForm((p) => ({ ...p, phone }))} />
+              <PhoneInput
+                className={INPUT_CLASS}
+                value={form.phone ?? ""}
+                onChange={(phone) => setForm((p) => ({ ...p, phone }))}
+              />
             ) : (
               <input
                 required={field.required}

@@ -105,6 +105,58 @@ export function approverLocationScope(
   return { allLocations: false, locationIds };
 }
 
+/**
+ * Assigned locations plus every location under them.
+ * No assignments means no areas (owner/admin skip this and see every location).
+ */
+export function locationScope(
+  assignedIds: readonly string[],
+  parentOf: ReadonlyMap<string, string | null>,
+): { allLocations: boolean; locationIds: string[] } {
+  if (assignedIds.length === 0) {
+    return { allLocations: false, locationIds: [] };
+  }
+  const ids = new Set<string>();
+  for (const id of assignedIds) {
+    ids.add(id);
+    for (const child of descendantIds(id, parentOf)) {
+      ids.add(child);
+    }
+  }
+  return { allLocations: false, locationIds: [...ids] };
+}
+
+/** Code derived from a location name: uppercase, hyphenated, unique-ready. */
+export function locationCodeFromName(name: string): string {
+  const slug = name
+    .trim()
+    .toUpperCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  if (!slug || !/^[\p{L}\p{N}]/u.test(slug)) {
+    return 'LOC';
+  }
+  return slug;
+}
+
+/** Next unused code in a site. `taken` is compared case-insensitively. */
+export function nextUniqueCode(base: string, taken: ReadonlySet<string>): string {
+  const used = new Set([...taken].map((code) => code.toLowerCase()));
+  const seed = locationCodeFromName(base);
+  if (!used.has(seed.toLowerCase())) {
+    return seed;
+  }
+  for (let n = 2; n < 1000; n += 1) {
+    const suffix = `-${n}`;
+    const candidate = `${seed.slice(0, Math.max(1, 64 - suffix.length))}${suffix}`;
+    if (!used.has(candidate.toLowerCase())) {
+      return candidate;
+    }
+  }
+  return `${seed.slice(0, 52)}-${Date.now().toString(36)}`.slice(0, 64);
+}
+
 export function placePath(
   locationId: string,
   siteName: string,

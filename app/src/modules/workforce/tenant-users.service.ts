@@ -9,11 +9,13 @@ import {
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
-import { and, arrayContains, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, arrayContains, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import {
   canActorAssignRole,
   canActorManageTargetUser,
+  isTenantPrivileged,
   normalizeAssignedRoles,
+  PERMIT_APPROVER_ROLE,
   storedUserRoles,
   TENANT_OWNER_ROLE,
   userHasStoredRole,
@@ -32,6 +34,10 @@ import {
   permitViewers,
   permits,
   tenantUsers,
+  workLocationApprovers,
+  workLocationMembers,
+  workLocationSafetyOfficers,
+  workLocations,
   workflowAssignments,
 } from '../../database/schema';
 import { KeycloakAdminService } from '../../infrastructure/keycloak/keycloak-admin.service';
@@ -75,8 +81,9 @@ export class TenantUsersService implements OnApplicationBootstrap {
       .from(tenantUsers)
       .where(and(eq(tenantUsers.tenantId, tenantId), ne(tenantUsers.status, 'archived')));
 
+    const membersByUser = await this.membershipsByUser(tenantId);
     // Temp passwords are shown until the user sets their own (create/invite Copy fallback).
-    return rows.map((row) => this.toListItem(row, true));
+    return rows.map((row) => this.toListItem(row, true, membersByUser.get(row.keycloakUserId) ?? []));
   }
 
   async listNames(actor: AuthenticatedUser) {
@@ -86,8 +93,9 @@ export class TenantUsersService implements OnApplicationBootstrap {
       .from(tenantUsers)
       .where(and(eq(tenantUsers.tenantId, tenantId), ne(tenantUsers.status, 'archived')));
 
+    const membersByUser = await this.membershipsByUser(tenantId);
     return rows
-      .map((row) => this.toListItem(row))
+      .map((row) => this.toListItem(row, false, membersByUser.get(row.keycloakUserId) ?? []))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -208,10 +216,11 @@ export class TenantUsersService implements OnApplicationBootstrap {
     const agencyIds = new Set(
       agencyRows.map((row) => row.keycloakUserId).filter((id): id is string => Boolean(id)),
     );
+    const membersByUser = await this.membershipsByUser(tenantId);
 
     return rows
       .map((row) => ({
-        ...this.toListItem(row),
+        ...this.toListItem(row, false, membersByUser.get(row.keycloakUserId) ?? []),
         executorKind: executorKindFor(row.keycloakUserId, contractorIds, agencyIds),
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -240,7 +249,10 @@ export class TenantUsersService implements OnApplicationBootstrap {
           eq(tenantUsers.status, 'active'),
         ),
       );
-    return rows.map((row) => this.toListItem(row)).sort((a, b) => a.name.localeCompare(b.name));
+    const membersByUser = await this.membershipsByUser(tenantId);
+    return rows
+      .map((row) => this.toListItem(row, false, membersByUser.get(row.keycloakUserId) ?? []))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   async create(dto: CreateTenantUserDto, actor: AuthenticatedUser) {
@@ -272,6 +284,12 @@ export class TenantUsersService implements OnApplicationBootstrap {
       temporaryPassword,
     });
 
+    const locationIds = isTenantPrivileged(roles)
+      ? []
+      : dto.workLocationIds !== undefined || dto.workLocationId !== undefined
+        ? this.assignedLocationIds(dto)
+        : await this.activeLocationIds(tenantId);
+
     let stored = false;
     try {
       await this.db.insert(tenantUsers).values({
@@ -283,13 +301,15 @@ export class TenantUsersService implements OnApplicationBootstrap {
         role,
         roles,
         departmentId: optionalUuid(dto.departmentId) ?? null,
-        workLocationId: optionalUuid(dto.workLocationId) ?? optionalUuid(dto.departmentId) ?? null,
+        workLocationId: locationIds[0] ?? optionalUuid(dto.departmentId) ?? null,
+        phone: dto.phone?.trim() || null,
         createdBy: actorId,
         updatedBy: actorId,
         temporaryPassword,
       });
       stored = true;
       await addUserToActiveSites(this.db, tenantId, created.id, roles, actorId ?? null);
+      await this.replaceUserMemberships(tenantId, created.id, locationIds, actorId ?? created.id, roles);
     } catch (error) {
       if (!stored) {
         await this.keycloakAdmin.deleteUserById(created.id).catch(() => undefined);
@@ -366,7 +386,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
       metadata: { emailSent },
     });
     return {
-      ...this.toListItem(row),
+      ...this.toListItem(row, false, await this.locationIdsFor(row.tenantId, userId)),
       temporaryPassword: null,
       emailSent,
     };
@@ -402,6 +422,20 @@ export class TenantUsersService implements OnApplicationBootstrap {
       .update(tenantUsers)
       .set({ role, roles, updatedBy: actorId, updatedAt: new Date() })
       .where(eq(tenantUsers.id, row.id));
+    const previousRoles = storedUserRoles(row);
+    if (isTenantPrivileged(roles)) {
+      await this.replaceUserMemberships(tenantId, userId, [], actorId ?? userId, roles);
+    } else if (!isTenantPrivileged(previousRoles)) {
+      const assigned = (await this.membershipsByUser(tenantId)).get(userId) ?? [];
+      await this.syncLocationRoleFlags(
+        tenantId,
+        userId,
+        assigned,
+        previousRoles,
+        roles,
+        actorId ?? userId,
+      );
+    }
 
     await this.auditService.log({
       action: 'tenant.user.role.updated',
@@ -438,11 +472,19 @@ export class TenantUsersService implements OnApplicationBootstrap {
     const firstName = named ? named.firstName : row.firstName;
     const lastName = named ? named.lastName ?? null : row.lastName;
     const departmentId = dto.departmentId === undefined ? row.departmentId : optionalUuid(dto.departmentId) ?? null;
-    const workLocationId = dto.workLocationId !== undefined
-      ? optionalUuid(dto.workLocationId) ?? null
-      : dto.departmentId !== undefined
-        ? optionalUuid(dto.departmentId) ?? null
-        : row.workLocationId;
+    const locationIds =
+      dto.workLocationIds !== undefined || dto.workLocationId !== undefined
+        ? this.assignedLocationIds(dto)
+        : undefined;
+    const privileged = isTenantPrivileged(storedUserRoles(row));
+    const workLocationId = privileged
+      ? null
+      : locationIds !== undefined
+        ? (locationIds[0] ?? null)
+        : dto.departmentId !== undefined
+          ? optionalUuid(dto.departmentId) ?? null
+          : row.workLocationId;
+    const phone = dto.phone === undefined ? row.phone : dto.phone?.trim() || null;
     await this.db
       .update(tenantUsers)
       .set({
@@ -450,10 +492,22 @@ export class TenantUsersService implements OnApplicationBootstrap {
         lastName,
         departmentId,
         workLocationId,
+        ...(dto.phone !== undefined ? { phone } : {}),
         updatedBy: actorId,
         updatedAt: new Date(),
       })
       .where(eq(tenantUsers.id, row.id));
+    if (privileged) {
+      await this.replaceUserMemberships(row.tenantId, userId, [], actorId ?? userId, storedUserRoles(row));
+    } else if (locationIds !== undefined) {
+      await this.replaceUserMemberships(
+        row.tenantId,
+        userId,
+        locationIds,
+        actorId ?? userId,
+        storedUserRoles(row),
+      );
+    }
     await this.auditService.log({
       action: 'tenant.user.updated',
       entityType: 'user',
@@ -461,19 +515,25 @@ export class TenantUsersService implements OnApplicationBootstrap {
       userId: actorId,
       tenantId: row.tenantId,
     });
-    return this.toListItem({
-      ...row,
-      firstName,
-      lastName,
-      departmentId,
-      workLocationId,
-    });
+    const members = privileged ? [] : (locationIds ?? (await this.locationIdsFor(row.tenantId, userId)));
+    return this.toListItem(
+      {
+        ...row,
+        firstName,
+        lastName,
+        departmentId,
+        workLocationId,
+        phone,
+      },
+      false,
+      members,
+    );
   }
 
   async deactivate(userId: string, actor: AuthenticatedUser) {
     const row = await this.loadManageableUser(userId, actor);
     if (row.status === 'disabled') {
-      return this.toListItem({ ...row, status: 'disabled' });
+      return this.toListItem({ ...row, status: 'disabled' }, false, await this.locationIdsFor(row.tenantId, userId));
     }
     if (userHasStoredRole(row, TENANT_OWNER_ROLE)) {
       await this.assertNotLastOwner(row.tenantId, row.id);
@@ -494,13 +554,13 @@ export class TenantUsersService implements OnApplicationBootstrap {
       tenantId: row.tenantId,
     });
 
-    return this.toListItem({ ...row, status: 'disabled' });
+    return this.toListItem({ ...row, status: 'disabled' }, false, await this.locationIdsFor(row.tenantId, userId));
   }
 
   async reactivate(userId: string, actor: AuthenticatedUser) {
     const row = await this.loadManageableUser(userId, actor, { allowDisabled: true });
     if (row.status === 'active') {
-      return this.toListItem(row);
+      return this.toListItem(row, false, await this.locationIdsFor(row.tenantId, userId));
     }
 
     const actorId = optionalUuid(actor.id);
@@ -518,7 +578,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
       tenantId: row.tenantId,
     });
 
-    return this.toListItem({ ...row, status: 'active' });
+    return this.toListItem({ ...row, status: 'active' }, false, await this.locationIdsFor(row.tenantId, userId));
   }
 
   async remove(userId: string, actor: AuthenticatedUser, force = false) {
@@ -534,6 +594,9 @@ export class TenantUsersService implements OnApplicationBootstrap {
 
     const actorId = optionalUuid(actor.id);
     await this.keycloakAdmin.deleteUserById(userId);
+    await this.db.delete(workLocationMembers).where(eq(workLocationMembers.userId, userId));
+    await this.db.delete(workLocationApprovers).where(eq(workLocationApprovers.userId, userId));
+    await this.db.delete(workLocationSafetyOfficers).where(eq(workLocationSafetyOfficers.userId, userId));
     await this.db.delete(tenantUsers).where(eq(tenantUsers.id, row.id));
 
     await this.auditService.log({
@@ -656,7 +719,200 @@ export class TenantUsersService implements OnApplicationBootstrap {
     }
   }
 
-  private toListItem(row: typeof tenantUsers.$inferSelect, revealPassword = false) {
+  private assignedLocationIds(dto: { workLocationId?: string; workLocationIds?: string[]; departmentId?: string }): string[] {
+    if (dto.workLocationIds !== undefined) {
+      return [...new Set(dto.workLocationIds.map((id) => optionalUuid(id)).filter((id): id is string => Boolean(id)))];
+    }
+    const one = optionalUuid(dto.workLocationId) ?? optionalUuid(dto.departmentId);
+    return one ? [one] : [];
+  }
+
+  private async activeLocationIds(tenantId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ id: workLocations.id })
+      .from(workLocations)
+      .where(and(eq(workLocations.tenantId, tenantId), eq(workLocations.status, 'active')));
+    return rows.map((row) => row.id);
+  }
+
+  private async locationIdsFor(tenantId: string, userId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ workLocationId: workLocationMembers.workLocationId })
+      .from(workLocationMembers)
+      .where(and(eq(workLocationMembers.tenantId, tenantId), eq(workLocationMembers.userId, userId)));
+    return rows.map((row) => row.workLocationId);
+  }
+
+  private async membershipsByUser(tenantId: string): Promise<Map<string, string[]>> {
+    const rows = await this.db
+      .select({
+        userId: workLocationMembers.userId,
+        workLocationId: workLocationMembers.workLocationId,
+      })
+      .from(workLocationMembers)
+      .where(eq(workLocationMembers.tenantId, tenantId));
+    const map = new Map<string, string[]>();
+    for (const row of rows) {
+      const list = map.get(row.userId) ?? [];
+      list.push(row.workLocationId);
+      map.set(row.userId, list);
+    }
+    return map;
+  }
+
+  private async replaceUserMemberships(
+    tenantId: string,
+    userId: string,
+    locationIds: string[],
+    actorId: string,
+    roles: readonly string[],
+  ) {
+    const unique = [...new Set(locationIds)];
+    if (unique.length > 0) {
+      const rows = await this.db
+        .select({ id: workLocations.id, status: workLocations.status })
+        .from(workLocations)
+        .where(and(eq(workLocations.tenantId, tenantId), inArray(workLocations.id, unique)));
+      if (rows.length !== unique.length) {
+        throw new BadRequestException('One or more work locations are not in this organisation');
+      }
+      if (rows.some((row) => row.status === 'archived')) {
+        throw new BadRequestException('Archived work locations cannot be assigned');
+      }
+    }
+    const previous = (
+      await this.db
+        .select({ workLocationId: workLocationMembers.workLocationId })
+        .from(workLocationMembers)
+        .where(and(eq(workLocationMembers.tenantId, tenantId), eq(workLocationMembers.userId, userId)))
+    ).map((row) => row.workLocationId);
+    const nextSet = new Set(unique);
+    await this.db
+      .delete(workLocationMembers)
+      .where(and(eq(workLocationMembers.tenantId, tenantId), eq(workLocationMembers.userId, userId)));
+    if (unique.length > 0) {
+      await this.db.insert(workLocationMembers).values(
+        unique.map((workLocationId) => ({
+          tenantId,
+          workLocationId,
+          userId,
+          createdBy: actorId,
+          updatedBy: actorId,
+        })),
+      );
+    }
+    const removed = previous.filter((id) => !nextSet.has(id));
+    if (removed.length > 0) {
+      await this.db
+        .delete(workLocationApprovers)
+        .where(
+          and(
+            eq(workLocationApprovers.tenantId, tenantId),
+            eq(workLocationApprovers.userId, userId),
+            inArray(workLocationApprovers.workLocationId, removed),
+          ),
+        );
+      await this.db
+        .delete(workLocationSafetyOfficers)
+        .where(
+          and(
+            eq(workLocationSafetyOfficers.tenantId, tenantId),
+            eq(workLocationSafetyOfficers.userId, userId),
+            inArray(workLocationSafetyOfficers.workLocationId, removed),
+          ),
+        );
+    }
+    const added = unique.filter((id) => !previous.includes(id));
+    await this.grantLocationRoleFlags(tenantId, userId, added, roles, actorId);
+  }
+
+  private roleHolder(roles: readonly string[]) {
+    return { role: roles[0] ?? '', roles: [...roles] };
+  }
+
+  private async grantLocationRoleFlags(
+    tenantId: string,
+    userId: string,
+    locationIds: string[],
+    roles: readonly string[],
+    actorId: string,
+    options: { approver?: boolean; safetyOfficer?: boolean } = {},
+  ) {
+    if (locationIds.length === 0) return;
+    const person = this.roleHolder(roles);
+    const addApprover = options.approver ?? userHasStoredRole(person, PERMIT_APPROVER_ROLE);
+    const addSafety = options.safetyOfficer ?? userHasStoredRole(person, 'safety-officer');
+    if (addApprover && userHasStoredRole(person, PERMIT_APPROVER_ROLE)) {
+      await this.db
+        .insert(workLocationApprovers)
+        .values(
+          locationIds.map((workLocationId) => ({
+            tenantId,
+            workLocationId,
+            userId,
+            createdBy: actorId,
+            updatedBy: actorId,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+    if (addSafety && userHasStoredRole(person, 'safety-officer')) {
+      await this.db
+        .insert(workLocationSafetyOfficers)
+        .values(
+          locationIds.map((workLocationId) => ({
+            tenantId,
+            workLocationId,
+            userId,
+            createdBy: actorId,
+            updatedBy: actorId,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+  }
+
+  private async syncLocationRoleFlags(
+    tenantId: string,
+    userId: string,
+    locationIds: string[],
+    previousRoles: readonly string[],
+    nextRoles: readonly string[],
+    actorId: string,
+  ) {
+    const previous = this.roleHolder(previousRoles);
+    const next = this.roleHolder(nextRoles);
+    const wasApprover = userHasStoredRole(previous, PERMIT_APPROVER_ROLE);
+    const nowApprover = userHasStoredRole(next, PERMIT_APPROVER_ROLE);
+    const wasSafety = userHasStoredRole(previous, 'safety-officer');
+    const nowSafety = userHasStoredRole(next, 'safety-officer');
+    if (wasApprover && !nowApprover) {
+      await this.db
+        .delete(workLocationApprovers)
+        .where(and(eq(workLocationApprovers.tenantId, tenantId), eq(workLocationApprovers.userId, userId)));
+    }
+    if (wasSafety && !nowSafety) {
+      await this.db
+        .delete(workLocationSafetyOfficers)
+        .where(and(eq(workLocationSafetyOfficers.tenantId, tenantId), eq(workLocationSafetyOfficers.userId, userId)));
+    }
+    if (!wasApprover && nowApprover) {
+      await this.grantLocationRoleFlags(tenantId, userId, locationIds, nextRoles, actorId, {
+        approver: true,
+        safetyOfficer: false,
+      });
+    }
+    if (!wasSafety && nowSafety) {
+      await this.grantLocationRoleFlags(tenantId, userId, locationIds, nextRoles, actorId, {
+        approver: false,
+        safetyOfficer: true,
+      });
+    }
+  }
+
+  private toListItem(row: typeof tenantUsers.$inferSelect, revealPassword = false, workLocationIds?: string[]) {
+    const explicit = workLocationIds !== undefined;
+    const ids = workLocationIds ?? (row.workLocationId ? [row.workLocationId] : []);
     return {
       id: row.keycloakUserId,
       email: row.email,
@@ -667,7 +923,9 @@ export class TenantUsersService implements OnApplicationBootstrap {
       enabled: row.status === 'active',
       roles: storedUserRoles(row),
       departmentId: row.departmentId,
-      workLocationId: row.workLocationId ?? row.departmentId,
+      workLocationId: explicit ? (ids[0] ?? null) : (ids[0] ?? row.workLocationId ?? row.departmentId),
+      workLocationIds: ids,
+      phone: row.phone ?? null,
       temporaryPassword: revealPassword ? row.temporaryPassword ?? null : undefined,
     };
   }

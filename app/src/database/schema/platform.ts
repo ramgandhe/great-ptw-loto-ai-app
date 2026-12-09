@@ -34,6 +34,7 @@ export const tenantUsers = pgTable(
     tenantId: uuid('tenant_id').notNull(),
     keycloakUserId: varchar('keycloak_user_id', { length: 128 }).notNull(),
     email: varchar('email', { length: 255 }).notNull(),
+    phone: varchar('phone', { length: 64 }),
     firstName: varchar('first_name', { length: 128 }),
     lastName: varchar('last_name', { length: 128 }),
     role: varchar('role', { length: 64 }).notNull(),

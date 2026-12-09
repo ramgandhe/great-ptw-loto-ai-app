@@ -118,6 +118,47 @@ export const workLocationApprovers = pgTable(
   ],
 );
 
+/** People assigned to a work location. Empty assignment means the person can work in all areas. */
+export const workLocationMembers = pgTable(
+  'work_location_members',
+  {
+    ...auditColumns,
+    tenantId: uuid('tenant_id').notNull(),
+    workLocationId: uuid('work_location_id')
+      .notNull()
+      .references(() => workLocations.id, { onDelete: 'cascade' }),
+    userId: varchar('user_id', { length: 128 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('work_location_members_location_user_unique').on(
+      table.workLocationId,
+      table.userId,
+    ),
+    index('work_location_members_tenant_id_idx').on(table.tenantId),
+    index('work_location_members_user_id_idx').on(table.userId),
+  ],
+);
+
+/** Safety officers ticked on a work location. Unticking keeps membership. */
+export const workLocationSafetyOfficers = pgTable(
+  'work_location_safety_officers',
+  {
+    ...auditColumns,
+    tenantId: uuid('tenant_id').notNull(),
+    workLocationId: uuid('work_location_id')
+      .notNull()
+      .references(() => workLocations.id, { onDelete: 'cascade' }),
+    userId: varchar('user_id', { length: 128 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('work_location_safety_officers_location_user_unique').on(
+      table.workLocationId,
+      table.userId,
+    ),
+    index('work_location_safety_officers_tenant_id_idx').on(table.tenantId),
+  ],
+);
+
 export const assetTypes = pgTable(
   'asset_types',
   {

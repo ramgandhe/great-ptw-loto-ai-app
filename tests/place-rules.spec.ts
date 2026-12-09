@@ -2,6 +2,9 @@ import {
   approverLocationScope,
   createsCycle,
   descendantIds,
+  locationCodeFromName,
+  locationScope,
+  nextUniqueCode,
   placePath,
   resolveApprovers,
 } from '../app/src/modules/place/place-rules';
@@ -76,5 +79,25 @@ describe('area authority', () => {
       allLocations: true,
       locationIds: [],
     });
+  });
+});
+
+describe('work location membership', () => {
+  it('treats no assignments as no areas', () => {
+    expect(locationScope([], tree)).toEqual({ allLocations: false, locationIds: [] });
+  });
+
+  it('includes locations nested under an assigned parent', () => {
+    expect(locationScope(['unit'], tree).allLocations).toBe(false);
+    expect(locationScope(['unit'], tree).locationIds.sort()).toEqual(['area', 'pump', 'unit']);
+    expect(locationScope(['area'], tree).locationIds.sort()).toEqual(['area', 'pump']);
+  });
+});
+
+describe('work location codes', () => {
+  it('builds a unique code from the name', () => {
+    expect(locationCodeFromName('Pump Area')).toBe('PUMP-AREA');
+    expect(nextUniqueCode('Pump Area', new Set(['PUMP-AREA']))).toBe('PUMP-AREA-2');
+    expect(nextUniqueCode('Pump Area', new Set(['PUMP-AREA', 'PUMP-AREA-2']))).toBe('PUMP-AREA-3');
   });
 });

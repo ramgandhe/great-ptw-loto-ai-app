@@ -96,7 +96,7 @@ export const SETUP_STEPS: SetupStep[] = [
     title: "Work locations and approvers",
     summary: "Where work happens, and who may approve it.",
     why: "A permit names one work location. Approvers set on a location cover it and the locations under it, unless a child location sets its own.",
-    tips: ["Build the tree people recognise on the ground: area, bay, skid.", "Leave approvers empty to inherit them from the parent. If none exist up the tree, any permit approver may approve."],
+    tips: ["Build the tree people recognise on the ground: area, bay, skid.", "A new location starts with every permit approver ticked. Untick them to inherit from a parent. If none exist up the tree, any permit approver may approve."],
     needs: ["sites"],
     href: "/organisation/work-locations",
     measure: () => countOnSites("locations"),

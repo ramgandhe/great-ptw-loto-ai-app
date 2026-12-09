@@ -10,6 +10,7 @@ import type { OrgRecord } from "@/lib/organisation/types";
 import { placeApi, type WorkLocationRecord } from "@/lib/place/api";
 import { AppSelect } from "@/components/ui/select";
 import { buttonVariants } from "@/components/ui/button";
+import { OrgStatusBadge } from "@/components/organisation/org-status-badge";
 import { AdminEmbedContext, AdminPage, AdminPageHeader, FIELD_CLASS } from "@/components/layout/admin-page-header";
 
 function LocationBranch({ rows, parentId }: { rows: WorkLocationRecord[]; parentId: string | null }) {
@@ -23,6 +24,7 @@ function LocationBranch({ rows, parentId }: { rows: WorkLocationRecord[]; parent
             <div className="flex min-w-0 items-baseline gap-2 text-sm">
               <span className="truncate">{row.name}</span>
               <span className="font-mono text-xs text-muted-foreground">{row.code}</span>
+              {row.status === "inactive" ? <OrgStatusBadge status="inactive" /> : null}
               {row.lototoRequired ? (
                 <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                   LOTOTO required
@@ -50,7 +52,7 @@ export default function WorkLocationsPage() {
   const [loading, setLoading] = useState(true);
 
   async function loadLocations(nextSiteId: string) {
-    setRows(await placeApi.listWorkLocations(nextSiteId));
+    setRows(await placeApi.listWorkLocations(nextSiteId, { includeInactive: true }));
   }
 
   useEffect(() => {
@@ -102,7 +104,7 @@ export default function WorkLocationsPage() {
           first.
         </p>
       ) : null}
-      {sites.length > 0 ? (
+      {sites.length > 1 ? (
         <label className="grid max-w-sm gap-1.5 text-sm">
           <span className="font-medium">Site</span>
           <AppSelect className={FIELD_CLASS} value={siteId} onChange={(event) => void changeSite(event.target.value)}>

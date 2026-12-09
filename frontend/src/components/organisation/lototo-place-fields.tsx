@@ -10,41 +10,70 @@ export type LototoPlaceDraft = {
   lototoProcedureIds: string[];
 };
 
-/** Checkbox + multi-select for published procedures defined on this place. */
+type ProcedureOption = LototoProcedureListItem & { sourceName?: string };
+
+/** Checkbox + multi-select for published procedures on this place or a parent location. */
 export function LototoPlaceFields({
   placeKind,
   placeId,
+  ancestors = [],
   value,
   onChange,
   newProcedureHref,
 }: {
   placeKind: "work-location" | "asset";
   placeId?: string | null;
+  ancestors?: Array<{ id: string; name: string }>;
   value: LototoPlaceDraft;
   onChange: (next: LototoPlaceDraft) => void;
   newProcedureHref?: string;
 }) {
-  const [options, setOptions] = useState<LototoProcedureListItem[]>([]);
+  const [options, setOptions] = useState<ProcedureOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [droppedNotice, setDroppedNotice] = useState<string | null>(null);
+  const ancestorKey = ancestors.map((row) => row.id).join(",");
 
   useEffect(() => {
-    if (!placeId) {
+    let cancelled = false;
+    const jobs: Array<Promise<{ rows: LototoProcedureListItem[]; sourceName?: string }>> = [];
+    if (placeKind === "asset" && placeId) {
+      jobs.push(listLototoProcedures({ assetId: placeId, published: true }).then((rows) => ({ rows })));
+    }
+    if (placeKind === "work-location") {
+      if (placeId) {
+        jobs.push(listLototoProcedures({ workLocationId: placeId, published: true }).then((rows) => ({ rows })));
+      }
+      for (const ancestor of ancestors) {
+        jobs.push(
+          listLototoProcedures({ workLocationId: ancestor.id, published: true }).then((rows) => ({
+            rows,
+            sourceName: ancestor.name,
+          })),
+        );
+      }
+    }
+    if (jobs.length === 0) {
       setOptions([]);
       setDroppedNotice(null);
+      setLoading(false);
       return;
     }
-    let cancelled = false;
     setLoading(true);
-    const query =
-      placeKind === "asset"
-        ? listLototoProcedures({ assetId: placeId, published: true })
-        : listLototoProcedures({ workLocationId: placeId, published: true });
-    query
-      .then((rows) => {
+    Promise.all(jobs)
+      .then((groups) => {
         if (cancelled) return;
-        setOptions(rows);
-        const allowed = new Set(rows.map((row) => row.id));
+        const byId = new Map<string, ProcedureOption>();
+        for (const group of groups) {
+          for (const row of group.rows) {
+            const current = byId.get(row.id);
+            if (!current || (current.sourceName && !group.sourceName)) {
+              byId.set(row.id, { ...row, sourceName: group.sourceName });
+            }
+          }
+        }
+        const next = [...byId.values()];
+        setOptions(next);
+        const allowed = new Set(next.map((row) => row.id));
         const kept = value.lototoProcedureIds.filter((id) => allowed.has(id));
         if (kept.length !== value.lototoProcedureIds.length) {
           setDroppedNotice("Removed unpublished or inactive LOTOTO procedures from this selection.");
@@ -64,9 +93,10 @@ export function LototoPlaceFields({
     };
     // Only re-fetch when the place changes; selection sync uses the latest options response.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placeId, placeKind]);
+  }, [placeId, ancestorKey, placeKind]);
 
   const selected = useMemo(() => new Set(value.lototoProcedureIds), [value.lototoProcedureIds]);
+  const canList = Boolean(placeId || (placeKind === "work-location" && ancestors.length > 0));
 
   function toggleRequired(checked: boolean) {
     if (!checked) {
@@ -106,13 +136,13 @@ export function LototoPlaceFields({
             <span className="text-sm font-medium">
               LOTOTO procedures<span className="text-destructive"> *</span>
             </span>
-            {newProcedureHref ? (
+            {placeId && newProcedureHref ? (
               <Link href={newProcedureHref} className="text-sm text-primary underline" target="_blank" rel="noreferrer">
                 Create procedure
               </Link>
             ) : null}
           </div>
-          {!placeId ? (
+          {!canList ? (
             <p className="text-sm text-muted-foreground">
               Save this {placeKind === "asset" ? "asset" : "work location"} first, publish a procedure for it, then mark
               LOTOTO required.
@@ -121,7 +151,9 @@ export function LototoPlaceFields({
             <p className="text-sm text-muted-foreground">Loading procedures…</p>
           ) : options.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No published procedures for this place yet. Create and publish one first, then select it here.
+              {ancestors.length > 0 && !placeId
+                ? "No published procedures on the parent. Save this location, publish a procedure for it, then attach it here."
+                : "No published procedures for this place yet. Create and publish one first, then select it here."}
             </p>
           ) : (
             <ul className="grid max-h-48 gap-1 overflow-y-auto">
@@ -137,6 +169,9 @@ export function LototoPlaceFields({
                     <span>
                       <span className="font-medium">{row.code}</span>
                       <span className="text-muted-foreground"> — {row.title}</span>
+                      {row.sourceName ? (
+                        <span className="mt-0.5 block text-xs text-muted-foreground">From parent: {row.sourceName}</span>
+                      ) : null}
                     </span>
                   </label>
                 </li>
@@ -147,7 +182,11 @@ export function LototoPlaceFields({
           {value.lototoRequired && value.lototoProcedureIds.length === 0 ? (
             <p className="text-sm text-destructive">Select at least one published procedure, or turn LOTOTO required off.</p>
           ) : null}
-          <p className="text-xs text-muted-foreground">Only published procedures defined for this place are listed.</p>
+          <p className="text-xs text-muted-foreground">
+            Published procedures for this place
+            {ancestors.length > 0 ? " and its parents" : ""} are listed. Parent procedures stay on the parent; a tick
+            links them here.
+          </p>
         </div>
       ) : null}
     </div>

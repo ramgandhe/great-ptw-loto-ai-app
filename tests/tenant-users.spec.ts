@@ -24,7 +24,13 @@ function mockDb(existing: unknown[] = []) {
       },
     }),
     insert: () => ({
-      values: async () => undefined,
+      values: () => {
+        const done = Promise.resolve(undefined);
+        return Object.assign(done, { onConflictDoNothing: () => done });
+      },
+    }),
+    delete: () => ({
+      where: async () => [],
     }),
   };
 }

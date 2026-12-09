@@ -43,7 +43,13 @@ export function listTenantUserNames() {
 
 export function updateTenantUser(
   userId: string,
-  payload: { name?: string; departmentId?: string; workLocationId?: string },
+  payload: {
+    name?: string;
+    departmentId?: string;
+    workLocationId?: string;
+    workLocationIds?: string[];
+    phone?: string | null;
+  },
 ) {
   return fetchApi<TenantUser>(`/tenant-users/${userId}`, {
     method: "PATCH",
@@ -58,6 +64,8 @@ export function createTenantUser(payload: {
   roles: string[];
   departmentId?: string;
   workLocationId?: string;
+  workLocationIds?: string[];
+  phone?: string | null;
 }) {
   return fetchApi<CreatedTenantUser>("/tenant-users", {
     method: "POST",

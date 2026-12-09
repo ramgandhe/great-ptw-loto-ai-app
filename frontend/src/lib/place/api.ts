@@ -27,6 +27,8 @@ export type WorkLocationRecord = {
 export type WorkLocationDetail = WorkLocationRecord & {
   approvers: { userIds: string[]; inheritedFrom: string | null; warning: boolean };
   ownApproverIds: string[];
+  memberIds?: string[];
+  ownSafetyOfficerIds?: string[];
 };
 
 export type NamedType = { id: string; name: string; status: string; description?: string | null };
@@ -50,12 +52,16 @@ export type AssetRecord = {
 export type SiteMember = { id: string; siteId: string; userId: string };
 
 export const placeApi = {
-  listWorkLocations: (siteId: string) =>
-    fetchApi<WorkLocationRecord[]>(`/work-locations?siteId=${encodeURIComponent(siteId)}`),
+  listWorkLocations: (siteId: string, options?: { archived?: boolean; includeInactive?: boolean }) => {
+    const params = new URLSearchParams({ siteId });
+    if (options?.archived) params.set("archived", "true");
+    if (options?.includeInactive) params.set("includeInactive", "true");
+    return fetchApi<WorkLocationRecord[]>(`/work-locations?${params.toString()}`);
+  },
   getWorkLocation: (id: string) => fetchApi<WorkLocationDetail>(`/work-locations/${id}`),
   createWorkLocation: (payload: {
     siteId: string;
-    code: string;
+    code?: string;
     name: string;
     parentId?: string;
     locationTypeId?: string;
@@ -63,6 +69,9 @@ export const placeApi = {
     hazardIds?: string[];
     lototoRequired?: boolean;
     lototoProcedureIds?: string[];
+    memberUserIds?: string[];
+    approverUserIds?: string[];
+    safetyOfficerUserIds?: string[];
   }) => fetchApi<WorkLocationRecord>("/work-locations", { method: "POST", body: JSON.stringify(payload) }),
   updateWorkLocation: (
     id: string,
@@ -75,10 +84,29 @@ export const placeApi = {
       hazardIds?: string[];
       lototoRequired?: boolean;
       lototoProcedureIds?: string[];
+      memberUserIds?: string[];
+      approverUserIds?: string[];
+      safetyOfficerUserIds?: string[];
+      gasTests?: Array<{
+        id?: string;
+        parameter: string;
+        unit: string;
+        minimum: number;
+        maximum: number;
+      }>;
     },
   ) => fetchApi<WorkLocationRecord>(`/work-locations/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   archiveWorkLocation: (id: string) =>
     fetchApi<WorkLocationRecord>(`/work-locations/${id}/archive`, { method: "POST" }),
+  deactivateWorkLocation: (id: string) =>
+    fetchApi<WorkLocationRecord>(`/work-locations/${id}/deactivate`, { method: "POST" }),
+  reactivateWorkLocation: (id: string) =>
+    fetchApi<WorkLocationRecord>(`/work-locations/${id}/reactivate`, { method: "POST" }),
+  deleteWorkLocation: (id: string, confirm = false) =>
+    fetchApi<{ deleted: boolean }>(
+      `/work-locations/${id}/delete${confirm ? "?confirm=true" : ""}`,
+      { method: "POST" },
+    ),
   putApprovers: (id: string, userIds: string[]) =>
     fetchApi<WorkLocationDetail["approvers"]>(`/work-locations/${id}/approvers`, {
       method: "PUT",

@@ -86,6 +86,12 @@ export function splitPhone(value: string | null | undefined): { code: string; nu
   return { code: PHONE_COUNTRIES[0].code, number: (value ?? "").replace(/\D/g, "") };
 }
 
+/** Stored phone, or null when only a country code is present. */
+export function filledPhone(value: string | null | undefined): string | null {
+  const { code, number } = splitPhone(value);
+  return number ? `${code} ${number}` : null;
+}
+
 export type SharedFieldCategory =
   | "name"
   | "title"

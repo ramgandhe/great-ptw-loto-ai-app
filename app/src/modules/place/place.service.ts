@@ -19,11 +19,14 @@ import {
   equipmentEnergySources,
   gasTestingCatalogue,
   incidentEquipment,
+  incidents,
+  isolationCertificates,
   isolationPoints,
   locationTypes,
   lototoPlans,
   lototoProcedures,
   permitAssets,
+  permitGasTesting,
   permitLototo,
   permitLototoInstances,
   permits,
@@ -31,6 +34,8 @@ import {
   sites,
   tenantUsers,
   workLocationApprovers,
+  workLocationMembers,
+  workLocationSafetyOfficers,
   workLocations,
   assetHazards,
   assetLototoProcedures,
@@ -39,6 +44,7 @@ import {
   workLocationLototoProcedures,
 } from '../../database/schema';
 import { AuditService } from '../logging/audit.service';
+import { widerThanAny } from '../master-data/gas-test-defaults';
 import { addActiveUsersToSite } from './site-membership';
 import { optionalUuid } from '../../common/helpers/optional-uuid';
 import {
@@ -47,13 +53,22 @@ import {
   CreateNamedTypeDto,
   CreateSiteDto,
   CreateWorkLocationDto,
+  LocationGasTestDto,
   PutApproversDto,
   UpdateAssetDto,
   UpdateNamedTypeDto,
   UpdateSiteDto,
   UpdateWorkLocationDto,
 } from './dto/place.dto';
-import { createsCycle, descendantIds, placePath, resolveApprovers } from './place-rules';
+import {
+  createsCycle,
+  descendantIds,
+  locationCodeFromName,
+  locationScope,
+  nextUniqueCode,
+  placePath,
+  resolveApprovers,
+} from './place-rules';
 
 /** Permits in these states still use the place, so it cannot be archived. */
 const OPEN_PERMIT_STATUSES = [
@@ -363,18 +378,27 @@ export class PlaceService {
     return { deleted: true };
   }
 
-  async listWorkLocations(user: AuthenticatedUser, siteId: string, archived = false) {
+  async listWorkLocations(
+    user: AuthenticatedUser,
+    siteId: string,
+    options: { archived?: boolean; includeInactive?: boolean } = {},
+  ) {
     const tenantId = requireTenant(user);
     await this.assertSiteAccess(tenantId, siteId, user);
-    const status = archived ? eq(workLocations.status, 'archived') : ne(workLocations.status, 'archived');
+    const status = options.archived
+      ? eq(workLocations.status, 'archived')
+      : options.includeInactive
+        ? inArray(workLocations.status, ['active', 'inactive'])
+        : eq(workLocations.status, 'active');
     const rows = await this.db
       .select()
       .from(workLocations)
       .where(and(eq(workLocations.tenantId, tenantId), eq(workLocations.siteId, siteId), status));
-    const ids = rows.map((row) => row.id);
+    const scoped = await this.filterLocationsForUser(tenantId, user, rows);
+    const ids = scoped.map((row) => row.id);
     const hazards = await this.locationHazardMap(ids);
     const lototo = await this.locationLototoMap(ids);
-    return rows.map((row) => ({
+    return scoped.map((row) => ({
       ...row,
       hazardIds: hazards.get(row.id) ?? [],
       lototoProcedureIds: lototo.get(row.id) ?? [],
@@ -388,12 +412,22 @@ export class PlaceService {
       .select({ userId: workLocationApprovers.userId })
       .from(workLocationApprovers)
       .where(eq(workLocationApprovers.workLocationId, row.id));
+    const members = await this.db
+      .select({ userId: workLocationMembers.userId })
+      .from(workLocationMembers)
+      .where(eq(workLocationMembers.workLocationId, row.id));
+    const safety = await this.db
+      .select({ userId: workLocationSafetyOfficers.userId })
+      .from(workLocationSafetyOfficers)
+      .where(eq(workLocationSafetyOfficers.workLocationId, row.id));
     const hazards = await this.locationHazardMap([row.id]);
     const lototo = await this.locationLototoMap([row.id], true);
     return {
       ...row,
       approvers: resolved,
       ownApproverIds: own.map((item) => item.userId),
+      memberIds: members.map((item) => item.userId),
+      ownSafetyOfficerIds: safety.map((item) => item.userId),
       hazardIds: hazards.get(row.id) ?? [],
       lototoProcedureIds: lototo.get(row.id) ?? [],
     };
@@ -406,30 +440,49 @@ export class PlaceService {
     await this.assertParent(tenantId, dto.siteId, null, dto.parentId ?? null);
     if (dto.locationTypeId) await this.requireActiveType(locationTypes, dto.locationTypeId, tenantId);
     const lototoRequired = dto.lototoRequired === true;
+    const lototoProcedureIds = dto.lototoProcedureIds ?? [];
     if (lototoRequired) {
-      throw new BadRequestException(
-        'Create the work location first, publish a LOTOTO procedure for it, then mark LOTOTO required',
-      );
+      if (lototoProcedureIds.length === 0) {
+        throw new BadRequestException(
+          'Select at least one published LOTOTO procedure when LOTOTO is required, or create and publish one for this location first',
+        );
+      }
+      if (!dto.parentId) {
+        throw new BadRequestException(
+          'Publish a LOTOTO procedure for this work location before marking LOTOTO required',
+        );
+      }
+      await this.assertLocationLototoIds(tenantId, dto.parentId, lototoProcedureIds);
     }
+    const name = dto.name.trim();
+    const code = await this.resolveLocationCode(tenantId, dto.siteId, name, dto.code, null);
     try {
       const [row] = await this.db
         .insert(workLocations)
         .values({
           tenantId,
           siteId: dto.siteId,
-          code: dto.code.trim(),
-          name: dto.name.trim(),
+          code,
+          name,
           locationTypeId: dto.locationTypeId ?? null,
           parentId: dto.parentId ?? null,
           description: dto.description?.trim() || null,
           address: dto.address?.trim() || null,
-          lototoRequired: false,
+          lototoRequired,
           createdBy: user.id,
           updatedBy: user.id,
         })
         .returning();
       await this.refreshPaths(dto.siteId, tenantId);
       await this.replaceLocationHazards(row.id, tenantId, dto.hazardIds ?? [], user.id);
+      await this.replaceLocationPeople(row.id, tenantId, dto.siteId, user.id, {
+        memberUserIds: dto.memberUserIds,
+        approverUserIds: dto.approverUserIds,
+        safetyOfficerUserIds: dto.safetyOfficerUserIds,
+      });
+      if (lototoRequired) {
+        await this.applyLocationLototo(row.id, tenantId, true, lototoProcedureIds, user.id);
+      }
       await this.audit('work_location.created', 'work_location', row.id, user, tenantId);
       return this.getWorkLocation(row.id, user);
     } catch (error) {
@@ -452,12 +505,20 @@ export class PlaceService {
     if (lototoTouch) {
       await this.assertLocationLototoConfig(current.tenantId, id, lototoRequired, lototoProcedureIds);
     }
+    if (dto.gasTests !== undefined) {
+      await this.assertLocationGasTests(current.tenantId, id, dto.gasTests);
+    }
+    const nextName = dto.name !== undefined ? dto.name.trim() : current.name;
+    const nextCode =
+      dto.code !== undefined
+        ? await this.resolveLocationCode(current.tenantId, current.siteId, nextName, dto.code, id)
+        : undefined;
     try {
       const [row] = await this.db
         .update(workLocations)
         .set({
-          ...(dto.code !== undefined ? { code: dto.code.trim() } : {}),
-          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(nextCode !== undefined ? { code: nextCode } : {}),
+          ...(dto.name !== undefined ? { name: nextName } : {}),
           ...(dto.locationTypeId !== undefined ? { locationTypeId: dto.locationTypeId } : {}),
           ...(dto.parentId !== undefined ? { parentId: dto.parentId } : {}),
           ...(dto.description !== undefined ? { description: dto.description.trim() || null } : {}),
@@ -466,7 +527,13 @@ export class PlaceService {
           updatedBy: user.id,
           updatedAt: new Date(),
         })
-        .where(and(eq(workLocations.id, id), eq(workLocations.tenantId, current.tenantId), ne(workLocations.status, 'archived')))
+        .where(
+          and(
+            eq(workLocations.id, id),
+            eq(workLocations.tenantId, current.tenantId),
+            ne(workLocations.status, 'archived'),
+          ),
+        )
         .returning();
       if (!row) throw new NotFoundException('Record not found');
       if (dto.name !== undefined || dto.parentId !== undefined) {
@@ -477,6 +544,20 @@ export class PlaceService {
       }
       if (lototoTouch) {
         await this.applyLocationLototo(id, current.tenantId, lototoRequired, lototoProcedureIds, user.id);
+      }
+      if (
+        dto.memberUserIds !== undefined ||
+        dto.approverUserIds !== undefined ||
+        dto.safetyOfficerUserIds !== undefined
+      ) {
+        await this.replaceLocationPeople(id, current.tenantId, current.siteId, user.id, {
+          memberUserIds: dto.memberUserIds,
+          approverUserIds: dto.approverUserIds,
+          safetyOfficerUserIds: dto.safetyOfficerUserIds,
+        });
+      }
+      if (dto.gasTests !== undefined) {
+        await this.applyLocationGasTests(id, current.tenantId, dto.gasTests, user.id);
       }
       await this.audit('work_location.updated', 'work_location', id, user, current.tenantId);
       return this.getWorkLocation(id, user);
@@ -489,8 +570,13 @@ export class PlaceService {
   }
 
   async archiveWorkLocation(id: string, user: AuthenticatedUser) {
+    return this.deactivateWorkLocation(id, user);
+  }
+
+  async deactivateWorkLocation(id: string, user: AuthenticatedUser) {
     this.assertWriter(user);
     const current = await this.requireLocation(id, user);
+    if (current.status === 'inactive') return current;
     const locations = await this.locationsOfSite(current.tenantId, current.siteId);
     const parentOf = new Map(locations.map((row) => [row.id, row.parentId]));
     const ids = [id, ...descendantIds(id, parentOf)];
@@ -498,16 +584,84 @@ export class PlaceService {
       and(eq(permits.tenantId, current.tenantId), inArray(permits.workLocationId, ids)),
     );
     if (open > 0) {
-      throw new ConflictException('This work location is on an open permit. Archive it after those permits are closed.');
+      throw new ConflictException(
+        'This work location is on an open permit. Deactivate it after those permits are closed.',
+      );
     }
     const [row] = await this.db
       .update(workLocations)
-      .set({ status: 'archived', updatedBy: user.id, updatedAt: new Date() })
-      .where(and(eq(workLocations.id, id), eq(workLocations.tenantId, current.tenantId), ne(workLocations.status, 'archived')))
+      .set({ status: 'inactive', updatedBy: user.id, updatedAt: new Date() })
+      .where(
+        and(
+          eq(workLocations.id, id),
+          eq(workLocations.tenantId, current.tenantId),
+          ne(workLocations.status, 'archived'),
+        ),
+      )
       .returning();
     if (!row) throw new NotFoundException('Record not found');
-    await this.audit('work_location.archived', 'work_location', id, user, current.tenantId);
+    await this.audit('work_location.deactivated', 'work_location', id, user, current.tenantId);
     return row;
+  }
+
+  async reactivateWorkLocation(id: string, user: AuthenticatedUser) {
+    this.assertWriter(user);
+    const current = await this.requireLocation(id, user);
+    if (current.status === 'active') return current;
+    const [row] = await this.db
+      .update(workLocations)
+      .set({ status: 'active', updatedBy: user.id, updatedAt: new Date() })
+      .where(and(eq(workLocations.id, id), eq(workLocations.tenantId, current.tenantId)))
+      .returning();
+    if (!row) throw new NotFoundException('Record not found');
+    await this.audit('work_location.reactivated', 'work_location', id, user, current.tenantId);
+    return row;
+  }
+
+  async deleteWorkLocation(id: string, user: AuthenticatedUser, confirm = false) {
+    this.assertWriter(user);
+    const current = await this.requireLocation(id, user);
+    const uses = await this.workLocationUses(current);
+    if (uses.length > 0 && !confirm) {
+      throwInUse(uses);
+    }
+    const parentId = current.parentId;
+    await this.db
+      .update(workLocations)
+      .set({ parentId, updatedAt: new Date() })
+      .where(eq(workLocations.parentId, id));
+    if (parentId) {
+      await this.db.update(assets).set({ workLocationId: parentId }).where(eq(assets.workLocationId, id));
+    } else {
+      const [{ n }] = await this.db.select({ n: count() }).from(assets).where(eq(assets.workLocationId, id));
+      if (Number(n) > 0) {
+        throw new ConflictException('Move or delete assets on this location before deleting it.');
+      }
+    }
+    await this.db.update(permits).set({ workLocationId: null }).where(eq(permits.workLocationId, id));
+    await this.db.update(incidents).set({ workLocationId: null }).where(eq(incidents.workLocationId, id));
+    await this.db
+      .update(isolationCertificates)
+      .set({ workLocationId: null })
+      .where(eq(isolationCertificates.workLocationId, id));
+    await this.db.update(lototoProcedures).set({ workLocationId: null }).where(eq(lototoProcedures.workLocationId, id));
+    await this.db
+      .update(gasTestingCatalogue)
+      .set({ workLocationId: null })
+      .where(eq(gasTestingCatalogue.workLocationId, id));
+    await this.db.delete(workLocationHazards).where(eq(workLocationHazards.workLocationId, id));
+    await this.db.delete(workLocationLototoProcedures).where(eq(workLocationLototoProcedures.workLocationId, id));
+    await this.db.delete(workLocationMembers).where(eq(workLocationMembers.workLocationId, id));
+    await this.db.delete(workLocationApprovers).where(eq(workLocationApprovers.workLocationId, id));
+    await this.db.delete(workLocationSafetyOfficers).where(eq(workLocationSafetyOfficers.workLocationId, id));
+    const [row] = await this.db
+      .delete(workLocations)
+      .where(and(eq(workLocations.id, id), eq(workLocations.tenantId, current.tenantId)))
+      .returning();
+    if (!row) throw new NotFoundException('Record not found');
+    await this.refreshPaths(current.siteId, current.tenantId);
+    await this.audit('work_location.deleted', 'work_location', id, user, current.tenantId);
+    return { deleted: true };
   }
 
   async resolvedApprovers(tenantId: string, locationId: string) {
@@ -545,22 +699,13 @@ export class PlaceService {
     const location = await this.requireLocation(id, user);
     const userIds = [...new Set(dto.userIds)];
     for (const userId of userIds) {
-      await this.assertApproverCandidate(location.tenantId, location.siteId, userId);
+      await this.assertApproverCandidate(location.tenantId, userId);
+      await this.ensureSiteMember(location.tenantId, location.siteId, userId, user.id);
     }
-    await this.db.transaction(async (tx) => {
-      await tx.delete(workLocationApprovers).where(eq(workLocationApprovers.workLocationId, id));
-      if (userIds.length > 0) {
-        await tx.insert(workLocationApprovers).values(
-          userIds.map((userId) => ({
-            tenantId: location.tenantId,
-            workLocationId: id,
-            userId,
-            createdBy: user.id,
-            updatedBy: user.id,
-          })),
-        );
-      }
-    });
+    await this.replaceUserRows(workLocationApprovers, id, location.tenantId, userIds, user.id);
+    for (const userId of userIds) {
+      await this.ensureMember(location.tenantId, id, userId, user.id);
+    }
     await this.audit('work_location.approvers_set', 'work_location', id, user, location.tenantId);
     return this.resolvedApprovers(location.tenantId, id);
   }
@@ -876,6 +1021,191 @@ export class PlaceService {
     }
   }
 
+  private async resolveLocationCode(
+    tenantId: string,
+    siteId: string,
+    name: string,
+    requested: string | undefined,
+    excludeId: string | null,
+  ): Promise<string> {
+    const trimmed = requested?.trim() ?? '';
+    const fromName = locationCodeFromName(name);
+    const generating = !trimmed || trimmed.toUpperCase() === fromName;
+    const rows = await this.db
+      .select({ id: workLocations.id, code: workLocations.code })
+      .from(workLocations)
+      .where(and(eq(workLocations.tenantId, tenantId), eq(workLocations.siteId, siteId)));
+    const taken = new Set(
+      rows.filter((row) => row.id !== excludeId).map((row) => row.code),
+    );
+    if (!generating) {
+      const clash = [...taken].some((code) => code.toLowerCase() === trimmed.toLowerCase());
+      if (clash) {
+        throw new ConflictException('A work location with this code already exists in this site');
+      }
+      return trimmed;
+    }
+    return nextUniqueCode(fromName, taken);
+  }
+
+  private async filterLocationsForUser<T extends { id: string }>(
+    tenantId: string,
+    user: AuthenticatedUser,
+    rows: T[],
+  ): Promise<T[]> {
+    if (seesAllSites(user.roles) || rows.length === 0) return rows;
+    const assigned = (
+      await this.db
+        .select({ workLocationId: workLocationMembers.workLocationId })
+        .from(workLocationMembers)
+        .where(and(eq(workLocationMembers.tenantId, tenantId), eq(workLocationMembers.userId, user.id)))
+    ).map((row) => row.workLocationId);
+    if (assigned.length === 0) return [];
+    const all = await this.db
+      .select({ id: workLocations.id, parentId: workLocations.parentId })
+      .from(workLocations)
+      .where(eq(workLocations.tenantId, tenantId));
+    const parentOf = new Map(all.map((row) => [row.id, row.parentId]));
+    const scope = locationScope(assigned, parentOf);
+    const allowed = new Set(scope.locationIds);
+    return rows.filter((row) => allowed.has(row.id));
+  }
+
+  private async replaceLocationPeople(
+    locationId: string,
+    tenantId: string,
+    siteId: string,
+    actorId: string,
+    dto: {
+      memberUserIds?: string[];
+      approverUserIds?: string[];
+      safetyOfficerUserIds?: string[];
+    },
+  ) {
+    const approverIds = [...new Set(dto.approverUserIds ?? [])];
+    const safetyIds = [...new Set(dto.safetyOfficerUserIds ?? [])];
+    const memberIds = [...new Set([...(dto.memberUserIds ?? []), ...approverIds, ...safetyIds])];
+    for (const userId of memberIds) {
+      await this.requireTenantUser(tenantId, userId);
+      await this.ensureSiteMember(tenantId, siteId, userId, actorId);
+    }
+    for (const userId of approverIds) {
+      await this.assertApproverCandidate(tenantId, userId);
+    }
+    for (const userId of safetyIds) {
+      await this.assertSafetyOfficerCandidate(tenantId, userId);
+    }
+    await this.replaceUserRows(workLocationMembers, locationId, tenantId, memberIds, actorId);
+    if (dto.approverUserIds !== undefined) {
+      await this.replaceUserRows(workLocationApprovers, locationId, tenantId, approverIds, actorId);
+    }
+    if (dto.safetyOfficerUserIds !== undefined) {
+      await this.replaceUserRows(workLocationSafetyOfficers, locationId, tenantId, safetyIds, actorId);
+    }
+  }
+
+  private async replaceUserRows(
+    table: typeof workLocationMembers | typeof workLocationApprovers | typeof workLocationSafetyOfficers,
+    locationId: string,
+    tenantId: string,
+    userIds: string[],
+    actorId: string,
+  ) {
+    await this.db.delete(table).where(eq(table.workLocationId, locationId));
+    if (userIds.length === 0) return;
+    await this.db.insert(table).values(
+      userIds.map((userId) => ({
+        tenantId,
+        workLocationId: locationId,
+        userId,
+        createdBy: actorId,
+        updatedBy: actorId,
+      })),
+    );
+  }
+
+  private async ensureMember(tenantId: string, locationId: string, userId: string, actorId: string) {
+    const [existing] = await this.db
+      .select({ id: workLocationMembers.id })
+      .from(workLocationMembers)
+      .where(and(eq(workLocationMembers.workLocationId, locationId), eq(workLocationMembers.userId, userId)));
+    if (existing) return;
+    await this.db.insert(workLocationMembers).values({
+      tenantId,
+      workLocationId: locationId,
+      userId,
+      createdBy: actorId,
+      updatedBy: actorId,
+    });
+  }
+
+  private async ensureSiteMember(tenantId: string, siteId: string, userId: string, actorId: string) {
+    await this.db
+      .insert(siteMembers)
+      .values({
+        tenantId,
+        siteId,
+        userId,
+        createdBy: actorId,
+        updatedBy: actorId,
+      })
+      .onConflictDoNothing({ target: [siteMembers.siteId, siteMembers.userId] });
+  }
+
+  private async workLocationUses(location: { id: string; tenantId: string; siteId: string; parentId: string | null }) {
+    const lines: string[] = [];
+    const [{ children }] = await this.db
+      .select({ children: count() })
+      .from(workLocations)
+      .where(eq(workLocations.parentId, location.id));
+    const [{ assetsUsing }] = await this.db
+      .select({ assetsUsing: count() })
+      .from(assets)
+      .where(eq(assets.workLocationId, location.id));
+    const [{ permitsUsing }] = await this.db
+      .select({ permitsUsing: count() })
+      .from(permits)
+      .where(eq(permits.workLocationId, location.id));
+    const open = await this.countOpenPermits(
+      and(eq(permits.tenantId, location.tenantId), eq(permits.workLocationId, location.id)),
+    );
+    const [{ incidentsUsing }] = await this.db
+      .select({ incidentsUsing: count() })
+      .from(incidents)
+      .where(eq(incidents.workLocationId, location.id));
+    const [{ gasUsing }] = await this.db
+      .select({ gasUsing: count() })
+      .from(gasTestingCatalogue)
+      .where(eq(gasTestingCatalogue.workLocationId, location.id));
+    const [{ procedures }] = await this.db
+      .select({ procedures: count() })
+      .from(lototoProcedures)
+      .where(eq(lototoProcedures.workLocationId, location.id));
+    const [{ certificates }] = await this.db
+      .select({ certificates: count() })
+      .from(isolationCertificates)
+      .where(eq(isolationCertificates.workLocationId, location.id));
+    if (Number(open) > 0) {
+      lines.push(`${open} open permit(s) still name this location. Their location name stays on the permit.`);
+    }
+    if (Number(children) > 0) lines.push(`${children} nested location(s) will move up one level`);
+    if (Number(assetsUsing) > 0) {
+      lines.push(
+        location.parentId
+          ? `${assetsUsing} asset(s) will move to the parent location`
+          : `${assetsUsing} asset(s) belong to this location`,
+      );
+    }
+    if (Number(permitsUsing) > 0 && Number(open) === 0) {
+      lines.push(`${permitsUsing} permit(s) list this location`);
+    }
+    if (Number(incidentsUsing) > 0) lines.push(`${incidentsUsing} incident(s) name this location`);
+    if (Number(gasUsing) > 0) lines.push(`${gasUsing} gas test(s) are set on this location`);
+    if (Number(procedures) > 0) lines.push(`${procedures} LOTOTO procedure(s) belong to this location`);
+    if (Number(certificates) > 0) lines.push(`${certificates} isolation certificate(s) name this location`);
+    return lines;
+  }
+
   private assertWriter(user: AuthenticatedUser) {
     if (!seesAllSites(user.roles)) {
       throw new ForbiddenException('Only an owner or admin can change places');
@@ -989,17 +1319,18 @@ export class PlaceService {
     return row;
   }
 
-  private async assertApproverCandidate(tenantId: string, siteId: string, userId: string) {
+  private async assertSafetyOfficerCandidate(tenantId: string, userId: string) {
+    const person = await this.requireTenantUser(tenantId, userId);
+    if (!userHasStoredRole(person, 'safety-officer')) {
+      throw new BadRequestException('Safety officers must hold the safety officer role');
+    }
+  }
+
+  private async assertApproverCandidate(tenantId: string, userId: string) {
     const person = await this.requireTenantUser(tenantId, userId);
     if (!userHasStoredRole(person, PERMIT_APPROVER_ROLE)) {
       throw new BadRequestException('Approvers must hold the permit approver role');
     }
-    if (isTenantPrivileged([person.role, ...(person.roles ?? [])])) return;
-    const [member] = await this.db
-      .select({ id: siteMembers.id })
-      .from(siteMembers)
-      .where(and(eq(siteMembers.siteId, siteId), eq(siteMembers.userId, userId)));
-    if (!member) throw new BadRequestException('Approvers must have access to this site');
   }
 
   private async countOpenPermits(where: ReturnType<typeof and>) {
@@ -1169,15 +1500,32 @@ export class PlaceService {
     await this.replaceAssetLototo(assetId, tenantId, unique, userId);
   }
 
+  private async ancestorIds(tenantId: string, locationId: string): Promise<string[]> {
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    let current: string | null = locationId;
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      ids.push(current);
+      const [row] = await this.db
+        .select({ parentId: workLocations.parentId })
+        .from(workLocations)
+        .where(and(eq(workLocations.id, current), eq(workLocations.tenantId, tenantId)));
+      current = row?.parentId ?? null;
+    }
+    return ids;
+  }
+
   private async assertLocationLototoIds(tenantId: string, locationId: string, procedureIds: string[]) {
     const unique = [...new Set(procedureIds)];
+    const allowed = await this.ancestorIds(tenantId, locationId);
     const rows = await this.db
       .select({ id: lototoProcedures.id })
       .from(lototoProcedures)
       .where(
         and(
           eq(lototoProcedures.tenantId, tenantId),
-          eq(lototoProcedures.workLocationId, locationId),
+          inArray(lototoProcedures.workLocationId, allowed),
           isNull(lototoProcedures.assetId),
           eq(lototoProcedures.status, 'published'),
           inArray(lototoProcedures.id, unique),
@@ -1185,7 +1533,7 @@ export class PlaceService {
       );
     if (rows.length !== unique.length) {
       throw new BadRequestException(
-        'LOTOTO procedures must be published and defined for this work location',
+        'LOTOTO procedures must be published and defined for this work location or a parent location',
       );
     }
     return unique;
@@ -1224,12 +1572,33 @@ export class PlaceService {
       .from(workLocationLototoProcedures)
       .innerJoin(lototoProcedures, eq(lototoProcedures.id, workLocationLototoProcedures.lototoProcedureId))
       .where(inArray(workLocationLototoProcedures.workLocationId, ids));
+    const tree = await this.db
+      .select({ id: workLocations.id, parentId: workLocations.parentId })
+      .from(workLocations)
+      .where(inArray(workLocations.id, ids));
+    const parentOf = new Map(tree.map((row) => [row.id, row.parentId]));
+    let missing = [...new Set([...parentOf.values()].filter((id): id is string => id != null && !parentOf.has(id)))];
+    while (missing.length > 0) {
+      const more = await this.db
+        .select({ id: workLocations.id, parentId: workLocations.parentId })
+        .from(workLocations)
+        .where(inArray(workLocations.id, missing));
+      for (const row of more) parentOf.set(row.id, row.parentId);
+      missing = [...new Set(more.map((row) => row.parentId).filter((id): id is string => id != null && !parentOf.has(id)))];
+    }
     const staleByLocation = new Map<string, string[]>();
     for (const link of links) {
+      const chain = new Set<string>();
+      let current: string | null = link.workLocationId;
+      while (current && !chain.has(current)) {
+        chain.add(current);
+        current = parentOf.get(current) ?? null;
+      }
       const valid =
         link.status === 'published' &&
-        link.procedureLocationId === link.workLocationId &&
-        link.procedureAssetId == null;
+        link.procedureAssetId == null &&
+        link.procedureLocationId != null &&
+        chain.has(link.procedureLocationId);
       if (!valid) {
         const stale = staleByLocation.get(link.workLocationId) ?? [];
         stale.push(link.lototoProcedureId);
@@ -1329,5 +1698,115 @@ export class PlaceService {
         updatedBy: userId,
       })),
     );
+  }
+
+  private async assertLocationGasTests(tenantId: string, locationId: string, tests: LocationGasTestDto[]) {
+    const seen = new Set<string>();
+    for (const test of tests) {
+      if (test.minimum >= test.maximum) {
+        throw new BadRequestException('Minimum must be less than maximum');
+      }
+      const key = test.parameter.trim().toLowerCase();
+      if (seen.has(key)) {
+        throw new ConflictException('This parameter already exists for the selected place or asset');
+      }
+      seen.add(key);
+    }
+    const existing = await this.db
+      .select()
+      .from(gasTestingCatalogue)
+      .where(and(eq(gasTestingCatalogue.tenantId, tenantId), eq(gasTestingCatalogue.workLocationId, locationId)));
+    const existingIds = new Set(existing.map((row) => row.id));
+    for (const test of tests) {
+      if (test.id && !existingIds.has(test.id)) {
+        throw new BadRequestException('Gas test is not on this work location');
+      }
+    }
+    const ancestors = (await this.ancestorIds(tenantId, locationId)).filter((id) => id !== locationId);
+    const ancestorRows =
+      ancestors.length === 0
+        ? []
+        : await this.db
+            .select({
+              parameter: gasTestingCatalogue.parameter,
+              minimum: gasTestingCatalogue.minimum,
+              maximum: gasTestingCatalogue.maximum,
+            })
+            .from(gasTestingCatalogue)
+            .where(
+              and(
+                eq(gasTestingCatalogue.tenantId, tenantId),
+                eq(gasTestingCatalogue.isActive, true),
+                inArray(gasTestingCatalogue.workLocationId, ancestors),
+              ),
+            );
+    for (const test of tests) {
+      const key = test.parameter.trim().toLowerCase();
+      const baselines = ancestorRows.filter((row) => row.parameter.trim().toLowerCase() === key);
+      if (widerThanAny({ minimum: test.minimum, maximum: test.maximum }, baselines)) {
+        throw new UnprocessableEntityException(
+          'A work location cannot store a wider gas test limit than a parent location',
+        );
+      }
+    }
+    const keepIds = new Set(tests.map((test) => test.id).filter((id): id is string => Boolean(id)));
+    const removing = existing.filter((row) => !keepIds.has(row.id));
+    if (removing.length === 0) return;
+    const used = await this.db
+      .select({ id: permitGasTesting.gasTestingCatalogueId })
+      .from(permitGasTesting)
+      .where(
+        inArray(
+          permitGasTesting.gasTestingCatalogueId,
+          removing.map((row) => row.id),
+        ),
+      );
+    if (used.length > 0) {
+      throwInUse(['This gas testing item is used on a permit']);
+    }
+  }
+
+  private async applyLocationGasTests(
+    locationId: string,
+    tenantId: string,
+    tests: LocationGasTestDto[],
+    actorId: string,
+  ) {
+    const existing = await this.db
+      .select({ id: gasTestingCatalogue.id })
+      .from(gasTestingCatalogue)
+      .where(and(eq(gasTestingCatalogue.tenantId, tenantId), eq(gasTestingCatalogue.workLocationId, locationId)));
+    const keepIds = new Set(tests.map((test) => test.id).filter((id): id is string => Boolean(id)));
+    const removing = existing.map((row) => row.id).filter((id) => !keepIds.has(id));
+    if (removing.length > 0) {
+      await this.db.delete(gasTestingCatalogue).where(inArray(gasTestingCatalogue.id, removing));
+    }
+    for (const test of tests) {
+      const values = {
+        parameter: test.parameter.trim(),
+        unit: test.unit.trim(),
+        minimum: test.minimum,
+        maximum: test.maximum,
+        updatedBy: actorId,
+        updatedAt: new Date(),
+      };
+      if (test.id) {
+        await this.db
+          .update(gasTestingCatalogue)
+          .set(values)
+          .where(and(eq(gasTestingCatalogue.id, test.id), eq(gasTestingCatalogue.workLocationId, locationId)));
+        continue;
+      }
+      await this.db.insert(gasTestingCatalogue).values({
+        tenantId,
+        workLocationId: locationId,
+        parameter: values.parameter,
+        unit: values.unit,
+        minimum: values.minimum,
+        maximum: values.maximum,
+        createdBy: actorId,
+        updatedBy: actorId,
+      });
+    }
   }
 }

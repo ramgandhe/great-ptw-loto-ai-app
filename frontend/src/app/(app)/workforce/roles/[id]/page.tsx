@@ -2,18 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { inUse, OrgStatusBadge } from "@/components/organisation/org-status-badge";
+import { OrgStatusBadge } from "@/components/organisation/org-status-badge";
 import { AdminPage, AdminPageHeader } from "@/components/layout/admin-page-header";
 import { Button } from "@/components/ui/button";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { toast } from "@/components/ui/toast";
+import { assignedWorkLocationIds, loadSiteNamesByUser, loadWorkLocations, userSeesAllWorkLocations } from "@/components/workforce/work-location-assign";
 import { ApiError } from "@/lib/api";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
 import { formatRoleLabel } from "@/lib/auth/rbac";
 import { deleteWithAssignmentConfirm } from "@/lib/confirm-delete";
 import { rolesAssignableBy } from "@/lib/form-options";
-import { sitesApi } from "@/lib/organisation/api";
-import { placeApi } from "@/lib/place/api";
 import {
   deactivateTenantUser,
   deleteTenantUser,
@@ -28,10 +27,6 @@ function displayName(user: TenantUser) {
   return user.name || [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username;
 }
 
-function coversAllSites(roles: string[]) {
-  return roles.some((role) => role === "tenant-owner" || role === "tenant-admin" || role === "org-admin" || role === "platform-admin");
-}
-
 export default function WorkforceUserViewPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -39,7 +34,7 @@ export default function WorkforceUserViewPage() {
   const { profile, roles: actorRoles } = useAuthProfile();
   const [user, setUser] = useState<TenantUser | null>(null);
   const [sites, setSites] = useState<string[]>([]);
-  const [workLocationName, setWorkLocationName] = useState("");
+  const [workLocationNames, setWorkLocationNames] = useState<string[]>([]);
   const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,31 +47,17 @@ export default function WorkforceUserViewPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    Promise.all([
-      listTenantUsers(),
-      sitesApi.list().then(async (rows) => {
-        const groups = await Promise.all(
-          rows.filter(inUse).map(async (site) => ({
-            name: site.name,
-            members: await placeApi.listMembers(site.id).catch(() => []),
-            locations: await placeApi.listWorkLocations(site.id).catch(() => []),
-          })),
-        );
-        const userSites = groups
-          .filter((group) => group.members.some((member) => member.userId === id))
-          .map((group) => group.name);
-        const allLocations = groups.flatMap((group) => group.locations);
-        return { userSites, allLocations };
-      }),
-    ])
-      .then(([users, siteData]) => {
+    Promise.all([listTenantUsers(), loadWorkLocations(), loadSiteNamesByUser()])
+      .then(([users, locations, siteNames]) => {
         if (cancelled) return;
         const found = users.find((row) => row.id === id) ?? null;
         setUser(found);
-        const assignedLocId = found?.workLocationId ?? found?.departmentId;
-        const locationMatch = siteData.allLocations.find((loc) => loc.id === assignedLocId);
-        setWorkLocationName(locationMatch?.pathText || locationMatch?.name || "");
-        setSites(siteData.userSites);
+        const names = (found ? assignedWorkLocationIds(found) : [])
+          .map((locId) => locations.find((loc) => loc.id === locId))
+          .filter((loc): loc is NonNullable<typeof loc> => Boolean(loc))
+          .map((loc) => loc.pathText || loc.name);
+        setWorkLocationNames(names);
+        setSites(found ? (siteNames[found.id] ?? []) : []);
         if (!found) setError("This user was not found.");
       })
       .catch((err) => {
@@ -192,6 +173,10 @@ export default function WorkforceUserViewPage() {
                 <dd className="mt-1">{user.email ?? user.username}</dd>
               </div>
               <div>
+                <dt className="text-muted-foreground">Phone</dt>
+                <dd className="mt-1">{user.phone?.trim() || "None"}</dd>
+              </div>
+              <div>
                 <dt className="text-muted-foreground">Status</dt>
                 <dd className="mt-1">
                   <OrgStatusBadge status={user.enabled ? "active" : "disabled"} />
@@ -202,12 +187,18 @@ export default function WorkforceUserViewPage() {
                 <dd className="mt-1">{user.roles.map(formatRoleLabel).join(", ") || "—"}</dd>
               </div>
               <div>
-                <dt className="text-muted-foreground">Work location</dt>
-                <dd className="mt-1">{workLocationName || "—"}</dd>
+                <dt className="text-muted-foreground">Work locations</dt>
+                <dd className="mt-1">
+                  {userSeesAllWorkLocations(user.roles)
+                    ? "All areas"
+                    : workLocationNames.length > 0
+                      ? workLocationNames.join(", ")
+                      : "No areas"}
+                </dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Sites</dt>
-                <dd className="mt-1">{coversAllSites(user.roles) ? "All sites" : sites.join(", ") || "No sites"}</dd>
+                <dd className="mt-1">{userSeesAllWorkLocations(user.roles) ? "All sites" : sites.join(", ") || "No sites"}</dd>
               </div>
             </dl>
             {manageable ? (

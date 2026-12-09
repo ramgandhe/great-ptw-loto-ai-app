@@ -1,16 +1,44 @@
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsIn,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
   MaxLength,
   MinLength,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { CODE_MESSAGE, CODE_REGEX, NAME_MESSAGE, NAME_REGEX, TEXT_MESSAGE, TEXT_REGEX } from '../../../common/validation';
+
+export class LocationGasTestDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  parameter!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(32)
+  unit!: string;
+
+  @Type(() => Number)
+  @IsNumber()
+  minimum!: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  maximum!: number;
+}
 
 export class CreateSiteDto {
   @IsString()
@@ -104,11 +132,13 @@ export class CreateWorkLocationDto {
   @IsUUID()
   siteId!: string;
 
+  @IsOptional()
+  @ValidateIf((_, value) => value != null && String(value).trim() !== '')
   @IsString()
   @MinLength(1)
   @MaxLength(64)
   @Matches(CODE_REGEX, { message: CODE_MESSAGE('code') })
-  code!: string;
+  code?: string;
 
   @IsString()
   @MinLength(1)
@@ -149,6 +179,27 @@ export class CreateWorkLocationDto {
   @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   lototoProcedureIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(128, { each: true })
+  memberUserIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(128, { each: true })
+  approverUserIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(128, { each: true })
+  safetyOfficerUserIds?: string[];
 }
 
 export class UpdateWorkLocationDto {
@@ -199,6 +250,34 @@ export class UpdateWorkLocationDto {
   @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   lototoProcedureIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(128, { each: true })
+  memberUserIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(128, { each: true })
+  approverUserIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  @MaxLength(128, { each: true })
+  safetyOfficerUserIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => LocationGasTestDto)
+  gasTests?: LocationGasTestDto[];
 }
 
 export class PutApproversDto {

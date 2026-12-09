@@ -10,7 +10,23 @@ import { ApiError } from "@/lib/api";
 import { sitesApi } from "@/lib/organisation/api";
 import type { OrgRecord } from "@/lib/organisation/types";
 import { placeApi, type NamedType, type WorkLocationRecord } from "@/lib/place/api";
-import { emptyWorkLocationDraft, WorkLocationFields, type WorkLocationDraft } from "@/components/organisation/work-location-fields";
+import { listTenantUsers } from "@/lib/workforce/api";
+import type { TenantUser } from "@/lib/workforce/types";
+import { collectInheritedGas, LocationGasFields } from "@/components/organisation/gas-place-fields";
+import { gasTestingApi, type GasTestingRecord } from "@/lib/master-data/api";
+import {
+  ConfigurePanel,
+  defaultLocationPeople,
+  emptyWorkLocationDraft,
+  locationAncestorChain,
+  peoplePayload,
+  WorkLocationFields,
+  WorkLocationHazardFields,
+  WorkLocationLototoFields,
+  WorkLocationPeopleFields,
+  type LocationPersonDraft,
+  type WorkLocationDraft,
+} from "@/components/organisation/work-location-fields";
 
 export default function NewWorkLocationPage() {
   const router = useRouter();
@@ -19,17 +35,35 @@ export default function NewWorkLocationPage() {
   const [siteId, setSiteId] = useState(requestedSite);
   const [parents, setParents] = useState<WorkLocationRecord[]>([]);
   const [types, setTypes] = useState<NamedType[]>([]);
+  const [people, setPeople] = useState<TenantUser[]>([]);
+  const [selection, setSelection] = useState<LocationPersonDraft[]>([]);
   const [form, setForm] = useState<WorkLocationDraft>(emptyWorkLocationDraft());
+  const [codeLocked, setCodeLocked] = useState(false);
+  const [openPeople, setOpenPeople] = useState(false);
+  const [openHazards, setOpenHazards] = useState(false);
+  const [openLototo, setOpenLototo] = useState(false);
+  const [openGas, setOpenGas] = useState(false);
+  const [seenHazards, setSeenHazards] = useState(false);
+  const [seenLototo, setSeenLototo] = useState(false);
+  const [gasRows, setGasRows] = useState<GasTestingRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    Promise.all([sitesApi.list(), placeApi.listLocationTypes()])
-      .then(([siteRows, locationTypes]) => {
+    Promise.all([
+      sitesApi.list(),
+      placeApi.listLocationTypes(),
+      listTenantUsers().catch(() => [] as TenantUser[]),
+      gasTestingApi.list().catch(() => []),
+    ])
+      .then(([siteRows, locationTypes, users, rows]) => {
         const active = siteRows.filter((site) => site.status !== "archived");
         setSites(active);
         setTypes(locationTypes.filter((type) => type.status !== "archived"));
+        setPeople(users);
+        setSelection(defaultLocationPeople(users));
+        setGasRows(rows);
         const first = active.some((site) => site.id === requestedSite) ? requestedSite : (active[0]?.id ?? "");
         setSiteId(first);
       })
@@ -48,8 +82,8 @@ export default function NewWorkLocationPage() {
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!siteId) return;
-    if (form.lototoRequired) {
-      setError("Save the location first, publish a LOTOTO procedure for it, then mark LOTOTO required on edit.");
+    if (seenLototo && form.lototoRequired && form.lototoProcedureIds.length === 0) {
+      setError("Select at least one published LOTOTO procedure, or turn LOTOTO required off.");
       return;
     }
     setSaving(true);
@@ -62,9 +96,10 @@ export default function NewWorkLocationPage() {
         ...(form.parentId ? { parentId: form.parentId } : {}),
         ...(form.locationTypeId ? { locationTypeId: form.locationTypeId } : {}),
         ...(form.description.trim() ? { description: form.description.trim() } : {}),
-        hazardIds: form.hazardIds,
-        lototoRequired: false,
-        lototoProcedureIds: [],
+        hazardIds: seenHazards ? form.hazardIds : [],
+        lototoRequired: seenLototo ? form.lototoRequired : false,
+        lototoProcedureIds: seenLototo && form.lototoRequired ? form.lototoProcedureIds : [],
+        ...peoplePayload(selection),
       });
       toast("Work location added");
       router.push(`/organisation/work-locations/${created.id}`);
@@ -75,6 +110,8 @@ export default function NewWorkLocationPage() {
     }
   }
 
+  const ancestors = locationAncestorChain(form.parentId || null, parents);
+  const inheritedGas = collectInheritedGas(gasRows, form.parentId || null, parents);
   const back = { href: siteId ? `/organisation/work-locations?siteId=${siteId}` : "/organisation/work-locations", label: "Work locations" };
 
   return (
@@ -89,24 +126,69 @@ export default function NewWorkLocationPage() {
       {!loading && sites.length === 0 ? <p className="text-sm text-muted-foreground">Add a site first.</p> : null}
       {siteId ? (
         <form onSubmit={(event) => void save(event)} className="grid gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">
-          <label className="grid gap-1.5 text-sm sm:col-span-2">
-            <span className="font-medium">Site</span>
-            <AppSelect
-              className={FIELD_CLASS}
-              value={siteId}
-              onChange={(event) => {
-                setSiteId(event.target.value);
-                setForm((current) => ({ ...current, parentId: "" }));
-              }}
-            >
-              {sites.map((site) => (
-                <option key={site.id} value={site.id}>
-                  {site.name}
-                </option>
-              ))}
-            </AppSelect>
-          </label>
-          <WorkLocationFields form={form} parents={parents} types={types} onChange={setForm} />
+          {sites.length > 1 ? (
+            <label className="grid gap-1.5 text-sm sm:col-span-2">
+              <span className="font-medium">Site</span>
+              <AppSelect
+                className={FIELD_CLASS}
+                value={siteId}
+                onChange={(event) => {
+                  setSiteId(event.target.value);
+                  setForm((current) => ({ ...current, parentId: "" }));
+                }}
+              >
+                {sites.map((site) => (
+                  <option key={site.id} value={site.id}>
+                    {site.name}
+                  </option>
+                ))}
+              </AppSelect>
+            </label>
+          ) : null}
+          <WorkLocationFields
+            form={form}
+            parents={parents}
+            types={types}
+            onChange={setForm}
+            codeLocked={codeLocked}
+            onCodeLock={() => setCodeLocked(true)}
+          />
+          <ConfigurePanel
+            title="Configure people"
+            summary={`${selection.length} ticked`}
+            open={openPeople}
+            onToggle={() => setOpenPeople((current) => !current)}
+          >
+            <WorkLocationPeopleFields people={people} selection={selection} onChange={setSelection} />
+          </ConfigurePanel>
+          <ConfigurePanel
+            title="Configure hazards"
+            summary={seenHazards ? `${form.hazardIds.length} selected` : undefined}
+            open={openHazards}
+            onToggle={() => setOpenHazards((current) => !current)}
+            onFirstOpen={() => setSeenHazards(true)}
+          >
+            <WorkLocationHazardFields
+              hazardIds={form.hazardIds}
+              onChange={(hazardIds) => setForm((current) => ({ ...current, hazardIds }))}
+            />
+          </ConfigurePanel>
+          <ConfigurePanel
+            title="Configure LOTOTO"
+            summary={seenLototo && form.lototoRequired ? "Required" : undefined}
+            open={openLototo}
+            onToggle={() => setOpenLototo((current) => !current)}
+            onFirstOpen={() => setSeenLototo(true)}
+          >
+            <WorkLocationLototoFields form={form} onChange={setForm} ancestors={ancestors} />
+          </ConfigurePanel>
+          <ConfigurePanel
+            title="Configure gas testing"
+            open={openGas}
+            onToggle={() => setOpenGas((current) => !current)}
+          >
+            <LocationGasFields inherited={inheritedGas} own={[]} canEdit={false} />
+          </ConfigurePanel>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button type="submit" disabled={saving}>
               {saving ? "Saving…" : "Add location"}

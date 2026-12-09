@@ -143,9 +143,13 @@ export class WorkLocationController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('siteId') siteId?: string,
     @Query('archived') archived?: string,
+    @Query('includeInactive') includeInactive?: string,
   ) {
     if (!siteId) throw new BadRequestException('siteId is required');
-    return this.placeService.listWorkLocations(user, siteId, archived === 'true');
+    return this.placeService.listWorkLocations(user, siteId, {
+      archived: archived === 'true',
+      includeInactive: includeInactive === 'true',
+    });
   }
 
   @Roles(...ORGANISATION_READ_ROLES)
@@ -179,7 +183,29 @@ export class WorkLocationController {
   @Roles(...ORGANISATION_WRITE_ROLES)
   @Post(':id/archive')
   archive(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.placeService.archiveWorkLocation(id, user);
+    return this.placeService.deactivateWorkLocation(id, user);
+  }
+
+  @Roles(...ORGANISATION_WRITE_ROLES)
+  @Post(':id/deactivate')
+  deactivate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.placeService.deactivateWorkLocation(id, user);
+  }
+
+  @Roles(...ORGANISATION_WRITE_ROLES)
+  @Post(':id/reactivate')
+  reactivate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.placeService.reactivateWorkLocation(id, user);
+  }
+
+  @Roles(...ORGANISATION_WRITE_ROLES)
+  @Post(':id/delete')
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('confirm') confirm: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.placeService.deleteWorkLocation(id, user, confirm === 'true' || confirm === '1');
   }
 
   @Roles(...ORGANISATION_WRITE_ROLES)
