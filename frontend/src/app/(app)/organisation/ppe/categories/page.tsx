@@ -4,20 +4,20 @@ import { useEffect, useState } from "react";
 import { AdminPage, AdminPageHeader, FIELD_CLASS } from "@/components/layout/admin-page-header";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { ApiError, fetchApi } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { deleteWithAssignmentConfirm } from "@/lib/confirm-delete";
-
-type PpeCategory = { id: string; name: string };
+import { PPE_CATEGORY_OTHERS } from "@/components/organisation/ppe-editor";
+import { ppeCategoryApi, type CatalogueName } from "@/lib/master-data/api";
 
 export default function PpeCategoriesPage() {
-  const [rows, setRows] = useState<PpeCategory[]>([]);
+  const [rows, setRows] = useState<CatalogueName[]>([]);
   const [name, setName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   function load() {
-    return fetchApi<PpeCategory[]>("/ppe-categories").then(setRows);
+    return ppeCategoryApi.list().then(setRows);
   }
 
   useEffect(() => {
@@ -32,10 +32,10 @@ export default function PpeCategoriesPage() {
     setError(null);
     try {
       if (editingId) {
-        await fetchApi(`/ppe-categories/${editingId}`, { method: "PATCH", body: JSON.stringify({ name: nextName }) });
+        await ppeCategoryApi.update(editingId, nextName);
         toast("Category updated");
       } else {
-        await fetchApi("/ppe-categories", { method: "POST", body: JSON.stringify({ name: nextName }) });
+        await ppeCategoryApi.create(nextName);
         toast("Category added");
       }
       setName("");
@@ -48,12 +48,10 @@ export default function PpeCategoriesPage() {
     }
   }
 
-  async function remove(row: PpeCategory) {
+  async function remove(row: CatalogueName) {
     setError(null);
     try {
-      const removed = await deleteWithAssignmentConfirm(row.name, (force) =>
-        fetchApi(`/ppe-categories/${row.id}${force ? "?force=true" : ""}`, { method: "DELETE" }).then(() => undefined),
-      );
+      const removed = await deleteWithAssignmentConfirm(row.name, (force) => ppeCategoryApi.remove(row.id, force));
       if (!removed) return;
       if (editingId === row.id) {
         setEditingId(null);
@@ -75,10 +73,12 @@ export default function PpeCategoriesPage() {
           {rows.map((row) => (
             <li key={row.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm">
               <span className="font-medium">{row.name}</span>
-              <span className="flex gap-2">
-                <button type="button" className="underline" onClick={() => { setEditingId(row.id); setName(row.name); }}>Edit</button>
-                <button type="button" className="underline" onClick={() => void remove(row)}>Remove</button>
-              </span>
+              {row.name === PPE_CATEGORY_OTHERS ? null : (
+                <span className="flex gap-2">
+                  <button type="button" className="underline" onClick={() => { setEditingId(row.id); setName(row.name); }}>Edit</button>
+                  <button type="button" className="underline" onClick={() => void remove(row)}>Remove</button>
+                </span>
+              )}
             </li>
           ))}
         </ul>

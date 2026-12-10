@@ -157,6 +157,26 @@ export function nextUniqueCode(base: string, taken: ReadonlySet<string>): string
   return `${seed.slice(0, 52)}-${Date.now().toString(36)}`.slice(0, 64);
 }
 
+/**
+ * Stored code for a name. A blank code, or one that still matches the name, takes the next free
+ * value. A code the person typed is kept, or reported as a clash.
+ */
+export function codeForName(
+  name: string,
+  requested: string | undefined,
+  taken: ReadonlySet<string>,
+): { code: string } | { clash: string } {
+  const trimmed = requested?.trim() ?? '';
+  const fromName = locationCodeFromName(name);
+  const generating = !trimmed || trimmed.toUpperCase() === fromName;
+  if (!generating) {
+    const used = [...taken].some((code) => code.toLowerCase() === trimmed.toLowerCase());
+    if (used) return { clash: trimmed };
+    return { code: trimmed };
+  }
+  return { code: nextUniqueCode(name, taken) };
+}
+
 export function placePath(
   locationId: string,
   siteName: string,

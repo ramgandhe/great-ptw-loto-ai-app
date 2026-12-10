@@ -61,11 +61,10 @@ import {
   UpdateWorkLocationDto,
 } from './dto/place.dto';
 import {
+  codeForName,
   createsCycle,
   descendantIds,
-  locationCodeFromName,
   locationScope,
-  nextUniqueCode,
   placePath,
   resolveApprovers,
 } from './place-rules';
@@ -1118,24 +1117,16 @@ export class PlaceService {
     requested: string | undefined,
     excludeId: string | null,
   ): Promise<string> {
-    const trimmed = requested?.trim() ?? '';
-    const fromName = locationCodeFromName(name);
-    const generating = !trimmed || trimmed.toUpperCase() === fromName;
     const rows = await this.db
       .select({ id: workLocations.id, code: workLocations.code })
       .from(workLocations)
       .where(and(eq(workLocations.tenantId, tenantId), eq(workLocations.siteId, siteId)));
-    const taken = new Set(
-      rows.filter((row) => row.id !== excludeId).map((row) => row.code),
-    );
-    if (!generating) {
-      const clash = [...taken].some((code) => code.toLowerCase() === trimmed.toLowerCase());
-      if (clash) {
-        throw new ConflictException('A work location with this code already exists in this site');
-      }
-      return trimmed;
+    const taken = new Set(rows.filter((row) => row.id !== excludeId).map((row) => row.code));
+    const result = codeForName(name, requested, taken);
+    if ('clash' in result) {
+      throw new ConflictException('A work location with this code already exists in this site');
     }
-    return nextUniqueCode(fromName, taken);
+    return result.code;
   }
 
   private async resolveAssetCode(
@@ -1145,22 +1136,16 @@ export class PlaceService {
     requested: string | undefined,
     excludeId: string | null,
   ): Promise<string> {
-    const trimmed = requested?.trim() ?? '';
-    const fromName = locationCodeFromName(name);
-    const generating = !trimmed || trimmed.toUpperCase() === fromName;
     const rows = await this.db
       .select({ id: assets.id, code: assets.code })
       .from(assets)
       .where(and(eq(assets.tenantId, tenantId), eq(assets.siteId, siteId)));
     const taken = new Set(rows.filter((row) => row.id !== excludeId).map((row) => row.code));
-    if (!generating) {
-      const clash = [...taken].some((code) => code.toLowerCase() === trimmed.toLowerCase());
-      if (clash) {
-        throw new ConflictException('An asset with this code already exists in this site');
-      }
-      return trimmed;
+    const result = codeForName(name, requested, taken);
+    if ('clash' in result) {
+      throw new ConflictException('An asset with this code already exists in this site');
     }
-    return nextUniqueCode(fromName, taken);
+    return result.code;
   }
 
   private async filterLocationsForUser<T extends { id: string }>(

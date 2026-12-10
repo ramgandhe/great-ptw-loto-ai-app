@@ -1,13 +1,15 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, ne } from 'drizzle-orm';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, asc, eq, ne } from 'drizzle-orm';
 import { throwInUse } from '../../common/http/in-use';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { DATABASE_CONNECTION, Database } from '../../database/database.module';
 import { ppeCatalogue, ppeCategories } from '../../database/schema';
 import { AuditService } from '../logging/audit.service';
+import { codeForName } from '../place/place-rules';
 import { CreatePpeDto } from './dto/create-ppe.dto';
 import { MasterDataCacheService } from './master-data-cache.service';
 import { MasterDataLogService } from './master-data-log.service';
+import { ensurePpeCategoryNames, PPE_CATEGORY_OTHERS } from './ppe-category-names';
 import { ReferenceIntegrityService } from './reference-integrity.service';
 
 @Injectable()
@@ -22,10 +24,12 @@ export class PpeService {
 
   async listCategories(user: AuthenticatedUser) {
     const tenantId = this.referenceIntegrity.requireTenant(user);
+    await ensurePpeCategoryNames(this.db, tenantId, user.id);
     return this.db
       .select()
       .from(ppeCategories)
-      .where(and(eq(ppeCategories.tenantId, tenantId), ne(ppeCategories.status, 'archived')));
+      .where(and(eq(ppeCategories.tenantId, tenantId), ne(ppeCategories.status, 'archived')))
+      .orderBy(asc(ppeCategories.name));
   }
 
   async createCategory(name: string, user: AuthenticatedUser) {
@@ -55,6 +59,9 @@ export class PpeService {
       .from(ppeCategories)
       .where(and(eq(ppeCategories.id, id), eq(ppeCategories.tenantId, tenantId)));
     if (!current) throw new NotFoundException('Category not found');
+    if (current.name === PPE_CATEGORY_OTHERS && trimmed !== PPE_CATEGORY_OTHERS) {
+      throw new ConflictException('Others stays on the list');
+    }
     try {
       const [row] = await this.db
         .update(ppeCategories)
@@ -84,6 +91,9 @@ export class PpeService {
       .from(ppeCategories)
       .where(and(eq(ppeCategories.id, id), eq(ppeCategories.tenantId, tenantId)));
     if (!current) throw new NotFoundException('Category not found');
+    if (current.name === PPE_CATEGORY_OTHERS) {
+      throw new ConflictException('Others stays on the list');
+    }
     const used = await this.db
       .select({ name: ppeCatalogue.name })
       .from(ppeCatalogue)
@@ -93,9 +103,10 @@ export class PpeService {
       throwInUse(used.map((row) => `${row.name} uses this category`));
     }
     if (force) {
+      await ensurePpeCategoryNames(this.db, tenantId, user.id);
       await this.db
         .update(ppeCatalogue)
-        .set({ category: 'Uncategorised', updatedAt: new Date() })
+        .set({ category: PPE_CATEGORY_OTHERS, updatedAt: new Date() })
         .where(and(eq(ppeCatalogue.tenantId, tenantId), eq(ppeCatalogue.category, current.name)));
     }
     await this.db.delete(ppeCategories).where(and(eq(ppeCategories.id, id), eq(ppeCategories.tenantId, tenantId)));
@@ -105,15 +116,17 @@ export class PpeService {
 
   async create(dto: CreatePpeDto, user: AuthenticatedUser) {
     const tenantId = this.referenceIntegrity.requireTenant(user);
+    const category = await this.requireCategory(tenantId, dto.category, user.id);
+    const code = await this.nextCode(tenantId, dto.name, dto.code);
 
     try {
       const [row] = await this.db
         .insert(ppeCatalogue)
         .values({
           tenantId,
-          code: dto.code.trim(),
+          code,
           name: dto.name.trim(),
-          category: dto.category,
+          category,
           description: dto.description,
           isActive: dto.isActive ?? true,
           createdBy: user.id,
@@ -125,7 +138,7 @@ export class PpeService {
       return row;
     } catch (error) {
       if (error instanceof Error && error.message.includes('unique')) {
-        throw new ConflictException(`PPE code '${dto.code}' already exists`);
+        throw new ConflictException(`PPE code '${code}' already exists`);
       }
       throw error;
     }
@@ -152,26 +165,36 @@ export class PpeService {
 
   async update(id: string, dto: Partial<CreatePpeDto>, user: AuthenticatedUser) {
     const tenantId = this.referenceIntegrity.requireTenant(user);
-    const [row] = await this.db
-      .update(ppeCatalogue)
-      .set({
-        ...(dto.code !== undefined ? { code: dto.code.trim() } : {}),
-        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-        ...(dto.category !== undefined ? { category: dto.category } : {}),
-        ...(dto.description !== undefined ? { description: dto.description } : {}),
-        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
-        updatedBy: user.id,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(ppeCatalogue.id, id), eq(ppeCatalogue.tenantId, tenantId)))
-      .returning();
+    const category =
+      dto.category !== undefined ? await this.requireCategory(tenantId, dto.category, user.id) : undefined;
+    try {
+      const [row] = await this.db
+        .update(ppeCatalogue)
+        .set({
+          ...(dto.code !== undefined ? { code: dto.code.trim() } : {}),
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(category !== undefined ? { category } : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+          updatedBy: user.id,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(ppeCatalogue.id, id), eq(ppeCatalogue.tenantId, tenantId)))
+        .returning();
 
-    if (!row) {
-      throw new ConflictException('PPE item not found');
+      if (!row) {
+        throw new ConflictException('PPE item not found');
+      }
+
+      await this.afterMutation(tenantId, user, 'ppe.updated', id);
+      return row;
+    } catch (error) {
+      if (error instanceof ConflictException) throw error;
+      if (error instanceof Error && error.message.includes('unique')) {
+        throw new ConflictException(`PPE code '${dto.code}' already exists`);
+      }
+      throw error;
     }
-
-    await this.afterMutation(tenantId, user, 'ppe.updated', id);
-    return row;
   }
 
   async remove(id: string, user: AuthenticatedUser, force = false) {
@@ -189,6 +212,28 @@ export class PpeService {
 
     await this.afterMutation(tenantId, user, 'ppe.deleted', id);
     return row;
+  }
+
+  private async requireCategory(tenantId: string, category: string, actorId: string) {
+    const name = category.trim();
+    if (!name) throw new BadRequestException('Choose a category');
+    await ensurePpeCategoryNames(this.db, tenantId, actorId);
+    const [row] = await this.db
+      .select({ name: ppeCategories.name })
+      .from(ppeCategories)
+      .where(and(eq(ppeCategories.tenantId, tenantId), eq(ppeCategories.name, name)));
+    if (!row) throw new BadRequestException('Choose a category from the list');
+    return row.name;
+  }
+
+  private async nextCode(tenantId: string, name: string, requested?: string) {
+    const rows = await this.db
+      .select({ code: ppeCatalogue.code })
+      .from(ppeCatalogue)
+      .where(eq(ppeCatalogue.tenantId, tenantId));
+    const result = codeForName(name, requested, new Set(rows.map((row) => row.code)));
+    if ('clash' in result) throw new ConflictException(`PPE code '${result.clash}' already exists`);
+    return result.code;
   }
 
   private async afterMutation(

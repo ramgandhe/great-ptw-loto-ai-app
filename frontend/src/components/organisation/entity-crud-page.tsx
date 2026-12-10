@@ -13,9 +13,6 @@ import {
   notificationPreferencesApi,
   plantsApi,
   sitesApi,
-  hazardsApi,
-  ppeConfigurationsApi,
-  safetyChecklistsApi,
   workstationsApi,
   organisationsApi,
 } from "@/lib/organisation/api";
@@ -43,9 +40,6 @@ const entityApis = {
   workstations: workstationsApi,
   machinery: machineryApi,
   workflows: approvalWorkflowsApi,
-  checklists: safetyChecklistsApi,
-  ppe: ppeConfigurationsApi,
-  hazards: hazardsApi,
   notifications: notificationPreferencesApi,
   profile: organisationsApi,
 } as const;

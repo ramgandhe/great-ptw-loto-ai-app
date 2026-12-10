@@ -9,7 +9,7 @@ import { UpdatePermitTypeDto } from './dto/update-permit-type.dto';
 import { MasterDataCacheService } from './master-data-cache.service';
 import { MasterDataLogService } from './master-data-log.service';
 import { ensureDefaultPermitTypes } from './default-permit-types';
-import { locationCodeFromName, nextUniqueCode } from '../place/place-rules';
+import { codeForName } from '../place/place-rules';
 import { ReferenceIntegrityService } from './reference-integrity.service';
 
 @Injectable()
@@ -163,20 +163,13 @@ export class PermitTypeService {
   }
 
   private async nextCode(tenantId: string, name: string, requested?: string) {
-    const trimmed = requested?.trim() ?? '';
-    const fromName = locationCodeFromName(name);
-    const generating = !trimmed || trimmed.toUpperCase() === fromName;
     const rows = await this.db
       .select({ code: permitTypes.code })
       .from(permitTypes)
       .where(eq(permitTypes.tenantId, tenantId));
-    const taken = new Set(rows.map((row) => row.code));
-    if (!generating) {
-      const clash = [...taken].some((code) => code.toLowerCase() === trimmed.toLowerCase());
-      if (clash) throw new ConflictException(`Permit type code '${trimmed}' already exists`);
-      return trimmed;
-    }
-    return nextUniqueCode(name, taken);
+    const result = codeForName(name, requested, new Set(rows.map((row) => row.code)));
+    if ('clash' in result) throw new ConflictException(`Permit type code '${result.clash}' already exists`);
+    return result.code;
   }
 
   private isUniqueViolation(error: unknown): boolean {

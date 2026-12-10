@@ -181,7 +181,7 @@ describe('MS-02 lifecycle HTTP integration (PUS-225)', () => {
       .send({
         code: `PPE-${randomUUID().slice(0, 6)}`,
         name: 'Safety helmet',
-        category: 'head',
+        category: 'Head Protection',
       })
       .expect(201);
     const ppeCatalogueId = ppeRes.body.data.id;

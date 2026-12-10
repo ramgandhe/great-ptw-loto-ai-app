@@ -159,7 +159,7 @@ describe('MS-06 lifecycle HTTP integration (ITC-INC-001–010)', () => {
       .send({
         code: `PPE-${randomUUID().slice(0, 6)}`,
         name: 'Respirator',
-        category: 'respiratory',
+        category: 'Respiratory Protection',
       })
       .expect(201);
     const ppeCatalogueId = ppeRes.body.data.id;

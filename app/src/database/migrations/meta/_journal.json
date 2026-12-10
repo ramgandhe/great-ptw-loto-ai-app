@@ -946,6 +946,13 @@
       "when": 1798900000000,
       "tag": "0131_hazard_category_names",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1799000000000,
+      "tag": "0132_ppe_category_defaults",
+      "breakpoints": true
     }
   ]
 }

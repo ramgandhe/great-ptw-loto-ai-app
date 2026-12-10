@@ -79,7 +79,6 @@ export const approvalWorkflowsApi = {
   activate: (id: string) =>
     fetchApi<OrgRecord>(`/approval-workflows/${id}/activate`, { method: "POST" }),
 };
-export const safetyChecklistsApi = crud<OrgRecord>("/safety-checklists");
 export const ppeConfigurationsApi = crud<OrgRecord>("/ppe-configurations");
 export const hazardsApi = crud<HazardRecord>("/hazards");
 
