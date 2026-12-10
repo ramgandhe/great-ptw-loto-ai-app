@@ -127,7 +127,7 @@ export function AssetFields({
           <option value="">No parent asset</option>
           {parents.map((asset) => (
             <option key={asset.id} value={asset.id}>
-              {asset.code} — {asset.name}{asset.status === "archived" ? " (archived)" : ""}
+              {asset.code} — {asset.name}{asset.status === "inactive" ? " (inactive)" : ""}
             </option>
           ))}
         </AppSelect>

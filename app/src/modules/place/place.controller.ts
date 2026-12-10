@@ -268,12 +268,14 @@ export class AssetController {
     @Query('workLocationId') workLocationId?: string,
     @Query('exact') exact?: string,
     @Query('archived') archived?: string,
+    @Query('includeInactive') includeInactive?: string,
   ) {
     return this.placeService.listAssets(user, {
       siteId,
       workLocationId,
       exact: exact === 'true',
       archived: archived === 'true',
+      includeInactive: includeInactive === 'true',
     });
   }
 
@@ -300,9 +302,15 @@ export class AssetController {
   }
 
   @Roles(...ORGANISATION_WRITE_ROLES)
-  @Post(':id/archive')
-  archive(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.placeService.archiveAsset(id, user);
+  @Post(':id/deactivate')
+  deactivate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.placeService.deactivateAsset(id, user);
+  }
+
+  @Roles(...ORGANISATION_WRITE_ROLES)
+  @Post(':id/reactivate')
+  reactivate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.placeService.reactivateAsset(id, user);
   }
 
   @Roles(...ORGANISATION_WRITE_ROLES)

@@ -123,13 +123,6 @@ export const gasTestingCatalogue = pgTable(
   {
     ...auditColumns,
     tenantId: uuid('tenant_id').notNull(),
-    workstationId: uuid('workstation_id').references(() => workstationCatalogue.id, {
-      onDelete: 'restrict',
-    }),
-    workLocationId: uuid('work_location_id').references(() => workLocations.id, {
-      onDelete: 'restrict',
-    }),
-    assetId: uuid('asset_id').references(() => assets.id, { onDelete: 'restrict' }),
     name: varchar('name', { length: 255 }).notNull(),
     parameter: varchar('parameter', { length: 255 }).notNull(),
     unit: varchar('unit', { length: 32 }).notNull(),
@@ -137,22 +130,35 @@ export const gasTestingCatalogue = pgTable(
     maximum: doublePrecision('maximum').notNull(),
     isActive: boolean('is_active').notNull().default(true),
   },
+  (table) => [index('gas_testing_catalogue_tenant_id_idx').on(table.tenantId)],
+);
+
+/** A place's own gas choice: a catalogue test, a narrower range, or a removal of an inherited test. */
+export const placeGasTests = pgTable(
+  'place_gas_tests',
+  {
+    ...auditColumns,
+    tenantId: uuid('tenant_id').notNull(),
+    workLocationId: uuid('work_location_id').references(() => workLocations.id, { onDelete: 'cascade' }),
+    assetId: uuid('asset_id').references(() => assets.id, { onDelete: 'cascade' }),
+    catalogueId: uuid('catalogue_id')
+      .notNull()
+      .references(() => gasTestingCatalogue.id, { onDelete: 'restrict' }),
+    parameter: varchar('parameter', { length: 255 }).notNull(),
+    minimum: doublePrecision('minimum'),
+    maximum: doublePrecision('maximum'),
+    removed: boolean('removed').notNull().default(false),
+  },
   (table) => [
-    uniqueIndex('gas_testing_catalogue_tenant_ws_parameter_unique').on(
-      table.tenantId,
-      table.workstationId,
-      table.parameter,
-    ),
-    uniqueIndex('gas_testing_catalogue_tenant_location_parameter_unique')
-      .on(table.tenantId, table.workLocationId, table.parameter)
+    uniqueIndex('place_gas_tests_location_parameter_unique')
+      .on(table.tenantId, table.workLocationId, sql`lower(${table.parameter})`)
       .where(sql`${table.workLocationId} IS NOT NULL`),
-    uniqueIndex('gas_testing_catalogue_tenant_asset_parameter_unique')
-      .on(table.tenantId, table.assetId, table.parameter)
+    uniqueIndex('place_gas_tests_asset_parameter_unique')
+      .on(table.tenantId, table.assetId, sql`lower(${table.parameter})`)
       .where(sql`${table.assetId} IS NOT NULL`),
-    index('gas_testing_catalogue_tenant_id_idx').on(table.tenantId),
-    index('gas_testing_catalogue_workstation_id_idx').on(table.workstationId),
-    index('gas_testing_catalogue_work_location_id_idx').on(table.workLocationId),
-    index('gas_testing_catalogue_asset_id_idx').on(table.assetId),
+    index('place_gas_tests_location_idx').on(table.workLocationId),
+    index('place_gas_tests_asset_idx').on(table.assetId),
+    index('place_gas_tests_catalogue_idx').on(table.catalogueId),
   ],
 );
 

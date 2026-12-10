@@ -26,16 +26,16 @@ export const masterDataApi = {
 
 export type GasTestingRecord = {
   id: string;
-  workstationId: string;
+  name: string;
   parameter: string;
   unit: string;
   minimum: number;
   maximum: number;
+  isActive?: boolean;
 };
 
-export function listGasTesting(workstationId?: string) {
-  const query = workstationId ? `?workstationId=${encodeURIComponent(workstationId)}` : "";
-  return fetchApi<GasTestingRecord[]>(`/gas-testing${query}`);
+export function listGasTesting() {
+  return fetchApi<GasTestingRecord[]>("/gas-testing");
 }
 
 export type GasDefault = {

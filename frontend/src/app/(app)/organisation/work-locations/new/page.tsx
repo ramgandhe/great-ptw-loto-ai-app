@@ -12,8 +12,7 @@ import type { OrgRecord } from "@/lib/organisation/types";
 import { placeApi, type NamedType, type WorkLocationRecord } from "@/lib/place/api";
 import { listTenantUsers } from "@/lib/workforce/api";
 import type { TenantUser } from "@/lib/workforce/types";
-import { collectInheritedGas, LocationGasFields } from "@/components/organisation/gas-place-fields";
-import { gasTestingApi, type GasTestingRecord } from "@/lib/master-data/api";
+import { PlaceGasEditor, usePlaceGasEditor } from "@/components/organisation/gas-place-fields";
 import {
   ConfigurePanel,
   defaultLocationPeople,
@@ -45,25 +44,20 @@ export default function NewWorkLocationPage() {
   const [openGas, setOpenGas] = useState(false);
   const [seenHazards, setSeenHazards] = useState(false);
   const [seenLototo, setSeenLototo] = useState(false);
-  const [gasRows, setGasRows] = useState<GasTestingRecord[]>([]);
+  const [seenGas, setSeenGas] = useState(false);
+  const placeGas = usePlaceGasEditor({ parentId: form.parentId || null });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    Promise.all([
-      sitesApi.list(),
-      placeApi.listLocationTypes(),
-      listTenantUsers().catch(() => [] as TenantUser[]),
-      gasTestingApi.list().catch(() => []),
-    ])
-      .then(([siteRows, locationTypes, users, rows]) => {
+    Promise.all([sitesApi.list(), placeApi.listLocationTypes(), listTenantUsers().catch(() => [] as TenantUser[])])
+      .then(([siteRows, locationTypes, users]) => {
         const active = siteRows.filter((site) => site.status !== "archived");
         setSites(active);
         setTypes(locationTypes.filter((type) => type.status !== "archived"));
         setPeople(users);
         setSelection(defaultLocationPeople(users));
-        setGasRows(rows);
         const first = active.some((site) => site.id === requestedSite) ? requestedSite : (active[0]?.id ?? "");
         setSiteId(first);
       })
@@ -86,6 +80,11 @@ export default function NewWorkLocationPage() {
       setError("Select at least one published LOTOTO procedure, or turn LOTOTO required off.");
       return;
     }
+    const gas = seenGas ? placeGas.payload() : null;
+    if (gas && "error" in gas) {
+      setError(gas.error);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -99,6 +98,7 @@ export default function NewWorkLocationPage() {
         hazardIds: seenHazards ? form.hazardIds : [],
         lototoRequired: seenLototo ? form.lototoRequired : false,
         lototoProcedureIds: seenLototo && form.lototoRequired ? form.lototoProcedureIds : [],
+        ...(gas ? { gasTests: gas.tests } : {}),
         ...peoplePayload(selection),
       });
       toast("Work location added");
@@ -111,7 +111,6 @@ export default function NewWorkLocationPage() {
   }
 
   const ancestors = locationAncestorChain(form.parentId || null, parents);
-  const inheritedGas = collectInheritedGas(gasRows, form.parentId || null, parents);
   const back = { href: siteId ? `/organisation/work-locations?siteId=${siteId}` : "/organisation/work-locations", label: "Work locations" };
 
   return (
@@ -184,10 +183,12 @@ export default function NewWorkLocationPage() {
           </ConfigurePanel>
           <ConfigurePanel
             title="Configure gas testing"
+            summary={seenGas && placeGas.ready ? `${placeGas.inEffect} in effect` : undefined}
             open={openGas}
             onToggle={() => setOpenGas((current) => !current)}
+            onFirstOpen={() => setSeenGas(true)}
           >
-            <LocationGasFields inherited={inheritedGas} own={[]} canEdit={false} />
+            <PlaceGasEditor gas={placeGas} placeLabel="location" />
           </ConfigurePanel>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button type="submit" disabled={saving}>

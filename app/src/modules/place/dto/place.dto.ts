@@ -17,33 +17,22 @@ import {
 import { CODE_MESSAGE, CODE_REGEX, NAME_MESSAGE, NAME_REGEX, TEXT_MESSAGE, TEXT_REGEX } from '../../../common/validation';
 
 export class LocationGasTestDto {
-  @IsOptional()
   @IsUUID()
-  id?: string;
+  catalogueId!: string;
 
-  @IsString()
-  @MinLength(1)
-  @MaxLength(255)
-  @Matches(NAME_REGEX, { message: NAME_MESSAGE('name') })
-  name!: string;
+  @IsOptional()
+  @IsBoolean()
+  removed?: boolean;
 
-  @IsString()
-  @MinLength(1)
-  @MaxLength(255)
-  parameter!: string;
-
-  @IsString()
-  @MinLength(1)
-  @MaxLength(32)
-  unit!: string;
-
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  minimum!: number;
+  minimum?: number | null;
 
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  maximum!: number;
+  maximum?: number | null;
 }
 
 export class CreateSiteDto {
@@ -206,6 +195,13 @@ export class CreateWorkLocationDto {
   @IsString({ each: true })
   @MaxLength(128, { each: true })
   safetyOfficerUserIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => LocationGasTestDto)
+  gasTests?: LocationGasTestDto[];
 }
 
 export class UpdateWorkLocationDto {
@@ -347,6 +343,13 @@ export class CreateAssetDto {
   @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   lototoProcedureIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => LocationGasTestDto)
+  gasTests?: LocationGasTestDto[];
 }
 
 export class UpdateAssetDto {

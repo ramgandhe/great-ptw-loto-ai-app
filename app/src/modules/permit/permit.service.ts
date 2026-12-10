@@ -68,7 +68,7 @@ import {
 import { allowedEnergyCodes } from '../lototo/energy-source-codes';
 import { cancelDraftCertificatesForPermit } from '../lototo/issue-permit-certificates';
 import { hazardFitsPermitType } from '../master-data/default-hazards';
-import { limitIsLooser } from '../master-data/gas-test-defaults';
+import { limitIsLooser, mergeGasLimits } from '../master-data/gas-test-defaults';
 import { GasTestingService } from '../master-data/gas-testing.service';
 import { descendantIds } from '../place/place-rules';
 import { linkedPpeIds, placeHazardPlan } from '../place/place-hazard-plan';
@@ -2723,35 +2723,38 @@ export class PermitService {
       if (rows.length !== ids.length) {
         throw new BadRequestException('One or more gas testing items were not found');
       }
-      const locationIds = await this.locationAndAncestors(db, tenantId, place.workLocationId);
-      const assetIds = new Set(place.assetIds ?? []);
       const byId = new Map(rows.map((row) => [row.id, row]));
-      const merged = this.gasTestingService && user && place.workLocationId
-        ? await this.gasTestingService.defaults(user, place.workLocationId, [...assetIds])
+      const checkPlace = Boolean(this.gasTestingService && user && place.workLocationId);
+      const offered = checkPlace
+        ? await this.gasTestingService!.collect(user!, place.workLocationId!, place.assetIds ?? [])
         : [];
-      const mergedByParameter = new Map(merged.map((row) => [row.parameter.trim().toLowerCase(), row]));
+      const mergedByParameter = new Map(
+        mergeGasLimits(offered).map((row) => [row.parameter.trim().toLowerCase(), row]),
+      );
       for (const item of catalogueItems) {
         const source = byId.get(item.gasTestingCatalogueId!)!;
-        const onAsset = Boolean(source.assetId && assetIds.has(source.assetId));
-        const onLocation = Boolean(
-          (source.workLocationId && locationIds.has(source.workLocationId)) ||
-            (source.workstationId && locationIds.has(source.workstationId)),
-        );
-        const onWorkstation = Boolean(place.workstationId && source.workstationId === place.workstationId);
-        if (!onAsset && !onLocation && !onWorkstation) {
-          throw new BadRequestException('Gas testing items must belong to the selected place or asset');
+        if (!source.isActive) {
+          throw new BadRequestException('This gas test is not offered');
+        }
+        const matches = offered.filter((row) => row.catalogueId === source.id);
+        const placeLimit = mergedByParameter.get(source.parameter.trim().toLowerCase());
+        if (placeLimit && matches.length === 0) {
+          throw new ConflictException(
+            `Restore ${placeLimit.parameter}. A second ${placeLimit.parameter} test is not allowed.`,
+          );
         }
         const minimum = item.minimum ?? source.minimum;
         const maximum = item.maximum ?? source.maximum;
-        const floor = mergedByParameter.get(source.parameter.trim().toLowerCase()) ?? source;
+        const floor = placeLimit ?? source;
         if (limitIsLooser({ minimum, maximum }, floor)) {
           throw new UnprocessableEntityException(
             `Gas test ${source.parameter} cannot be given a wider limit than the configured range`,
           );
         }
-        const placeId = source.workstationId ?? source.workLocationId ?? source.assetId ?? place.workLocationId ?? place.workstationId;
+        const chosen = matches.find((row) => row.source.kind === 'asset') ?? matches[0];
+        const placeId = chosen?.source.id ?? place.workLocationId ?? place.workstationId;
         if (!placeId) {
-          throw new BadRequestException('Gas testing item is not linked to a place or asset');
+          throw new BadRequestException('A work location is required when adding a gas test');
         }
         take(source.parameter);
         values.push({
@@ -2763,8 +2766,8 @@ export class PermitService {
           minimum,
           maximum,
           removedReason: item.removedReason?.trim() || null,
-          sourceKind: source.assetId ? 'asset' : 'work_location',
-          sourceId: source.assetId ?? source.workLocationId ?? source.workstationId,
+          sourceKind: chosen?.source.kind === 'asset' ? 'asset' : 'work_location',
+          sourceId: chosen?.source.id ?? placeId,
           handAdded: false,
           createdBy: userId,
           updatedBy: userId,
@@ -2808,26 +2811,6 @@ export class PermitService {
     if (values.length > 0) {
       await db.insert(permitGasTesting).values(values);
     }
-  }
-
-  private async locationAndAncestors(
-    db: Pick<Database, 'select'>,
-    tenantId: string,
-    workLocationId: string | null | undefined,
-  ) {
-    const ids = new Set<string>();
-    const seen = new Set<string>();
-    let current = workLocationId ?? null;
-    while (current && !seen.has(current)) {
-      seen.add(current);
-      ids.add(current);
-      const [row] = await db
-        .select({ parentId: workLocations.parentId })
-        .from(workLocations)
-        .where(and(eq(workLocations.id, current), eq(workLocations.tenantId, tenantId)));
-      current = row?.parentId ?? null;
-    }
-    return ids;
   }
 
   private async resolvePermitPlace(

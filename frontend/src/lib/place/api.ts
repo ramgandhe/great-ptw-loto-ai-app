@@ -72,6 +72,12 @@ export const placeApi = {
     memberUserIds?: string[];
     approverUserIds?: string[];
     safetyOfficerUserIds?: string[];
+    gasTests?: Array<{
+      catalogueId: string;
+      removed?: boolean;
+      minimum?: number | null;
+      maximum?: number | null;
+    }>;
   }) => fetchApi<WorkLocationRecord>("/work-locations", { method: "POST", body: JSON.stringify(payload) }),
   updateWorkLocation: (
     id: string,
@@ -88,17 +94,13 @@ export const placeApi = {
       approverUserIds?: string[];
       safetyOfficerUserIds?: string[];
       gasTests?: Array<{
-        id?: string;
-        name: string;
-        parameter: string;
-        unit: string;
-        minimum: number;
-        maximum: number;
+        catalogueId: string;
+        removed?: boolean;
+        minimum?: number | null;
+        maximum?: number | null;
       }>;
     },
   ) => fetchApi<WorkLocationRecord>(`/work-locations/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
-  archiveWorkLocation: (id: string) =>
-    fetchApi<WorkLocationRecord>(`/work-locations/${id}/archive`, { method: "POST" }),
   deactivateWorkLocation: (id: string) =>
     fetchApi<WorkLocationRecord>(`/work-locations/${id}/deactivate`, { method: "POST" }),
   reactivateWorkLocation: (id: string) =>
@@ -121,13 +123,14 @@ export const placeApi = {
   deleteLocationType: (id: string, force = false) =>
     fetchApi<{ deleted: boolean }>(`/location-types/${id}${force ? "?force=true" : ""}`, { method: "DELETE" }),
   getAsset: (id: string) => fetchApi<AssetRecord>(`/assets/${id}`),
-  listAssets: (siteId: string, workLocationId?: string, exact?: boolean) => {
+  listAssets: (siteId: string, workLocationId?: string, exact?: boolean, includeInactive = false) => {
     const params = new URLSearchParams({ siteId });
     if (workLocationId) params.set("workLocationId", workLocationId);
     if (exact) params.set("exact", "true");
+    if (includeInactive) params.set("includeInactive", "true");
     return fetchApi<AssetRecord[]>(`/assets?${params.toString()}`);
   },
-  /** Active assets, plus any archived ancestor still linked from startParentId. */
+  /** Active assets, plus an inactive ancestor still linked from startParentId. */
   listAssetsKeepingParent: async (siteId: string, startParentId: string | null) => {
     const rows = await placeApi.listAssets(siteId);
     const byId = new Map(rows.map((row) => [row.id, row]));
@@ -157,6 +160,12 @@ export const placeApi = {
     hazardIds?: string[];
     lototoRequired?: boolean;
     lototoProcedureIds?: string[];
+    gasTests?: Array<{
+      catalogueId: string;
+      removed?: boolean;
+      minimum?: number | null;
+      maximum?: number | null;
+    }>;
   }) => fetchApi<AssetRecord>("/assets", { method: "POST", body: JSON.stringify(payload) }),
   updateAsset: (
     id: string,
@@ -172,16 +181,15 @@ export const placeApi = {
       lototoRequired?: boolean;
       lototoProcedureIds?: string[];
       gasTests?: Array<{
-        id?: string;
-        name: string;
-        parameter: string;
-        unit: string;
-        minimum: number;
-        maximum: number;
+        catalogueId: string;
+        removed?: boolean;
+        minimum?: number | null;
+        maximum?: number | null;
       }>;
     },
   ) => fetchApi<AssetRecord>(`/assets/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
-  archiveAsset: (id: string) => fetchApi<AssetRecord>(`/assets/${id}/archive`, { method: "POST" }),
+  deactivateAsset: (id: string) => fetchApi<AssetRecord>(`/assets/${id}/deactivate`, { method: "POST" }),
+  reactivateAsset: (id: string) => fetchApi<AssetRecord>(`/assets/${id}/reactivate`, { method: "POST" }),
   deleteAsset: (id: string, options?: { confirm?: boolean; deleteLototo?: boolean }) => {
     const params = new URLSearchParams();
     if (options?.confirm) params.set("confirm", "true");

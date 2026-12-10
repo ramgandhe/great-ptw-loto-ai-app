@@ -47,7 +47,7 @@ import type { MachineryRecord, OrgRecord } from "@/lib/organisation/types";
 import { permitTemplatesApi, type PermitTemplate, type TemplatePrefillSource } from "@/lib/organisation/templates";
 import { listLototoProcedures } from "@/lib/lototo/api";
 import type { LototoProcedureListItem } from "@/lib/lototo/types";
-import { gasTestingApi } from "@/lib/master-data/api";
+import { gasTestingApi, type GasTestingRecord } from "@/lib/master-data/api";
 import {
   createPermit,
   getPermit,
@@ -287,6 +287,29 @@ function findRemovedConfiguredGasIndex(
   );
 }
 
+function catalogueGasNotice(
+  items: Array<{
+    parameter?: string | null;
+    removedReason?: string | null;
+    gasTestingCatalogueId?: string | null;
+  }>,
+  parameter: string,
+  siteSafetyMode: SiteSafetyEditMode,
+  baselineGasIds: Set<string>,
+) {
+  const active = findActiveGasByParameter(items, parameter);
+  if (active) return { kind: "duplicate" as const, name: active.parameter?.trim() || parameter };
+  const restoreIndex = findRemovedConfiguredGasIndex(items, parameter);
+  if (restoreIndex < 0) return null;
+  const removed = items[restoreIndex];
+  const restorable = canRestoreGasRow(siteSafetyMode, removed.gasTestingCatalogueId, baselineGasIds);
+  return {
+    kind: "restore" as const,
+    name: removed.parameter?.trim() || parameter,
+    restoreIndex: restorable ? restoreIndex : undefined,
+  };
+}
+
 function restoreRemovedConfiguredGas<
   T extends {
     parameter?: string | null;
@@ -387,6 +410,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [ppeItems, setPpeItems] = useState<MasterDataRecord[]>([]);
   const [machineryLototo, setMachineryLototo] = useState<LototoProcedureListItem[]>([]);
   const [extraGas, setExtraGas] = useState({ parameter: "", unit: "", minimum: "", maximum: "" });
+  const [gasCatalogue, setGasCatalogue] = useState<GasTestingRecord[]>([]);
   const [gasRemovalRequest, setGasRemovalRequest] = useState<{ index: number; reason: string } | null>(null);
   const [gasAddNotice, setGasAddNotice] = useState<{
     kind: "duplicate" | "restore";
@@ -761,7 +785,13 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     gasTestingApi.defaults(form.workLocationId, form.assetIds).then((rows) => {
       if (cancelled) return;
       const usable = rows.filter((row) => row.catalogueId);
-      setGasBaselines(new Map(usable.map((row) => [row.catalogueId!, { minimum: row.minimum, maximum: row.maximum }])));
+      setGasBaselines((current) => {
+        const next = new Map(usable.map((row) => [row.catalogueId!, { minimum: row.minimum, maximum: row.maximum }]));
+        for (const [id, range] of current) {
+          if (!next.has(id)) next.set(id, range);
+        }
+        return next;
+      });
       const sourceName = (row: (typeof usable)[number]) =>
         row.minimumSource.name === row.maximumSource.name
           ? row.minimumSource.name
@@ -821,12 +851,29 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         if (changes.length > 0) setGasNotice(changes);
       }
       setForm((current) => {
-        if (current.gasReady || current.workLocationId !== form.workLocationId) return current;
+        if (current.workLocationId !== form.workLocationId) return current;
+        const present = new Set(
+          current.gasTesting.map((item) => (item.parameter ?? "").trim().toLowerCase()).filter(Boolean),
+        );
+        if (current.gasReady) {
+          const missing = nextDefaults.filter((row) => !present.has(row.parameter.trim().toLowerCase()));
+          if (missing.length === 0) return current;
+          return {
+            ...current,
+            gasTestingRequired: true,
+            gasTesting: [...missing, ...current.gasTesting],
+          };
+        }
+        const extra = current.gasTesting.filter((item) => {
+          const key = (item.parameter ?? "").trim().toLowerCase();
+          return Boolean(key) && !nextDefaults.some((row) => row.parameter.trim().toLowerCase() === key);
+        });
         return {
           ...current,
           gasReady: true,
-          gasTestingRequired: nextDefaults.some((row) => !row.removedReason) || handAdded.length > 0 || current.gasTestingRequired,
-          gasTesting: [...nextDefaults, ...handAdded],
+          gasTestingRequired:
+            nextDefaults.some((row) => !row.removedReason) || extra.length > 0 || current.gasTestingRequired,
+          gasTesting: [...nextDefaults, ...extra],
         };
       });
     }).catch(() => undefined);
@@ -834,6 +881,28 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       cancelled = true;
     };
   }, [form.workLocationId, form.assetIds]);
+
+  useEffect(() => {
+    let cancelled = false;
+    gasTestingApi
+      .list()
+      .then((rows) => {
+        if (cancelled) return;
+        const active = rows.filter((row) => row.isActive !== false);
+        setGasCatalogue(active);
+        setGasBaselines((current) => {
+          const next = new Map(current);
+          for (const row of active) {
+            if (!next.has(row.id)) next.set(row.id, { minimum: row.minimum, maximum: row.maximum });
+          }
+          return next;
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (initialDetail) {
@@ -2700,9 +2769,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               const gasRestorable =
                 siteEditable &&
                 canRestoreGasRow(siteSafetyMode, item.gasTestingCatalogueId, baselineGasIds);
+              const sourceLabel =
+                item.sourceName || gasCatalogue.find((row) => row.id === item.gasTestingCatalogueId)?.name;
               return (
               <div key={`${item.gasTestingCatalogueId}-${index}`} className={cn("grid gap-2 rounded-xl border border-border p-4 text-sm", item.removedReason && "opacity-60")}>
-                <p className="font-medium">{item.parameter || "Gas test"}{item.sourceName ? ` — ${item.sourceName}` : ""}</p>
+                <p className="font-medium">{item.parameter || "Gas test"}{sourceLabel ? ` — ${sourceLabel}` : ""}</p>
                 {item.removedReason ? (
                   <p>Removed for this permit: {item.removedReason}</p>
                 ) : item.gasTestingCatalogueId ? (
@@ -2801,6 +2872,54 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             );})}
             {siteEditable && canAddGasParameter(siteSafetyMode) ? (
               <div className="grid gap-2 rounded-xl border border-dashed border-border p-4 sm:grid-cols-4">
+                <label className="grid gap-1 text-sm sm:col-span-4">
+                  <span className="font-medium">Catalogue</span>
+                  <AppSelect
+                    className={fieldClassName}
+                    value=""
+                    onChange={(event) => {
+                      const item = gasCatalogue.find((row) => row.id === event.target.value);
+                      if (!item) return;
+                      const notice = catalogueGasNotice(form.gasTesting, item.parameter, siteSafetyMode, baselineGasIds);
+                      if (notice) {
+                        setGasAddNotice(notice);
+                        return;
+                      }
+                      setGasAddNotice(null);
+                      setGasBaselines((current) => {
+                        if (current.has(item.id)) return current;
+                        const next = new Map(current);
+                        next.set(item.id, { minimum: item.minimum, maximum: item.maximum });
+                        return next;
+                      });
+                      edit((current) => ({
+                        ...current,
+                        gasReady: true,
+                        gasTestingRequired: true,
+                        gasTesting: [
+                          ...current.gasTesting,
+                          {
+                            gasTestingCatalogueId: item.id,
+                            parameter: item.parameter,
+                            unit: item.unit,
+                            minimum: item.minimum,
+                            maximum: item.maximum,
+                            sourceName: item.name,
+                          },
+                        ],
+                      }));
+                    }}
+                  >
+                    <option value="">Select a gas test</option>
+                    {gasCatalogue
+                      .filter((row) => !findActiveGasByParameter(form.gasTesting, row.parameter))
+                      .map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name} ({row.parameter}, {row.minimum}–{row.maximum} {row.unit})
+                        </option>
+                      ))}
+                  </AppSelect>
+                </label>
                 <input
                   className={fieldClassName}
                   placeholder="Parameter"
@@ -2822,24 +2941,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     const maximum = Number(extraGas.maximum);
                     if (!extraGas.parameter.trim() || !extraGas.unit.trim() || !(minimum < maximum)) return;
                     const name = extraGas.parameter.trim();
-                    const active = findActiveGasByParameter(form.gasTesting, name);
-                    if (active) {
-                      setGasAddNotice({ kind: "duplicate", name: active.parameter?.trim() || name });
-                      return;
-                    }
-                    const restoreIndex = findRemovedConfiguredGasIndex(form.gasTesting, name);
-                    if (restoreIndex >= 0) {
-                      const removed = form.gasTesting[restoreIndex];
-                      const restorable = canRestoreGasRow(
-                        siteSafetyMode,
-                        removed.gasTestingCatalogueId,
-                        baselineGasIds,
-                      );
-                      setGasAddNotice({
-                        kind: "restore",
-                        name: removed.parameter?.trim() || name,
-                        restoreIndex: restorable ? restoreIndex : undefined,
-                      });
+                    const notice = catalogueGasNotice(form.gasTesting, name, siteSafetyMode, baselineGasIds);
+                    if (notice) {
+                      setGasAddNotice(notice);
                       return;
                     }
                     setGasAddNotice(null);

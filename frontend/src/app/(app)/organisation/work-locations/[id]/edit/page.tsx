@@ -6,13 +6,7 @@ import { AdminPage, AdminPageHeader } from "@/components/layout/admin-page-heade
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
-import {
-  collectInheritedGas,
-  LocationGasFields,
-  parseLocationGasTests,
-  toLocationGasDraft,
-  type LocationGasDraft,
-} from "@/components/organisation/gas-place-fields";
+import { PlaceGasEditor, usePlaceGasEditor } from "@/components/organisation/gas-place-fields";
 import {
   ConfigurePanel,
   locationAncestorChain,
@@ -24,7 +18,6 @@ import {
   type LocationPersonDraft,
   type WorkLocationDraft,
 } from "@/components/organisation/work-location-fields";
-import { gasTestingApi, type GasTestingRecord } from "@/lib/master-data/api";
 import { placeApi, type NamedType, type WorkLocationRecord } from "@/lib/place/api";
 import { listTenantUsers } from "@/lib/workforce/api";
 import type { TenantUser } from "@/lib/workforce/types";
@@ -39,8 +32,6 @@ export default function EditWorkLocationPage() {
   const [types, setTypes] = useState<NamedType[]>([]);
   const [people, setPeople] = useState<TenantUser[]>([]);
   const [selection, setSelection] = useState<LocationPersonDraft[]>([]);
-  const [ownGas, setOwnGas] = useState<LocationGasDraft[]>([]);
-  const [gasRows, setGasRows] = useState<GasTestingRecord[]>([]);
   const [approverNote, setApproverNote] = useState<string | null>(null);
   const [codeLocked, setCodeLocked] = useState(true);
   const [openPeople, setOpenPeople] = useState(false);
@@ -51,17 +42,17 @@ export default function EditWorkLocationPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const placeGas = usePlaceGasEditor(form ? { locationId: id, parentId: form.parentId || null } : null);
 
   useEffect(() => {
     let cancelled = false;
     placeApi
       .getWorkLocation(id)
       .then(async (detail) => {
-        const [locations, locationTypes, users, rows] = await Promise.all([
+        const [locations, locationTypes, users] = await Promise.all([
           placeApi.listWorkLocations(detail.siteId, { includeInactive: true }),
           placeApi.listLocationTypes(),
           listTenantUsers().catch(() => [] as TenantUser[]),
-          gasTestingApi.list().catch(() => []),
         ]);
         if (cancelled) return;
         setName(detail.name);
@@ -78,8 +69,6 @@ export default function EditWorkLocationPage() {
         setParents(locations.filter((row) => row.id !== detail.id));
         setTypes(locationTypes.filter((type) => type.status !== "archived" || type.id === detail.locationTypeId));
         setPeople(users);
-        setGasRows(rows);
-        setOwnGas(rows.filter((row) => row.workLocationId === detail.id).map(toLocationGasDraft));
         const memberIds = new Set(detail.memberIds ?? []);
         const approvers = new Set(detail.ownApproverIds ?? []);
         const safety = new Set(detail.ownSafetyOfficerIds ?? []);
@@ -118,7 +107,7 @@ export default function EditWorkLocationPage() {
       setError("Select at least one published LOTOTO procedure, or turn LOTOTO required off.");
       return;
     }
-    const gas = seenGas ? parseLocationGasTests(ownGas) : null;
+    const gas = seenGas ? placeGas.payload() : null;
     if (gas && "error" in gas) {
       setError(gas.error);
       return;
@@ -148,7 +137,6 @@ export default function EditWorkLocationPage() {
   }
 
   const ancestors = form ? locationAncestorChain(form.parentId || null, parents) : [];
-  const inheritedGas = form ? collectInheritedGas(gasRows, form.parentId || null, parents) : [];
   const back = { href: `/organisation/work-locations/${id}`, label: name || "Work location" };
 
   return (
@@ -204,7 +192,7 @@ export default function EditWorkLocationPage() {
             onToggle={() => setOpenGas((current) => !current)}
             onFirstOpen={() => setSeenGas(true)}
           >
-            <LocationGasFields inherited={inheritedGas} own={ownGas} onChange={setOwnGas} canEdit />
+            <PlaceGasEditor gas={placeGas} placeLabel="location" />
           </ConfigurePanel>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button type="submit" disabled={saving}>

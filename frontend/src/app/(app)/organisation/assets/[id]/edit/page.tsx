@@ -6,17 +6,10 @@ import { AdminPage, AdminPageHeader } from "@/components/layout/admin-page-heade
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { AssetFields, emptyAssetDraft, type AssetDraft } from "@/components/organisation/asset-fields";
-import {
-  collectAssetInheritedGas,
-  LocationGasFields,
-  parseLocationGasTests,
-  toLocationGasDraft,
-  type LocationGasDraft,
-} from "@/components/organisation/gas-place-fields";
+import { PlaceGasEditor, usePlaceGasEditor } from "@/components/organisation/gas-place-fields";
 import { ConfigurePanel, locationAncestorChain, WorkLocationHazardFields } from "@/components/organisation/work-location-fields";
 import { LototoPlaceFields } from "@/components/organisation/lototo-place-fields";
 import { ApiError } from "@/lib/api";
-import { gasTestingApi, type GasTestingRecord } from "@/lib/master-data/api";
 import { placeApi, type AssetRecord, type NamedType, type WorkLocationRecord } from "@/lib/place/api";
 
 export default function EditAssetPage() {
@@ -32,29 +25,29 @@ export default function EditAssetPage() {
   const [openLototo, setOpenLototo] = useState(false);
   const [openGas, setOpenGas] = useState(false);
   const [seenGas, setSeenGas] = useState(false);
-  const [ownGas, setOwnGas] = useState<LocationGasDraft[]>([]);
-  const [gasRows, setGasRows] = useState<GasTestingRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const placeGas = usePlaceGasEditor(
+    form?.workLocationId
+      ? { assetId: id, workLocationId: form.workLocationId, parentAssetId: form.parentAssetId || null }
+      : null,
+  );
 
   useEffect(() => {
     let cancelled = false;
     placeApi
       .getAsset(id)
       .then(async (asset) => {
-        const [locationRows, assetRows, assetTypes, rows] = await Promise.all([
+        const [locationRows, assetRows, assetTypes] = await Promise.all([
           placeApi.listWorkLocations(asset.siteId, { includeInactive: true }),
           placeApi.listAssetsKeepingParent(asset.siteId, asset.parentAssetId),
           placeApi.listAssetTypes(),
-          gasTestingApi.list(),
         ]);
         if (cancelled) return;
         setLocations(locationRows);
         setAssets(assetRows.filter((row) => row.id !== asset.id));
         setTypes(assetTypes.filter((type) => type.status !== "archived"));
-        setGasRows(rows);
-        setOwnGas(rows.filter((row) => row.assetId === asset.id).map(toLocationGasDraft));
         setForm({
           ...emptyAssetDraft(asset.workLocationId),
           name: asset.name,
@@ -91,7 +84,7 @@ export default function EditAssetPage() {
       setError("Select at least one published LOTOTO procedure, or turn LOTOTO required off.");
       return;
     }
-    const gas = seenGas ? parseLocationGasTests(ownGas) : null;
+    const gas = seenGas ? placeGas.payload() : null;
     if (gas && "error" in gas) {
       setError(gas.error);
       return;
@@ -126,9 +119,6 @@ export default function EditAssetPage() {
         form.parentAssetId || null,
         assets.map((row) => ({ id: row.id, parentId: row.parentAssetId, name: row.name })),
       )
-    : [];
-  const inheritedGas = form
-    ? collectAssetInheritedGas(gasRows, form.workLocationId || null, locations, form.parentAssetId || null, assets)
     : [];
   const back = { href: `/organisation/assets/${id}`, label: form?.name || "Asset" };
 
@@ -177,18 +167,12 @@ export default function EditAssetPage() {
           </ConfigurePanel>
           <ConfigurePanel
             title="Configure gas testing"
-            summary={seenGas ? `${ownGas.length} on this asset` : undefined}
+            summary={placeGas.ready ? `${placeGas.inEffect} in effect` : undefined}
             open={openGas}
             onToggle={() => setOpenGas((current) => !current)}
             onFirstOpen={() => setSeenGas(true)}
           >
-            <LocationGasFields
-              inherited={inheritedGas}
-              own={ownGas}
-              canEdit
-              placeLabel="asset"
-              onChange={setOwnGas}
-            />
+            <PlaceGasEditor gas={placeGas} placeLabel="asset" />
           </ConfigurePanel>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save asset"}</Button>

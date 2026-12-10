@@ -32,7 +32,7 @@ import { TemplateFormFill } from "@/components/permit/template-form-fill";
 import { applicableTemplates, missingFormAnswers, withPrefill, type TemplatePrefillSource } from "@/lib/permit/forms";
 import { getLototoOptions, listIsolationCertificates, listLototoProcedures, type IsolationCertificateListRow } from "@/lib/lototo/api";
 import type { LototoProcedureListItem } from "@/lib/lototo/types";
-import { gasDefaults, type GasDefault } from "@/lib/master-data/api";
+import { gasDefaults, listGasTesting, type GasDefault, type GasTestingRecord } from "@/lib/master-data/api";
 import { getProfile } from "@/lib/auth/api";
 import { defaultIsolationTitle } from "@/lib/permit/isolation-title";
 import { placeLototoPlan } from "@/lib/permit/place-lototo";
@@ -97,6 +97,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   const [assetProcedures, setAssetProcedures] = useState<LototoProcedureListItem[]>([]);
   const [isolationCertificates, setIsolationCertificates] = useState<IsolationCertificateListRow[]>([]);
   const [gasOptions, setGasOptions] = useState<GasDefault[]>([]);
+  const [gasCatalogue, setGasCatalogue] = useState<GasTestingRecord[]>([]);
   const [sites, setSites] = useState<PlaceSite[]>([]);
   const [workLocations, setWorkLocations] = useState<WorkLocationRecord[]>([]);
   const [assets, setAssets] = useState<AssetRecord[]>([]);
@@ -330,6 +331,18 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   }, [form.title, form.lototoRequired, assetProcedures, lototoProcedureKey]);
 
   useEffect(() => {
+    let cancelled = false;
+    listGasTesting()
+      .then((rows) => {
+        if (!cancelled) setGasCatalogue(rows.filter((row) => row.isActive !== false));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!form.workLocationId) {
       setGasOptions([]);
       return;
@@ -351,24 +364,32 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
           setGasNotice("Gas tests were recalculated from this place and the selected assets. Tests you added are kept.");
         }
         setForm((current) => {
-          if (current.gasReady) return current;
-          const handAdded = current.gasTesting.filter((row) => !row.gasTestingCatalogueId && row.parameter?.trim());
           const removedByParameter = new Map(
             current.gasTesting
               .filter((row) => row.gasTestingCatalogueId && row.removedReason?.trim())
               .map((row) => [row.parameter?.trim().toLowerCase() ?? "", row.removedReason]),
           );
+          const assigned = tests.map((row) => ({
+            ...row,
+            removedReason: removedByParameter.get(row.parameter?.trim().toLowerCase() ?? ""),
+          }));
+          const present = new Set(
+            current.gasTesting.map((row) => (row.parameter ?? "").trim().toLowerCase()).filter(Boolean),
+          );
+          const missing = assigned.filter((row) => !present.has((row.parameter ?? "").trim().toLowerCase()));
+          if (current.gasReady) {
+            if (missing.length === 0) return current;
+            return { ...current, gasTestingRequired: true, gasTesting: [...missing, ...current.gasTesting] };
+          }
+          const extra = current.gasTesting.filter((row) => {
+            const key = (row.parameter ?? "").trim().toLowerCase();
+            return Boolean(key) && !assigned.some((item) => (item.parameter ?? "").trim().toLowerCase() === key);
+          });
           return {
             ...current,
             gasReady: true,
-            gasTesting: [
-              ...tests.map((row) => ({
-                ...row,
-                removedReason: removedByParameter.get(row.parameter?.trim().toLowerCase() ?? ""),
-              })),
-              ...handAdded,
-            ],
-            gasTestingRequired: tests.length > 0 || handAdded.length > 0,
+            gasTesting: [...assigned, ...extra],
+            gasTestingRequired: assigned.length > 0 || extra.length > 0,
           };
         });
       })
@@ -1158,7 +1179,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
             ) : null}
             <ToggleRow
               label="Gas testing required"
-              description={form.workLocationId ? "Tests come from this work location and the selected assets. The strictest limit is kept." : "Choose a work location in the previous step first."}
+              description={form.workLocationId ? "Tests from this place are assigned. Any other catalogue test can be added, and it can only be narrowed." : "Choose a work location in the previous step first."}
               value={form.gasTestingRequired || gasOptions.length > 0}
               disabled={
                 isReadOnly ||
@@ -1178,7 +1199,9 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                 <AppText variant="caption">No gas tests are set for this place.</AppText>
               ) : (
                 form.gasTesting.map((row, index) => {
-                  const baseline = gasOptions.find((item) => item.catalogueId && item.catalogueId === row.gasTestingCatalogueId);
+                  const baseline =
+                    gasOptions.find((item) => item.catalogueId && item.catalogueId === row.gasTestingCatalogueId) ??
+                    gasCatalogue.find((item) => item.id === row.gasTestingCatalogueId);
                   const gasEditable =
                     !isReadOnly &&
                     canEditConfiguredGasRow(siteSafetyMode, row.gasTestingCatalogueId, baselineGasIds);
@@ -1270,6 +1293,65 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
             ) : null}
             {!isReadOnly && form.workLocationId && canAddGasParameter(siteSafetyMode) ? (
               <View style={{ gap: tokens.space[2] }}>
+                <SelectField
+                  label="Catalogue"
+                  value=""
+                  placeholder="Select a gas test"
+                  options={gasCatalogue
+                    .filter((row) => !form.gasTesting.some((item) => !item.removedReason?.trim() && (item.parameter ?? "").trim().toLowerCase() === row.parameter.trim().toLowerCase()))
+                    .map((row) => ({
+                      value: row.id,
+                      label: `${row.name} (${row.parameter}, ${row.minimum}–${row.maximum} ${row.unit})`,
+                    }))}
+                  onChange={(id) => {
+                    const item = gasCatalogue.find((row) => row.id === id);
+                    if (!item) return;
+                    const nameKey = item.parameter.trim().toLowerCase();
+                    const active = form.gasTesting.find(
+                      (row) => !row.removedReason?.trim() && (row.parameter ?? "").trim().toLowerCase() === nameKey,
+                    );
+                    if (active) {
+                      setGasLimitError(null);
+                      setGasAddNotice({ kind: "duplicate", name: active.parameter?.trim() || item.parameter });
+                      return;
+                    }
+                    const restoreIndex = form.gasTesting.findIndex(
+                      (row) =>
+                        Boolean(row.removedReason?.trim()) &&
+                        Boolean(row.gasTestingCatalogueId?.trim()) &&
+                        (row.parameter ?? "").trim().toLowerCase() === nameKey,
+                    );
+                    if (restoreIndex >= 0) {
+                      const removed = form.gasTesting[restoreIndex];
+                      const restorable = canRestoreGasRow(siteSafetyMode, removed.gasTestingCatalogueId, baselineGasIds);
+                      setGasLimitError(null);
+                      setGasAddNotice({
+                        kind: "restore",
+                        name: removed.parameter?.trim() || item.parameter,
+                        restoreIndex: restorable ? restoreIndex : undefined,
+                      });
+                      return;
+                    }
+                    setGasLimitError(null);
+                    setGasAddNotice(null);
+                    setForm({
+                      ...form,
+                      gasReady: true,
+                      gasTestingRequired: true,
+                      gasTesting: [
+                        ...form.gasTesting,
+                        {
+                          gasTestingCatalogueId: item.id,
+                          parameter: item.parameter,
+                          unit: item.unit,
+                          minimum: item.minimum,
+                          maximum: item.maximum,
+                          sourceName: item.name,
+                        },
+                      ],
+                    });
+                  }}
+                />
                 <AppText variant="label">Add a test for this permit</AppText>
                 <TextField
                   label="Parameter"

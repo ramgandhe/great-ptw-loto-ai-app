@@ -7,17 +7,13 @@ import { OrgStatusBadge } from "@/components/organisation/org-status-badge";
 import { Button } from "@/components/ui/button";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { toast } from "@/components/ui/toast";
-import { collectAssetInheritedGas } from "@/components/organisation/gas-place-fields";
+import { gasEffectLines } from "@/components/organisation/gas-place-fields";
 import { locationAncestorChain } from "@/components/organisation/work-location-fields";
 import { ApiError } from "@/lib/api";
 import { hazardsApi, sitesApi } from "@/lib/organisation/api";
 import { listLototoProcedures } from "@/lib/lototo/api";
-import { gasTestingApi, type GasTestingRecord } from "@/lib/master-data/api";
-import { placeApi, type AssetRecord, type NamedType, type WorkLocationRecord } from "@/lib/place/api";
-
-function gasLabel(row: GasTestingRecord) {
-  return `${row.name?.trim() || row.parameter} · ${row.parameter} ${row.minimum}–${row.maximum} ${row.unit}`;
-}
+import { gasTestingApi } from "@/lib/master-data/api";
+import { placeApi, type AssetRecord, type NamedType } from "@/lib/place/api";
 
 export default function AssetViewPage() {
   const params = useParams<{ id: string }>();
@@ -30,8 +26,7 @@ export default function AssetViewPage() {
   const [typeName, setTypeName] = useState("");
   const [hazardNames, setHazardNames] = useState<string[]>([]);
   const [lototoNames, setLototoNames] = useState<string[]>([]);
-  const [ownGas, setOwnGas] = useState<GasTestingRecord[]>([]);
-  const [inheritedGas, setInheritedGas] = useState<Array<GasTestingRecord & { sourceName?: string }>>([]);
+  const [gasLines, setGasLines] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -41,13 +36,13 @@ export default function AssetViewPage() {
     placeApi
       .getAsset(id)
       .then(async (detail) => {
-        const [sites, locations, assets, types, hazards, gasRows] = await Promise.all([
+        const [sites, locations, assets, types, hazards, gasState] = await Promise.all([
           sitesApi.list(),
           placeApi.listWorkLocations(detail.siteId, { includeInactive: true }),
           placeApi.listAssetsKeepingParent(detail.siteId, detail.parentAssetId),
           placeApi.listAssetTypes(),
           hazardsApi.list(),
-          gasTestingApi.list(),
+          gasTestingApi.place({ assetId: detail.id }).catch(() => ({ inherited: [], links: [], inEffect: [] })),
         ]);
         if (cancelled) return;
         setAsset(detail);
@@ -72,16 +67,7 @@ export default function AssetViewPage() {
         if (cancelled) return;
         const procedureById = new Map(procedureLists.flat().map((row) => [row.id, `${row.code} — ${row.title}`]));
         setLototoNames((detail.lototoProcedureIds ?? []).map((procedureId) => procedureById.get(procedureId) ?? "Procedure"));
-        setOwnGas(gasRows.filter((row) => row.assetId === detail.id && row.isActive !== false));
-        setInheritedGas(
-          collectAssetInheritedGas(
-            gasRows,
-            detail.workLocationId,
-            locations as WorkLocationRecord[],
-            detail.parentAssetId,
-            assets,
-          ),
-        );
+        setGasLines(gasEffectLines(gasState, detail.id));
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof ApiError ? err.message : "Failed to load this asset");
@@ -94,17 +80,33 @@ export default function AssetViewPage() {
     };
   }, [id]);
 
-  async function archive() {
+  async function deactivate() {
     if (!asset) return;
-    if (!(await confirmAction(`Archive ${asset.code}? It stays on closed permits.`))) return;
+    if (!(await confirmAction(`Deactivate ${asset.name}? It stays on closed permits.`))) return;
     setSaving(true);
     setError(null);
     try {
-      const next = await placeApi.archiveAsset(asset.id);
+      const next = await placeApi.deactivateAsset(asset.id);
       setAsset({ ...asset, ...next });
-      toast(`${asset.code} archived`);
+      toast(`${asset.name} deactivated`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to archive this asset");
+      setError(err instanceof ApiError ? err.message : "Failed to deactivate this asset");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function reactivate() {
+    if (!asset) return;
+    if (!(await confirmAction(`Activate ${asset.name}?`))) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const next = await placeApi.reactivateAsset(asset.id);
+      setAsset({ ...asset, ...next });
+      toast(`${asset.name} activated`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to activate this asset");
     } finally {
       setSaving(false);
     }
@@ -155,6 +157,8 @@ export default function AssetViewPage() {
     href: asset ? `/organisation/assets?siteId=${asset.siteId}` : "/organisation/assets",
     label: "Assets",
   };
+  const active = asset?.status === "active";
+  const inactive = asset?.status === "inactive" || asset?.status === "archived";
 
   return (
     <AdminPage>
@@ -228,34 +232,33 @@ export default function AssetViewPage() {
             <div className="sm:col-span-2">
               <dt className="text-muted-foreground">Gas testing</dt>
               <dd className="mt-1">
-                {ownGas.length === 0 && inheritedGas.length === 0 ? (
+                {gasLines.length === 0 ? (
                   "None"
                 ) : (
                   <ul className="grid gap-1">
-                    {inheritedGas.map((row) => (
-                      <li key={row.id}>
-                        {gasLabel(row)}
-                        {row.sourceName ? <span className="text-muted-foreground"> · {row.sourceName}</span> : null}
-                      </li>
-                    ))}
-                    {ownGas.map((row) => (
-                      <li key={row.id}>{gasLabel(row)}</li>
+                    {gasLines.map((line) => (
+                      <li key={line}>{line}</li>
                     ))}
                   </ul>
                 )}
               </dd>
             </div>
           </dl>
-          {asset.status !== "archived" ? (
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={saving} onClick={() => void archive()}>
-                Archive
+          <div className="mt-5 flex flex-wrap gap-2">
+            {active ? (
+              <Button type="button" variant="outline" disabled={saving} onClick={() => void deactivate()}>
+                Deactivate
               </Button>
-              <Button type="button" variant="destructive" disabled={saving} onClick={() => void remove()}>
-                Delete
+            ) : null}
+            {inactive ? (
+              <Button type="button" variant="outline" disabled={saving} onClick={() => void reactivate()}>
+                Activate
               </Button>
-            </div>
-          ) : null}
+            ) : null}
+            <Button type="button" variant="destructive" disabled={saving} onClick={() => void remove()}>
+              Delete
+            </Button>
+          </div>
         </section>
       ) : null}
     </AdminPage>

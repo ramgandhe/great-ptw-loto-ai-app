@@ -37,9 +37,32 @@ export class GasTestingController {
   }
 
   @Roles(...MASTER_DATA_READ_ROLES)
+  @Get('place')
+  place(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('locationId') locationId?: string,
+    @Query('parentId') parentId?: string,
+    @Query('assetId') assetId?: string,
+    @Query('workLocationId') workLocationId?: string,
+    @Query('parentAssetId') parentAssetId?: string,
+  ) {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    for (const id of [locationId, parentId, assetId, workLocationId, parentAssetId]) {
+      if (id && !uuid.test(id)) throw new BadRequestException('Place id must be a UUID');
+    }
+    return this.gasTestingService.place(user, {
+      locationId,
+      parentId: parentId === undefined ? undefined : parentId || null,
+      assetId,
+      workLocationId,
+      parentAssetId: parentAssetId === undefined ? undefined : parentAssetId || null,
+    });
+  }
+
+  @Roles(...MASTER_DATA_READ_ROLES)
   @Get()
-  findAll(@CurrentUser() user: AuthenticatedUser, @Query('workstationId') workstationId?: string) {
-    return this.gasTestingService.findAll(user, workstationId);
+  findAll(@CurrentUser() user: AuthenticatedUser) {
+    return this.gasTestingService.findAll(user);
   }
 
   @Roles(...MASTER_DATA_WRITE_ROLES)

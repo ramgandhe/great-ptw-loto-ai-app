@@ -9,10 +9,10 @@ import { confirmAction } from "@/components/ui/confirm-dialog";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
 import { hazardsApi, sitesApi } from "@/lib/organisation/api";
-import { collectInheritedGas } from "@/components/organisation/gas-place-fields";
+import { gasEffectLines } from "@/components/organisation/gas-place-fields";
 import { locationAncestorChain, personName } from "@/components/organisation/work-location-fields";
 import { listLototoProcedures } from "@/lib/lototo/api";
-import { gasTestingApi, type GasTestingRecord } from "@/lib/master-data/api";
+import { gasTestingApi } from "@/lib/master-data/api";
 import { placeApi, type NamedType, type WorkLocationDetail, type WorkLocationRecord } from "@/lib/place/api";
 import { listTenantUsers } from "@/lib/workforce/api";
 import type { TenantUser } from "@/lib/workforce/types";
@@ -34,8 +34,7 @@ export default function WorkLocationViewPage() {
   const [approverNames, setApproverNames] = useState<string[]>([]);
   const [safetyNames, setSafetyNames] = useState<string[]>([]);
   const [otherNames, setOtherNames] = useState<string[]>([]);
-  const [ownGas, setOwnGas] = useState<GasTestingRecord[]>([]);
-  const [inheritedGas, setInheritedGas] = useState<Array<GasTestingRecord & { sourceName?: string }>>([]);
+  const [gasLines, setGasLines] = useState<string[]>([]);
   const [approverNote, setApproverNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,14 +67,13 @@ export default function WorkLocationViewPage() {
               ...ancestors.map((row) => listLototoProcedures({ workLocationId: row.id, published: true }).catch(() => [])),
             ])
           : [];
-        const gasRows = await gasTestingApi.list().catch(() => []);
+        const gasState = await gasTestingApi.place({ locationId: detail.id }).catch(() => ({ inherited: [], links: [], inEffect: [] }));
         if (cancelled) return;
         const procedureById = new Map(
           procedureLists.flat().map((row) => [row.id, `${row.code} — ${row.title}`]),
         );
         setLototoNames((detail.lototoProcedureIds ?? []).map((procedureId) => procedureById.get(procedureId) ?? "Procedure"));
-        setOwnGas(gasRows.filter((row) => row.workLocationId === detail.id && row.isActive !== false));
-        setInheritedGas(collectInheritedGas(gasRows, detail.parentId, siblings));
+        setGasLines(gasEffectLines(gasState, detail.id));
         const userById = new Map(users.map((user) => [user.id, personName(user)]));
         const approverIds = detail.ownApproverIds ?? [];
         const safetyIds = detail.ownSafetyOfficerIds ?? [];
@@ -254,20 +252,12 @@ export default function WorkLocationViewPage() {
             <div className="sm:col-span-2">
               <dt className="text-muted-foreground">Gas testing</dt>
               <dd className="mt-1">
-                {ownGas.length === 0 && inheritedGas.length === 0 ? (
+                {gasLines.length === 0 ? (
                   "None on this location"
                 ) : (
                   <ul className="grid gap-1">
-                    {inheritedGas.map((row) => (
-                      <li key={row.id}>
-                        {row.name?.trim() || row.parameter} · {row.parameter} {row.minimum}–{row.maximum} {row.unit}
-                        <span className="text-muted-foreground"> · from {row.sourceName ?? "parent"}</span>
-                      </li>
-                    ))}
-                    {ownGas.map((row) => (
-                      <li key={row.id}>
-                        {row.name?.trim() || row.parameter} · {row.parameter} {row.minimum}–{row.maximum} {row.unit}
-                      </li>
+                    {gasLines.map((line) => (
+                      <li key={line}>{line}</li>
                     ))}
                   </ul>
                 )}

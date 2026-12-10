@@ -72,10 +72,7 @@ export type GasDefault = {
 
 export type GasTestingRecord = {
   id: string;
-  workstationId?: string | null;
-  workLocationId?: string | null;
-  assetId?: string | null;
-  name?: string;
+  name: string;
   parameter: string;
   unit: string;
   minimum: number;
@@ -83,21 +80,47 @@ export type GasTestingRecord = {
   isActive?: boolean;
 };
 
+export type PlaceGasInherited = {
+  catalogueId: string;
+  name: string;
+  parameter: string;
+  unit: string;
+  minimum: number;
+  maximum: number;
+  placeId: string;
+  sourceName: string;
+};
+
+export type PlaceGasLink = {
+  catalogueId: string;
+  name: string;
+  parameter: string;
+  unit: string;
+  minimum: number | null;
+  maximum: number | null;
+  catalogueMinimum: number;
+  catalogueMaximum: number;
+  removed: boolean;
+  inactive: boolean;
+};
+
+export type PlaceGasState = {
+  inherited: PlaceGasInherited[];
+  links: PlaceGasLink[];
+  inEffect: PlaceGasInherited[];
+};
+
+export type PlaceGasQuery = {
+  locationId?: string;
+  parentId?: string | null;
+  assetId?: string;
+  workLocationId?: string;
+  parentAssetId?: string | null;
+};
+
 export const gasTestingApi = {
-  list: (workstationId?: string) => {
-    const query = workstationId ? `?workstationId=${encodeURIComponent(workstationId)}` : "";
-    return fetchApi<GasTestingRecord[]>(`/gas-testing${query}`);
-  },
-  create: (payload: {
-    workstationId?: string;
-    workLocationId?: string;
-    assetId?: string;
-    name: string;
-    parameter: string;
-    unit: string;
-    minimum: number;
-    maximum: number;
-  }) =>
+  list: () => fetchApi<GasTestingRecord[]>("/gas-testing"),
+  create: (payload: { name: string; parameter: string; unit: string; minimum: number; maximum: number }) =>
     fetchApi<GasTestingRecord>("/gas-testing", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -105,9 +128,6 @@ export const gasTestingApi = {
   update: (
     id: string,
     payload: {
-      workstationId?: string;
-      workLocationId?: string;
-      assetId?: string;
       name?: string;
       parameter?: string;
       unit?: string;
@@ -124,6 +144,15 @@ export const gasTestingApi = {
     const params = new URLSearchParams({ workLocationId });
     for (const id of assetIds) params.append("assetId", id);
     return fetchApi<GasDefault[]>(`/gas-testing/defaults?${params.toString()}`);
+  },
+  place: (query: PlaceGasQuery) => {
+    const params = new URLSearchParams();
+    if (query.locationId) params.set("locationId", query.locationId);
+    if (query.parentId !== undefined) params.set("parentId", query.parentId ?? "");
+    if (query.assetId) params.set("assetId", query.assetId);
+    if (query.workLocationId) params.set("workLocationId", query.workLocationId);
+    if (query.parentAssetId !== undefined) params.set("parentAssetId", query.parentAssetId ?? "");
+    return fetchApi<PlaceGasState>(`/gas-testing/place?${params.toString()}`);
   },
   remove: (id: string, force = false) =>
     fetchApi<GasTestingRecord>(`/gas-testing/${id}${forceQuery(force)}`, { method: "DELETE" }),

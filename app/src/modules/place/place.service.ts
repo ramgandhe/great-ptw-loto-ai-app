@@ -7,7 +7,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, count, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { throwInUse } from '../../common/http/in-use';
 import { isTenantPrivileged, PERMIT_APPROVER_ROLE, userHasStoredRole } from '../../common/constants/tenant-roles';
 import { requireTenant } from '../../common/helpers/tenant-context';
@@ -17,7 +17,7 @@ import {
   assetTypes,
   assets,
   equipmentEnergySources,
-  gasTestingCatalogue,
+  placeGasTests,
   incidentEquipment,
   incidents,
   isolationCertificates,
@@ -26,7 +26,6 @@ import {
   lototoPlans,
   lototoProcedures,
   permitAssets,
-  permitGasTesting,
   permitLototo,
   permitLototoInstances,
   permits,
@@ -44,7 +43,8 @@ import {
   workLocationLototoProcedures,
 } from '../../database/schema';
 import { AuditService } from '../logging/audit.service';
-import { widerThanAny } from '../master-data/gas-test-defaults';
+import { effectiveGasTests, gasParameterKey } from '../master-data/gas-test-defaults';
+import { assetGasChain, loadGasCatalogue, loadGasLinks, locationGasChain } from '../master-data/place-gas';
 import { addActiveUsersToSite } from './site-membership';
 import { optionalUuid } from '../../common/helpers/optional-uuid';
 import {
@@ -455,6 +455,10 @@ export class PlaceService {
     }
     const name = dto.name.trim();
     const code = await this.resolveLocationCode(tenantId, dto.siteId, name, dto.code, null);
+    if (dto.gasTests !== undefined) {
+      const chain = dto.parentId ? await locationGasChain(this.db, tenantId, dto.parentId) : [];
+      await this.assertPlaceGas(tenantId, {}, dto.gasTests, chain);
+    }
     try {
       const [row] = await this.db
         .insert(workLocations)
@@ -481,6 +485,9 @@ export class PlaceService {
       });
       if (lototoRequired) {
         await this.applyLocationLototo(row.id, tenantId, true, lototoProcedureIds, user.id);
+      }
+      if (dto.gasTests !== undefined) {
+        await this.applyPlaceGas({ workLocationId: row.id }, tenantId, dto.gasTests, user.id);
       }
       await this.audit('work_location.created', 'work_location', row.id, user, tenantId);
       return this.getWorkLocation(row.id, user);
@@ -518,24 +525,22 @@ export class PlaceService {
       );
     }
     if (dto.gasTests !== undefined) {
-      await this.assertLocationGasTests(current.tenantId, id, dto.gasTests, parentId);
+      await this.assertPlaceGas(current.tenantId, { workLocationId: id }, dto.gasTests, await locationGasChain(this.db, current.tenantId, id, parentId));
     } else if (parentMoved) {
       const existing = await this.db
         .select()
-        .from(gasTestingCatalogue)
-        .where(and(eq(gasTestingCatalogue.tenantId, current.tenantId), eq(gasTestingCatalogue.workLocationId, id)));
-      await this.assertLocationGasTests(
+        .from(placeGasTests)
+        .where(and(eq(placeGasTests.tenantId, current.tenantId), eq(placeGasTests.workLocationId, id)));
+      await this.assertPlaceGas(
         current.tenantId,
-        id,
+        { workLocationId: id },
         existing.map((row) => ({
-          id: row.id,
-          name: row.name,
-          parameter: row.parameter,
-          unit: row.unit,
+          catalogueId: row.catalogueId,
+          removed: row.removed,
           minimum: row.minimum,
           maximum: row.maximum,
         })),
-        parentId,
+        await locationGasChain(this.db, current.tenantId, id, parentId),
       );
     }
     const nextName = dto.name !== undefined ? dto.name.trim() : current.name;
@@ -587,7 +592,7 @@ export class PlaceService {
         });
       }
       if (dto.gasTests !== undefined) {
-        await this.applyLocationGasTests(id, current.tenantId, dto.gasTests, user.id);
+        await this.applyPlaceGas({ workLocationId: id }, current.tenantId, dto.gasTests, user.id);
       }
       await this.audit('work_location.updated', 'work_location', id, user, current.tenantId);
       return this.getWorkLocation(id, user);
@@ -597,10 +602,6 @@ export class PlaceService {
       }
       throw error;
     }
-  }
-
-  async archiveWorkLocation(id: string, user: AuthenticatedUser) {
-    return this.deactivateWorkLocation(id, user);
   }
 
   async deactivateWorkLocation(id: string, user: AuthenticatedUser) {
@@ -675,10 +676,7 @@ export class PlaceService {
       .set({ workLocationId: null })
       .where(eq(isolationCertificates.workLocationId, id));
     await this.db.update(lototoProcedures).set({ workLocationId: null }).where(eq(lototoProcedures.workLocationId, id));
-    await this.db
-      .update(gasTestingCatalogue)
-      .set({ workLocationId: null })
-      .where(eq(gasTestingCatalogue.workLocationId, id));
+    await this.db.delete(placeGasTests).where(eq(placeGasTests.workLocationId, id));
     await this.db.delete(workLocationHazards).where(eq(workLocationHazards.workLocationId, id));
     await this.db.delete(workLocationLototoProcedures).where(eq(workLocationLototoProcedures.workLocationId, id));
     await this.db.delete(workLocationMembers).where(eq(workLocationMembers.workLocationId, id));
@@ -815,7 +813,10 @@ export class PlaceService {
     return { deleted: true };
   }
 
-  async listAssets(user: AuthenticatedUser, query: { siteId?: string; workLocationId?: string; exact?: boolean; archived?: boolean }) {
+  async listAssets(
+    user: AuthenticatedUser,
+    query: { siteId?: string; workLocationId?: string; exact?: boolean; archived?: boolean; includeInactive?: boolean },
+  ) {
     const tenantId = requireTenant(user);
     if (!query.siteId && !query.workLocationId) {
       throw new BadRequestException('siteId or workLocationId is required');
@@ -838,7 +839,11 @@ export class PlaceService {
     }
     if (!siteId) throw new BadRequestException('siteId or workLocationId is required');
     await this.assertSiteAccess(tenantId, siteId, user);
-    const status = query.archived ? eq(assets.status, 'archived') : ne(assets.status, 'archived');
+    const status = query.archived
+      ? eq(assets.status, 'archived')
+      : query.includeInactive
+        ? inArray(assets.status, ['active', 'inactive'])
+        : eq(assets.status, 'active');
     const where = [eq(assets.tenantId, tenantId), eq(assets.siteId, siteId), status];
     if (locationIds) where.push(inArray(assets.workLocationId, locationIds));
     const rows = await this.db.select().from(assets).where(and(...where));
@@ -885,6 +890,10 @@ export class PlaceService {
     }
     const name = dto.name.trim();
     const code = await this.resolveAssetCode(location.tenantId, location.siteId, name, dto.code, null);
+    if (dto.gasTests !== undefined) {
+      const chain = await assetGasChain(this.db, location.tenantId, location.id, dto.parentAssetId ?? null, null);
+      await this.assertPlaceGas(location.tenantId, {}, dto.gasTests, chain);
+    }
     try {
       const [row] = await this.db
         .insert(assets)
@@ -906,6 +915,9 @@ export class PlaceService {
       await this.replaceAssetHazards(row.id, location.tenantId, dto.hazardIds ?? [], user.id);
       if (lototoRequired) {
         await this.applyAssetLototo(row.id, location.tenantId, true, lototoProcedureIds, user.id);
+      }
+      if (dto.gasTests !== undefined) {
+        await this.applyPlaceGas({ assetId: row.id }, location.tenantId, dto.gasTests, user.id);
       }
       await this.audit('asset.created', 'asset', row.id, user, location.tenantId);
       return {
@@ -951,24 +963,27 @@ export class PlaceService {
       );
     }
     if (dto.gasTests !== undefined) {
-      await this.assertAssetGasTests(current.tenantId, id, dto.gasTests, place);
+      await this.assertPlaceGas(
+        current.tenantId,
+        { assetId: id },
+        dto.gasTests,
+        await assetGasChain(this.db, current.tenantId, place.workLocationId, place.parentAssetId, id),
+      );
     } else if (locationMoved || parentMoved) {
       const existing = await this.db
         .select()
-        .from(gasTestingCatalogue)
-        .where(and(eq(gasTestingCatalogue.tenantId, current.tenantId), eq(gasTestingCatalogue.assetId, id)));
-      await this.assertAssetGasTests(
+        .from(placeGasTests)
+        .where(and(eq(placeGasTests.tenantId, current.tenantId), eq(placeGasTests.assetId, id)));
+      await this.assertPlaceGas(
         current.tenantId,
-        id,
+        { assetId: id },
         existing.map((row) => ({
-          id: row.id,
-          name: row.name,
-          parameter: row.parameter,
-          unit: row.unit,
+          catalogueId: row.catalogueId,
+          removed: row.removed,
           minimum: row.minimum,
           maximum: row.maximum,
         })),
-        place,
+        await assetGasChain(this.db, current.tenantId, place.workLocationId, place.parentAssetId, id),
       );
     }
     const nextName = dto.name !== undefined ? dto.name.trim() : current.name;
@@ -1001,7 +1016,7 @@ export class PlaceService {
         await this.applyAssetLototo(id, current.tenantId, lototoRequired, lototoProcedureIds, user.id);
       }
       if (dto.gasTests !== undefined) {
-        await this.applyAssetGasTests(id, current.tenantId, dto.gasTests, user.id);
+        await this.applyPlaceGas({ assetId: id }, current.tenantId, dto.gasTests, user.id);
       }
       await this.audit('asset.updated', 'asset', id, user, current.tenantId);
       const hazards = await this.assetHazardMap([row.id]);
@@ -1017,24 +1032,39 @@ export class PlaceService {
     }
   }
 
-  async archiveAsset(id: string, user: AuthenticatedUser) {
+  async deactivateAsset(id: string, user: AuthenticatedUser) {
     this.assertWriter(user);
     const current = await this.requireAsset(id, user);
+    if (current.status === 'inactive') return current;
     const [{ n }] = await this.db
       .select({ n: count() })
       .from(permitAssets)
       .innerJoin(permits, eq(permits.id, permitAssets.permitId))
       .where(and(eq(permitAssets.assetId, id), inArray(permits.status, [...OPEN_PERMIT_STATUSES])));
     if (Number(n) > 0) {
-      throw new ConflictException('This asset is on an open permit. Archive it after those permits are closed.');
+      throw new ConflictException('This asset is on an open permit. Deactivate it after those permits are closed.');
     }
     const [row] = await this.db
       .update(assets)
-      .set({ status: 'archived', updatedBy: user.id, updatedAt: new Date() })
-      .where(and(eq(assets.id, id), eq(assets.tenantId, current.tenantId), ne(assets.status, 'archived')))
+      .set({ status: 'inactive', updatedBy: user.id, updatedAt: new Date() })
+      .where(and(eq(assets.id, id), eq(assets.tenantId, current.tenantId), ne(assets.status, 'inactive')))
       .returning();
     if (!row) throw new NotFoundException('Record not found');
-    await this.audit('asset.archived', 'asset', id, user, current.tenantId);
+    await this.audit('asset.deactivated', 'asset', id, user, current.tenantId);
+    return row;
+  }
+
+  async reactivateAsset(id: string, user: AuthenticatedUser) {
+    this.assertWriter(user);
+    const current = await this.requireAsset(id, user);
+    if (current.status === 'active') return current;
+    const [row] = await this.db
+      .update(assets)
+      .set({ status: 'active', updatedBy: user.id, updatedAt: new Date() })
+      .where(and(eq(assets.id, id), eq(assets.tenantId, current.tenantId)))
+      .returning();
+    if (!row) throw new NotFoundException('Record not found');
+    await this.audit('asset.reactivated', 'asset', id, user, current.tenantId);
     return row;
   }
 
@@ -1051,10 +1081,7 @@ export class PlaceService {
     try {
       await this.db.update(assets).set({ parentAssetId: null }).where(eq(assets.parentAssetId, id));
       await this.db.delete(permitAssets).where(eq(permitAssets.assetId, id));
-      await this.db
-        .delete(gasTestingCatalogue)
-        .where(and(eq(gasTestingCatalogue.assetId, id), isNull(gasTestingCatalogue.workLocationId), isNull(gasTestingCatalogue.workstationId)));
-      await this.db.update(gasTestingCatalogue).set({ assetId: null }).where(eq(gasTestingCatalogue.assetId, id));
+      await this.db.delete(placeGasTests).where(eq(placeGasTests.assetId, id));
       await this.db.delete(incidentEquipment).where(and(eq(incidentEquipment.assetId, id), isNull(incidentEquipment.machineryId)));
       await this.db.update(incidentEquipment).set({ assetId: null }).where(eq(incidentEquipment.assetId, id));
       if (deleteLototo) {
@@ -1080,7 +1107,7 @@ export class PlaceService {
     const [{ children }] = await this.db.select({ children: count() }).from(assets).where(eq(assets.parentAssetId, id));
     const [{ permitsUsing }] = await this.db.select({ permitsUsing: count() }).from(permitAssets).where(eq(permitAssets.assetId, id));
     const [{ incidentsUsing }] = await this.db.select({ incidentsUsing: count() }).from(incidentEquipment).where(eq(incidentEquipment.assetId, id));
-    const [{ gasUsing }] = await this.db.select({ gasUsing: count() }).from(gasTestingCatalogue).where(eq(gasTestingCatalogue.assetId, id));
+    const [{ gasUsing }] = await this.db.select({ gasUsing: count() }).from(placeGasTests).where(eq(placeGasTests.assetId, id));
     const [{ procedures }] = await this.db.select({ procedures: count() }).from(lototoProcedures).where(eq(lototoProcedures.assetId, id));
     const [{ plans }] = await this.db.select({ plans: count() }).from(lototoPlans).where(eq(lototoPlans.assetId, id));
     if (Number(children) > 0) lines.push(`${children} child asset(s) are nested under it`);
@@ -1275,8 +1302,8 @@ export class PlaceService {
       .where(eq(incidents.workLocationId, location.id));
     const [{ gasUsing }] = await this.db
       .select({ gasUsing: count() })
-      .from(gasTestingCatalogue)
-      .where(eq(gasTestingCatalogue.workLocationId, location.id));
+      .from(placeGasTests)
+      .where(eq(placeGasTests.workLocationId, location.id));
     const [{ procedures }] = await this.db
       .select({ procedures: count() })
       .from(lototoProcedures)
@@ -1866,241 +1893,107 @@ export class PlaceService {
     );
   }
 
-  private async assertLocationGasTests(
+  private async assertPlaceGas(
     tenantId: string,
-    locationId: string,
+    place: { workLocationId?: string; assetId?: string },
     tests: LocationGasTestDto[],
-    nextParent?: string | null,
+    chain: Array<{ id: string }>,
   ) {
+    const selfId = place.workLocationId ?? place.assetId;
+    const catalogue = await loadGasCatalogue(this.db, tenantId);
+    const parentIds = chain.map((row) => row.id).filter((id) => id !== selfId);
+    const inherited = effectiveGasTests(parentIds, await loadGasLinks(this.db, tenantId, parentIds), catalogue);
     const seen = new Set<string>();
     for (const test of tests) {
-      if (!test.name?.trim()) throw new BadRequestException('Each gas test needs a name');
-      if (test.minimum >= test.maximum) {
-        throw new BadRequestException('Minimum must be less than maximum');
-      }
-      const key = test.parameter.trim().toLowerCase();
+      const item = catalogue.get(test.catalogueId);
+      if (!item) throw new BadRequestException('Gas test was not found');
+      const key = gasParameterKey(item.parameter);
       if (seen.has(key)) {
         throw new ConflictException('This parameter already exists for the selected place or asset');
       }
       seen.add(key);
-    }
-    const existing = await this.db
-      .select()
-      .from(gasTestingCatalogue)
-      .where(and(eq(gasTestingCatalogue.tenantId, tenantId), eq(gasTestingCatalogue.workLocationId, locationId)));
-    const existingIds = new Set(existing.map((row) => row.id));
-    for (const test of tests) {
-      if (test.id && !existingIds.has(test.id)) {
-        throw new BadRequestException('Gas test is not on this work location');
+      const parent = inherited.find((row) => gasParameterKey(row.parameter) === key);
+      if (test.removed) {
+        if (!parent || parent.catalogueId !== item.id) {
+          throw new ConflictException(
+            parent
+              ? `Restore ${parent.parameter}. A second ${parent.parameter} test is not allowed.`
+              : `${item.parameter} is not inherited here, so it cannot be removed`,
+          );
+        }
+        continue;
       }
-    }
-    const ancestors = (await this.ancestorIds(tenantId, locationId, nextParent)).filter((id) => id !== locationId);
-    const ancestorRows =
-      ancestors.length === 0
-        ? []
-        : await this.db
-            .select({
-              parameter: gasTestingCatalogue.parameter,
-              minimum: gasTestingCatalogue.minimum,
-              maximum: gasTestingCatalogue.maximum,
-            })
-            .from(gasTestingCatalogue)
-            .where(
-              and(
-                eq(gasTestingCatalogue.tenantId, tenantId),
-                eq(gasTestingCatalogue.isActive, true),
-                inArray(gasTestingCatalogue.workLocationId, ancestors),
-              ),
-            );
-    for (const test of tests) {
-      const key = test.parameter.trim().toLowerCase();
-      const baselines = ancestorRows.filter((row) => row.parameter.trim().toLowerCase() === key);
-      if (widerThanAny({ minimum: test.minimum, maximum: test.maximum }, baselines)) {
+      if (parent && parent.catalogueId !== item.id) {
+        throw new ConflictException(`Restore ${parent.parameter}. A second ${parent.parameter} test is not allowed.`);
+      }
+      if (!parent && !item.isActive) throw new BadRequestException('This gas test is not offered');
+      const floorMin = parent ? parent.minimum : item.minimum;
+      const floorMax = parent ? parent.maximum : item.maximum;
+      if ((test.minimum == null) !== (test.maximum == null)) {
+        throw new BadRequestException('Set both the minimum and the maximum, or leave both blank');
+      }
+      if (test.minimum == null || test.maximum == null) continue;
+      if (test.minimum < floorMin || test.maximum > floorMax || test.minimum >= test.maximum) {
         throw new UnprocessableEntityException(
-          'A work location cannot store a wider gas test limit than a parent location',
+          parent ? 'A place can only narrow an inherited gas test' : 'A place can only narrow the catalogue range',
         );
       }
     }
-    const keepIds = new Set(tests.map((test) => test.id).filter((id): id is string => Boolean(id)));
-    const removing = existing.filter((row) => !keepIds.has(row.id));
-    if (removing.length === 0) return;
-    const used = await this.db
-      .select({ id: permitGasTesting.gasTestingCatalogueId })
-      .from(permitGasTesting)
-      .where(
-        inArray(
-          permitGasTesting.gasTestingCatalogueId,
-          removing.map((row) => row.id),
-        ),
-      );
-    if (used.length > 0) {
-      throwInUse(['This gas testing item is used on a permit']);
-    }
   }
 
-  private async applyLocationGasTests(
-    locationId: string,
+  private async applyPlaceGas(
+    place: { workLocationId?: string; assetId?: string },
     tenantId: string,
     tests: LocationGasTestDto[],
     actorId: string,
   ) {
-    const existing = await this.db
-      .select({ id: gasTestingCatalogue.id })
-      .from(gasTestingCatalogue)
-      .where(and(eq(gasTestingCatalogue.tenantId, tenantId), eq(gasTestingCatalogue.workLocationId, locationId)));
-    const keepIds = new Set(tests.map((test) => test.id).filter((id): id is string => Boolean(id)));
-    const removing = existing.map((row) => row.id).filter((id) => !keepIds.has(id));
-    if (removing.length > 0) {
-      await this.db.delete(gasTestingCatalogue).where(inArray(gasTestingCatalogue.id, removing));
-    }
+    const selfId = place.workLocationId ?? place.assetId;
+    if (!selfId) return;
+    const catalogue = await loadGasCatalogue(this.db, tenantId);
+    const chain = place.workLocationId
+      ? await locationGasChain(this.db, tenantId, place.workLocationId)
+      : await this.assetGasChainFor(tenantId, selfId);
+    const column = place.workLocationId ? placeGasTests.workLocationId : placeGasTests.assetId;
+    await this.db.delete(placeGasTests).where(and(eq(placeGasTests.tenantId, tenantId), eq(column, selfId)));
+    const parentIds = chain.map((row) => row.id).filter((id) => id !== selfId);
+    const inherited = effectiveGasTests(parentIds, await loadGasLinks(this.db, tenantId, parentIds), catalogue);
+    const values: Array<typeof placeGasTests.$inferInsert> = [];
     for (const test of tests) {
-      const values = {
-        name: test.name.trim(),
-        parameter: test.parameter.trim(),
-        unit: test.unit.trim(),
-        minimum: test.minimum,
-        maximum: test.maximum,
-        updatedBy: actorId,
-        updatedAt: new Date(),
-      };
-      if (test.id) {
-        await this.db
-          .update(gasTestingCatalogue)
-          .set(values)
-          .where(and(eq(gasTestingCatalogue.id, test.id), eq(gasTestingCatalogue.workLocationId, locationId)));
-        continue;
-      }
-      await this.db.insert(gasTestingCatalogue).values({
+      const item = catalogue.get(test.catalogueId);
+      if (!item) continue;
+      const parent = inherited.find((row) => gasParameterKey(row.parameter) === gasParameterKey(item.parameter));
+      const base = {
         tenantId,
-        workLocationId: locationId,
-        name: values.name,
-        parameter: values.parameter,
-        unit: values.unit,
-        minimum: values.minimum,
-        maximum: values.maximum,
+        workLocationId: place.workLocationId ?? null,
+        assetId: place.assetId ?? null,
         createdBy: actorId,
         updatedBy: actorId,
+      };
+      if (test.removed) {
+        if (!parent) continue;
+        values.push({ ...base, catalogueId: parent.catalogueId, parameter: parent.parameter, removed: true });
+        continue;
+      }
+      if (parent && test.minimum == null && test.maximum == null) continue;
+      if ((test.minimum == null) !== (test.maximum == null)) continue;
+      values.push({
+        ...base,
+        catalogueId: parent ? parent.catalogueId : item.id,
+        parameter: parent ? parent.parameter : item.parameter,
+        ...(test.minimum != null && test.maximum != null ? { minimum: test.minimum, maximum: test.maximum } : {}),
+        removed: false,
       });
     }
+    if (values.length > 0) await this.db.insert(placeGasTests).values(values);
   }
 
-  private async assertAssetGasTests(
-    tenantId: string,
-    assetId: string,
-    tests: LocationGasTestDto[],
-    place?: { workLocationId: string; parentAssetId: string | null },
-  ) {
-    const seen = new Set<string>();
-    for (const test of tests) {
-      if (!test.name?.trim()) throw new BadRequestException('Each gas test needs a name');
-      if (test.minimum >= test.maximum) {
-        throw new BadRequestException('Minimum must be less than maximum');
-      }
-      const key = test.parameter.trim().toLowerCase();
-      if (seen.has(key)) {
-        throw new ConflictException('This parameter already exists for the selected place or asset');
-      }
-      seen.add(key);
-    }
+  private async assetGasChainFor(tenantId: string, assetId: string) {
     const [asset] = await this.db
       .select({ workLocationId: assets.workLocationId, parentAssetId: assets.parentAssetId })
       .from(assets)
       .where(and(eq(assets.id, assetId), eq(assets.tenantId, tenantId)));
-    if (!asset) throw new NotFoundException('Record not found');
-    const existing = await this.db
-      .select()
-      .from(gasTestingCatalogue)
-      .where(and(eq(gasTestingCatalogue.tenantId, tenantId), eq(gasTestingCatalogue.assetId, assetId)));
-    const existingIds = new Set(existing.map((row) => row.id));
-    for (const test of tests) {
-      if (test.id && !existingIds.has(test.id)) {
-        throw new BadRequestException('Gas test is not on this asset');
-      }
-    }
-    const workLocationId = place?.workLocationId ?? asset.workLocationId;
-    const parentAssetId = place ? place.parentAssetId : asset.parentAssetId;
-    const locationIds = await this.ancestorIds(tenantId, workLocationId);
-    const parentAssetIds = parentAssetId ? await this.assetAncestorIds(tenantId, parentAssetId) : [];
-    const scope = [
-      ...(locationIds.length > 0 ? [inArray(gasTestingCatalogue.workLocationId, locationIds)] : []),
-      ...(parentAssetIds.length > 0 ? [inArray(gasTestingCatalogue.assetId, parentAssetIds)] : []),
-    ];
-    const baselineRows =
-      scope.length === 0
-        ? []
-        : await this.db
-            .select({
-              parameter: gasTestingCatalogue.parameter,
-              minimum: gasTestingCatalogue.minimum,
-              maximum: gasTestingCatalogue.maximum,
-            })
-            .from(gasTestingCatalogue)
-            .where(
-              and(
-                eq(gasTestingCatalogue.tenantId, tenantId),
-                eq(gasTestingCatalogue.isActive, true),
-                or(...scope),
-              ),
-            );
-    for (const test of tests) {
-      const key = test.parameter.trim().toLowerCase();
-      const matches = baselineRows.filter((row) => row.parameter.trim().toLowerCase() === key);
-      if (widerThanAny({ minimum: test.minimum, maximum: test.maximum }, matches)) {
-        throw new UnprocessableEntityException(
-          'An asset cannot store a wider gas test limit than its work location or a parent asset',
-        );
-      }
-    }
-    const keepIds = new Set(tests.map((test) => test.id).filter((id): id is string => Boolean(id)));
-    const removing = existing.filter((row) => !keepIds.has(row.id));
-    if (removing.length === 0) return;
-    const used = await this.db
-      .select({ id: permitGasTesting.gasTestingCatalogueId })
-      .from(permitGasTesting)
-      .where(inArray(permitGasTesting.gasTestingCatalogueId, removing.map((row) => row.id)));
-    if (used.length > 0) {
-      throwInUse(['This gas testing item is used on a permit']);
-    }
+    if (!asset) return [];
+    return assetGasChain(this.db, tenantId, asset.workLocationId, asset.parentAssetId, assetId);
   }
 
-  private async applyAssetGasTests(assetId: string, tenantId: string, tests: LocationGasTestDto[], actorId: string) {
-    const existing = await this.db
-      .select({ id: gasTestingCatalogue.id })
-      .from(gasTestingCatalogue)
-      .where(and(eq(gasTestingCatalogue.tenantId, tenantId), eq(gasTestingCatalogue.assetId, assetId)));
-    const keepIds = new Set(tests.map((test) => test.id).filter((id): id is string => Boolean(id)));
-    const removing = existing.map((row) => row.id).filter((id) => !keepIds.has(id));
-    if (removing.length > 0) {
-      await this.db.delete(gasTestingCatalogue).where(inArray(gasTestingCatalogue.id, removing));
-    }
-    for (const test of tests) {
-      const values = {
-        name: test.name.trim(),
-        parameter: test.parameter.trim(),
-        unit: test.unit.trim(),
-        minimum: test.minimum,
-        maximum: test.maximum,
-        updatedBy: actorId,
-        updatedAt: new Date(),
-      };
-      if (test.id) {
-        await this.db
-          .update(gasTestingCatalogue)
-          .set(values)
-          .where(and(eq(gasTestingCatalogue.id, test.id), eq(gasTestingCatalogue.assetId, assetId)));
-        continue;
-      }
-      await this.db.insert(gasTestingCatalogue).values({
-        tenantId,
-        assetId,
-        name: values.name,
-        parameter: values.parameter,
-        unit: values.unit,
-        minimum: values.minimum,
-        maximum: values.maximum,
-        createdBy: actorId,
-        updatedBy: actorId,
-      });
-    }
-  }
 }

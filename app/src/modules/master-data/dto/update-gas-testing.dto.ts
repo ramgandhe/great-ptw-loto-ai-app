@@ -1,20 +1,8 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsNumber, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsNumber, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { NAME_MESSAGE, NAME_REGEX } from '../../../common/validation';
 
 export class UpdateGasTestingDto {
-  @IsOptional()
-  @IsUUID()
-  workstationId?: string;
-
-  @IsOptional()
-  @IsUUID()
-  workLocationId?: string;
-
-  @IsOptional()
-  @IsUUID()
-  assetId?: string;
-
   @IsOptional()
   @IsString()
   @MinLength(1)

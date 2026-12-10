@@ -7,6 +7,7 @@ import { Plus } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { sitesApi } from "@/lib/organisation/api";
 import type { OrgRecord } from "@/lib/organisation/types";
+import { OrgStatusBadge } from "@/components/organisation/org-status-badge";
 import { placeApi, type AssetRecord, type WorkLocationRecord } from "@/lib/place/api";
 import { AppSelect } from "@/components/ui/select";
 import { buttonVariants } from "@/components/ui/button";
@@ -28,7 +29,7 @@ export default function AssetsPage() {
   async function loadSite(nextSiteId: string, workLocationId = "") {
     const [locationRows, assetRows] = await Promise.all([
       placeApi.listWorkLocations(nextSiteId, { includeInactive: true }),
-      placeApi.listAssets(nextSiteId, workLocationId || undefined),
+      placeApi.listAssets(nextSiteId, workLocationId || undefined, false, true),
     ]);
     setLocations(locationRows);
     setAssets(assetRows);
@@ -62,7 +63,7 @@ export default function AssetsPage() {
   async function changeLocationFilter(next: string) {
     setLocationFilter(next);
     try {
-      setAssets(await placeApi.listAssets(siteId, next || undefined));
+      setAssets(await placeApi.listAssets(siteId, next || undefined, false, true));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load assets");
     }
@@ -145,7 +146,12 @@ export default function AssetsPage() {
               {assets.map((asset) => (
                 <tr key={asset.id} className="row-hover border-t border-border first:border-t-0">
                   <td className="px-4 py-3 font-mono text-xs">{asset.code}</td>
-                  <td className="px-4 py-3 font-medium">{asset.name}</td>
+                  <td className="px-4 py-3 font-medium">
+                    <span className="inline-flex items-center gap-2">
+                      {asset.name}
+                      {asset.status === "inactive" ? <OrgStatusBadge status="inactive" /> : null}
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-muted-foreground">{locationName.get(asset.workLocationId) ?? "Unknown location"}</td>
                   <td className="px-4 py-3">
                     {asset.lototoRequired ? (
