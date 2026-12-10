@@ -412,7 +412,7 @@ export default function PermitClosurePage() {
             rows={3}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           />
-          <Button variant="outline" onClick={() => void handleSendBackToExecutor()} disabled={isSubmitting || !sendBackComment.trim()}>
+          <Button variant="warning" onClick={() => void handleSendBackToExecutor()} disabled={isSubmitting || !sendBackComment.trim()}>
             Send back to executor
           </Button>
         </section>
@@ -429,7 +429,7 @@ export default function PermitClosurePage() {
             rows={3}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           />
-          <Button variant="outline" onClick={() => void handleSendBackToIssuer()} disabled={isSubmitting || !sendBackComment.trim()}>
+          <Button variant="warning" onClick={() => void handleSendBackToIssuer()} disabled={isSubmitting || !sendBackComment.trim()}>
             Send back to issuer
           </Button>
         </section>

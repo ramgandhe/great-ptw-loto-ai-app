@@ -20,7 +20,7 @@ import { identityFromPermit, PermitSummary, permitGaps } from "@/components/perm
 import { PermitFormResponses } from "@/components/permit/permit-form-responses";
 import { PermitStatusBadge } from "@/components/permit/permit-status-badge";
 import { StageAnswers, stageAnswersLeft, stageAnswersPayload, type StageAnswerEdits } from "@/components/permit/stage-answers";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants, statusActionClass } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 
 type Decision = "approve" | "defer" | "reject";
@@ -257,30 +257,29 @@ export default function PermitReviewPage() {
             ) : (
               <>
                 <div className="mt-4 grid gap-2" role="radiogroup" aria-label="Decision">
-                  {(Object.keys(DECISIONS) as Decision[]).map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="radio"
-                      aria-checked={decision === key}
-                      disabled={key === "approve" && Boolean(review.simopsCase)}
-                      onClick={() => {
-                        setDecision(key);
-                        setActionError(null);
-                      }}
-                      className={cn(
-                        "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors",
-                        decision === key
-                          ? key === "reject"
-                            ? "border-(--status-danger) bg-(--status-danger-bg) text-(--status-danger)"
-                            : "border-primary bg-primary/10 text-foreground"
-                          : "border-border hover:bg-muted",
-                      )}
-                    >
-                      {key === "approve" ? <Check className="size-4" aria-hidden /> : key === "defer" ? <RotateCcw className="size-4" aria-hidden /> : <X className="size-4" aria-hidden />}
-                      {DECISIONS[key].label}
-                    </button>
-                  ))}
+                  {(Object.keys(DECISIONS) as Decision[]).map((key) => {
+                    const tone = key === "approve" ? "success" : key === "defer" ? "warning" : "danger";
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="radio"
+                        aria-checked={decision === key}
+                        disabled={key === "approve" && Boolean(review.simopsCase)}
+                        onClick={() => {
+                          setDecision(key);
+                          setActionError(null);
+                        }}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors outline-none focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-50",
+                          statusActionClass[tone][decision === key ? "solid" : "quiet"],
+                        )}
+                      >
+                        {key === "approve" ? <Check className="size-4" aria-hidden /> : key === "defer" ? <RotateCcw className="size-4" aria-hidden /> : <X className="size-4" aria-hidden />}
+                        {DECISIONS[key].label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {decision ? (
@@ -404,7 +403,7 @@ export default function PermitReviewPage() {
                     ) : null}
                     <Button
                       type="button"
-                      variant={decision === "reject" ? "destructive" : "default"}
+                      variant={decision === "approve" ? "success" : decision === "defer" ? "warning" : "danger"}
                       className="h-10"
                       disabled={isSubmitting || (decision === "approve" && !approvalName.trim())}
                       onClick={submit}

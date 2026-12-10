@@ -193,7 +193,7 @@ export function ConflictWorkflow({ detail, onUpdated }: ConflictWorkflowProps) {
 
       {/* Rejecting suspends the permits, so its form only opens on request. */}
       {!rejecting ? (
-        <Button variant="outline" className="min-h-11" onClick={() => setRejecting(true)}>
+        <Button variant="danger" className="min-h-11" onClick={() => setRejecting(true)}>
           Reject and suspend permits…
         </Button>
       ) : (
@@ -210,7 +210,7 @@ export function ConflictWorkflow({ detail, onUpdated }: ConflictWorkflowProps) {
           />
         </label>
         <Button
-          variant="destructive"
+          variant="danger"
           disabled={isSubmitting || !rejectionReason.trim()}
           onClick={() =>
             runAction(() =>

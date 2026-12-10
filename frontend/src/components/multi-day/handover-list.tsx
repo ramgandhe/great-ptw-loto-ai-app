@@ -132,7 +132,7 @@ export function HandoverList({ permitId, handovers, onChanged, currentUserId }: 
                     </Button>
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="danger"
                       disabled={busyId === handover.id}
                       onClick={() => void decide(handover.id, "reject")}
                     >

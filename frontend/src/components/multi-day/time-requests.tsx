@@ -161,7 +161,7 @@ export function TimeRequests({ permitId, onUpdated }: TimeRequestsProps) {
                   <Button disabled={isSubmitting} onClick={() => runAction(() => approveOvertime(row.id), "Overtime approved")}>
                     Approve
                   </Button>
-                  <Button variant="outline" disabled={isSubmitting} onClick={() => runAction(() => rejectOvertime(row.id), "Overtime rejected")}>
+                  <Button variant="danger" disabled={isSubmitting} onClick={() => runAction(() => rejectOvertime(row.id), "Overtime rejected")}>
                     Reject
                   </Button>
                 </div>
@@ -175,7 +175,7 @@ export function TimeRequests({ permitId, onUpdated }: TimeRequestsProps) {
                   <Button disabled={isSubmitting} onClick={() => runAction(() => approveExtension(row.id), "Extension approved")}>
                     Approve
                   </Button>
-                  <Button variant="outline" disabled={isSubmitting} onClick={() => runAction(() => rejectExtension(row.id), "Extension rejected")}>
+                  <Button variant="danger" disabled={isSubmitting} onClick={() => runAction(() => rejectExtension(row.id), "Extension rejected")}>
                     Reject
                   </Button>
                 </div>
