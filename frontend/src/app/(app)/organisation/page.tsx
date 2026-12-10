@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   FileStack,
   GitBranch,
+  ListChecks,
   Settings2,
   Tags,
   UserCog,
@@ -30,6 +31,7 @@ const CATALOGUE_LINKS: HubLink[] = [
   { href: "/organisation/templates", label: "Permit templates", description: "Pre-filled starting points", icon: FileStack },
   { href: "/organisation/hazards", label: "Hazards", description: "Categories, risks, consequences and controls", icon: DOMAIN_ICONS.hazard },
   { href: "/organisation/ppe", label: "PPE", description: "Protective equipment requirements", icon: DOMAIN_ICONS.ppe },
+  { href: "/lototo/procedures", label: "LOTOTO procedures", description: "Reusable methods for an asset or a work location", icon: ListChecks },
   { href: "/organisation/gas-testing", label: "Gas testing", description: "Parameters and the limits a place can narrow", icon: DOMAIN_ICONS.gas },
   { href: "/organisation/checklists", label: "Safety checklists", description: "Reusable checklist items", icon: ClipboardCheck },
 ];
