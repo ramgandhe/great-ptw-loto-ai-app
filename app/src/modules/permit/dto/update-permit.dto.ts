@@ -34,6 +34,7 @@ import {
   PermitGasTestingDto,
   PermitPpeDto,
   PermitFormResponseDto,
+  PermitRecordedCrewDto,
 } from './permit-relations.dto';
 import { PermitAssigneeDto } from './permit-relations.dto';
 
@@ -65,6 +66,13 @@ export class UpdatePermitDto {
   @MaxLength(32)
   @Matches(EMERGENCY_PHONE_REGEX, { message: EMERGENCY_PHONE_MESSAGE })
   emergencyPhone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  @ValidateIf((o) => typeof o.emergencyContactName === 'string' && o.emergencyContactName.trim().length > 0)
+  @Matches(NAME_REGEX, { message: NAME_MESSAGE('emergencyContactName') })
+  emergencyContactName?: string;
 
   @IsOptional()
   @IsUUID()
@@ -175,6 +183,13 @@ export class UpdatePermitDto {
   @ValidateNested({ each: true })
   @Type(() => PermitExecutorDto)
   executors?: PermitExecutorDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => PermitRecordedCrewDto)
+  recordedCrew?: PermitRecordedCrewDto[];
 
   @IsOptional()
   @IsArray()

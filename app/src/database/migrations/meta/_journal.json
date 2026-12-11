@@ -967,6 +967,20 @@
       "when": 1799200000000,
       "tag": "0134_asset_deactivate",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1799300000000,
+      "tag": "0135_permit_create_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1799400000000,
+      "tag": "0136_drop_pending_operator",
+      "breakpoints": true
     }
   ]
 }

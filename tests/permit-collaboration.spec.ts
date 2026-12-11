@@ -42,6 +42,7 @@ function detail(assignedUserId = 'executor-user', holder = 'operator'): PermitDe
     attachments: [],
     viewers: [],
     safetyOfficers: [],
+    recordedCrew: [],
     isolationCertificates: [],
     multiDay: EMPTY_MULTI_DAY_SUMMARY,
   };

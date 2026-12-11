@@ -18,6 +18,8 @@ import {
   DATETIME_MESSAGE,
   EMERGENCY_PHONE_MESSAGE,
   EMERGENCY_PHONE_REGEX,
+  NAME_MESSAGE,
+  NAME_REGEX,
   TEXT_MESSAGE,
   TEXT_REGEX,
   TITLE_MESSAGE,
@@ -52,6 +54,13 @@ export class CreatePermitDto extends PermitRelationsDto {
   @MaxLength(32)
   @Matches(EMERGENCY_PHONE_REGEX, { message: EMERGENCY_PHONE_MESSAGE })
   emergencyPhone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  @ValidateIf((o) => typeof o.emergencyContactName === 'string' && o.emergencyContactName.trim().length > 0)
+  @Matches(NAME_REGEX, { message: NAME_MESSAGE('emergencyContactName') })
+  emergencyContactName?: string;
 
   @IsOptional()
   @IsUUID()

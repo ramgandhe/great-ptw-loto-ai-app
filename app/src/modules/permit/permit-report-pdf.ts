@@ -94,8 +94,12 @@ async function drawSection(
       ["Permit status", report.permit.statusLabel],
       ["Report status", report.editionLabel],
     );
-    if (report.permit.emergencyPhone)
-      pdf.field("Emergency phone", report.permit.emergencyPhone);
+    if (report.permit.emergencyPhone || report.permit.emergencyContactName) {
+      pdf.field(
+        "Emergency phone",
+        [report.permit.emergencyContactName, report.permit.emergencyPhone].filter(Boolean).join(" · "),
+      );
+    }
     return;
   }
   if (section === "scope") {

@@ -23,6 +23,7 @@ export const ISSUER_ONLY_FIELDS = [
   'title',
   'workScope',
   'emergencyPhone',
+  'emergencyContactName',
   'plantId',
   'departmentId',
   'locationId',
@@ -48,6 +49,7 @@ export const EXECUTOR_FIELDS = [
   'gasTesting',
   'siteNotes',
   'executors',
+  'recordedCrew',
   'safetyOfficers',
   'currentStep',
   'formSnapshot',
@@ -232,10 +234,6 @@ export function sanitizeDraftUpdateDto(
 
   if (holder === 'ready_for_review') {
     return pickFields(dto, new Set<string>(['receiverSiteVisited', 'currentStep']));
-  }
-
-  if (hasAnyRole(user, PERMIT_CREATE_ROLES) && !hasAnyRole(user, PERMIT_EXECUTOR_DRAFT_ROLES)) {
-    return stripLototoAttach(pickFields(dto, new Set<string>(RECEIVER_STAGE_FIELDS)));
   }
 
   if (hasAnyRole(user, PERMIT_CREATE_ROLES)) {

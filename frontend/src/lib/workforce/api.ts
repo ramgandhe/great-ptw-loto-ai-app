@@ -37,6 +37,12 @@ export function listPermitSafetyOfficers() {
   return fetchApi<TenantUser[]>("/tenant-users/safety-officers");
 }
 
+export type EmergencyContact = { id: string; name: string; phone: string };
+
+export function listEmergencyContacts() {
+  return fetchApi<EmergencyContact[]>("/tenant-users/emergency-contacts");
+}
+
 export function listTenantUserNames() {
   return fetchApi<TenantUser[]>("/tenant-users/names");
 }

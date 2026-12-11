@@ -45,6 +45,8 @@ export const permits = pgTable(
     /** Optional operator note from Site safety. */
     siteNotes: text('site_notes'),
     emergencyPhone: varchar('emergency_phone', { length: 32 }),
+    /** Name captured with the emergency number. A snapshot, not a user id. */
+    emergencyContactName: varchar('emergency_contact_name', { length: 255 }),
     safetyApprovalComment: text('safety_approval_comment'),
     safetyApprovalSignedName: varchar('safety_approval_signed_name', { length: 255 }),
     safetyApprovedBy: uuid('safety_approved_by'),
@@ -299,6 +301,20 @@ export const permitExecutors = pgTable(
     ),
     index('permit_executors_permit_id_idx').on(table.permitId),
   ],
+);
+
+/** Crew recorded on this permit only. They have no account and cannot act on the permit. */
+export const permitRecordedCrew = pgTable(
+  'permit_recorded_crew',
+  {
+    ...auditColumns,
+    permitId: uuid('permit_id')
+      .notNull()
+      .references(() => permits.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 255 }).notNull(),
+    phone: varchar('phone', { length: 32 }).notNull(),
+  },
+  (table) => [index('permit_recorded_crew_permit_id_idx').on(table.permitId)],
 );
 
 export const permitViewers = pgTable(

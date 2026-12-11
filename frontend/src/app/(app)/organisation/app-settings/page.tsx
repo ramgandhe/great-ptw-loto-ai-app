@@ -180,6 +180,27 @@ export default function OrganisationAppSettingsPage() {
               <p className="text-sm text-muted-foreground">Loading…</p>
             )}
           </section>
+          <section className="grid gap-3 rounded-xl border border-border bg-card p-4">
+            <h2 className="text-sm font-semibold">Safety officer</h2>
+            <p className="text-sm text-muted-foreground">
+              Off until you turn it on. When it is on, a permit cannot be submitted until at least one
+              safety officer is chosen. A draft can still be saved without one.
+            </p>
+            {options ? (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={options.safetyOfficerRequired === true}
+                  disabled={busy}
+                  onChange={(event) => patch({ safetyOfficerRequired: event.target.checked })}
+                />
+                <span>Require a safety officer on every permit</span>
+              </label>
+            ) : (
+              <p className="text-sm text-muted-foreground">Loading…</p>
+            )}
+          </section>
         </div>
       ) : null}
 

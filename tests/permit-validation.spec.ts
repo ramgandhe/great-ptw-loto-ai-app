@@ -16,6 +16,7 @@ describe('PermitValidationService', () => {
       workScope: 'Welding',
       siteNotes: null,
       emergencyPhone: null,
+      emergencyContactName: null,
       safetyApprovalComment: null,
       safetyApprovalSignedName: null,
       safetyApprovedBy: null,
@@ -154,6 +155,7 @@ describe('PermitValidationService', () => {
     record.lototo = [
       {
         id: 'instance-id',
+        isolationTitle: 'Tank inlet',
         certificateId: null,
         procedureId: 'procedure-id',
         procedureVersionId: 'version-id',
@@ -185,6 +187,7 @@ describe('PermitValidationService', () => {
     record.lototo = [
       {
         id: 'instance-id',
+        isolationTitle: null,
         certificateId: null,
         procedureId: 'procedure-id',
         procedureVersionId: 'version-id',
@@ -219,6 +222,13 @@ describe('PermitValidationService', () => {
     record.permit.safetyApprovalComment = 'Controls verified';
     record.permit.safetyApprovalSignedName = 'A. Rao';
     expect(() => service.validateForSubmit(record)).not.toThrow();
+  });
+
+  it('requires a safety officer only when that setting is on', () => {
+    const record = baseRecord();
+    record.safetyOfficers = [];
+    expect(() => service.validateForSubmit(record)).not.toThrow();
+    expect(() => service.validateForSubmit(record, [], {}, true)).toThrow(BadRequestException);
   });
 
   it('rejects gas testing required without an item', () => {

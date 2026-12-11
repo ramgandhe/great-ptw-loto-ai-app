@@ -12,9 +12,16 @@ import {
   MinLength,
   IsUUID,
   ArrayMaxSize,
+  Matches,
   Min,
   ValidateNested,
 } from 'class-validator';
+import {
+  EMERGENCY_PHONE_MESSAGE,
+  EMERGENCY_PHONE_REGEX,
+  NAME_MESSAGE,
+  NAME_REGEX,
+} from '../../../common/validation';
 
 export class PermitHazardDto {
   @IsOptional()
@@ -221,6 +228,19 @@ export class PermitExecutorDto {
   isPrimary?: boolean;
 }
 
+/** A crew member recorded on this permit. No account is created. */
+export class PermitRecordedCrewDto {
+  @IsString()
+  @MaxLength(255)
+  @Matches(NAME_REGEX, { message: NAME_MESSAGE('name') })
+  name!: string;
+
+  @IsString()
+  @MaxLength(32)
+  @Matches(EMERGENCY_PHONE_REGEX, { message: EMERGENCY_PHONE_MESSAGE })
+  phone!: string;
+}
+
 export class PermitAssigneeDto {
   @IsUUID()
   workforceUserId!: string;
@@ -280,6 +300,13 @@ export class PermitRelationsDto {
   @ValidateNested({ each: true })
   @Type(() => PermitExecutorDto)
   executors?: PermitExecutorDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => PermitRecordedCrewDto)
+  recordedCrew?: PermitRecordedCrewDto[];
 
   @IsOptional()
   @IsArray()

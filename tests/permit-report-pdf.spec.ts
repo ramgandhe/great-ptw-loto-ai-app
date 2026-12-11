@@ -33,6 +33,7 @@ function report(): PermitReport {
       workScope: "Weld the roof patch",
       siteNotes: null,
       emergencyPhone: null,
+      emergencyContactName: null,
       plannedStart: "17 Nov 2026, 09:00 (Asia/Kolkata)",
       plannedEnd: "17 Nov 2026, 17:00 (Asia/Kolkata)",
     },

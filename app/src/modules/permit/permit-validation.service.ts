@@ -37,6 +37,7 @@ export class PermitValidationService {
     record: PermitSubmissionRecord,
     formErrors: string[] = [],
     scheduleOptions: ScheduleMultiDayValidation = {},
+    safetyOfficerRequired = false,
   ): void {
     const errors: string[] = [...formErrors];
     const { permit, hazards, ppe, lototo, gasTesting, executors } = record;
@@ -113,6 +114,10 @@ export class PermitValidationService {
       if (activeGasTests.length === 0) {
         errors.push('at least one gas testing item is required when gas testing is required');
       }
+    }
+
+    if (safetyOfficerRequired && (record.safetyOfficers ?? []).length === 0) {
+      errors.push('At least one safety officer is required');
     }
 
     if ((record.safetyOfficers ?? []).length > 0) {

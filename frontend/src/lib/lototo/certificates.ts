@@ -174,6 +174,7 @@ export type LototoTenantOptions = {
   allowCreatePlaceOnProcedure: boolean;
   executionMode: LototoExecutionMode;
   siteSafetyEditMode: SiteSafetyEditMode;
+  safetyOfficerRequired: boolean;
 };
 
 export type LototoAppSettings = LototoTenantOptions;

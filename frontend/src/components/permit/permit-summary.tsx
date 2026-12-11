@@ -360,7 +360,11 @@ export function PermitSummary({
             : <span className="font-normal text-muted-foreground">Not provided</span>}
         </Field>
         <Field label="Emergency contact number">
-          {form.emergencyPhone.trim() || <span className="font-normal text-muted-foreground">Not provided</span>}
+          {form.emergencyContactName.trim() || form.emergencyPhone.trim() ? (
+            [form.emergencyContactName.trim(), form.emergencyPhone.trim()].filter(Boolean).join(" · ")
+          ) : (
+            <span className="font-normal text-muted-foreground">Not provided</span>
+          )}
         </Field>
       </Section>
 
@@ -738,7 +742,7 @@ export function PermitSummary({
           </>
         ) : null}
         <Field label="Crew">
-          {executors.length === 0 ? (
+          {executors.length === 0 && form.recordedCrew.length === 0 ? (
             <span className="font-normal text-muted-foreground">Not assigned</span>
           ) : (
             <ul className="space-y-0.5">
@@ -747,6 +751,12 @@ export function PermitSummary({
                   {person(e.workforceUserId)}
                   {e.isPrimary ? <span className="ml-2 text-xs font-normal text-muted-foreground">Primary</span> : null}
                   <span className="ml-2 text-xs font-normal text-muted-foreground">signature —</span>
+                </li>
+              ))}
+              {form.recordedCrew.map((row) => (
+                <li key={`${row.name}-${row.phone}`}>
+                  {row.name}
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">{row.phone}</span>
                 </li>
               ))}
             </ul>

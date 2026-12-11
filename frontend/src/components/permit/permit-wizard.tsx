@@ -41,7 +41,7 @@ import {
   workstationsApi,
 } from "@/lib/organisation/api";
 import { placeApi, type AssetRecord, type WorkLocationRecord } from "@/lib/place/api";
-import { listTenantUsers } from "@/lib/workforce/api";
+import { listEmergencyContacts, listTenantUsers, type EmergencyContact } from "@/lib/workforce/api";
 import type { TenantUser } from "@/lib/workforce/types";
 import type { MachineryRecord, OrgRecord } from "@/lib/organisation/types";
 import { permitTemplatesApi, type PermitTemplate, type TemplatePrefillSource } from "@/lib/organisation/templates";
@@ -98,6 +98,7 @@ import type {
   PermitAttachment,
   PermitDetail,
   PermitFormState,
+  PermitGasTestingInput,
 } from "@/lib/permit/types";
 import { isEditablePermitStatus } from "@/lib/permit/status";
 import {
@@ -126,6 +127,7 @@ import { mergeAfterConflict, resolveConflict, type FieldConflict } from "@/lib/p
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { defaultIsolationTitle } from "@/lib/permit/isolation-title";
 import { validateEmergencyPhone, validateName, validateTitle } from "@/lib/validation";
+import { PhoneInput } from "@/components/workforce/phone-input";
 
 function executorRoleLabel(kind?: "internal" | "contractor" | "agency") {
   if (kind === "agency") {
@@ -138,6 +140,7 @@ function executorRoleLabel(kind?: "internal" | "contractor" | "agency") {
 }
 
 const safetyParameterClassName = "flex min-h-11 items-center gap-3 font-sans text-base font-semibold";
+const OTHER_PERSON = "__other__";
 
 /** Removes one row of a repeating list (viewer, hazard, PPE, executor…). */
 function RemoveRowButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
@@ -157,6 +160,7 @@ function PersonSelect({
   placeholder,
   internalGroupLabel,
   externalGroupLabel = "External — contractors and agencies",
+  extraOptions = [],
   ...aria
 }: {
   /** Error wiring from FormField, passed to the select itself. */
@@ -170,6 +174,7 @@ function PersonSelect({
   placeholder: string;
   internalGroupLabel: string;
   externalGroupLabel?: string;
+  extraOptions?: { value: string; label: string }[];
 }) {
   const internal = options.filter(
     (person) =>
@@ -207,6 +212,11 @@ function PersonSelect({
           ))}
         </optgroup>
       ) : null}
+      {extraOptions.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
     </AppSelect>
   );
 }
@@ -310,6 +320,38 @@ function catalogueGasNotice(
   };
 }
 
+const GAS_REMOVED_FOR_PERMIT = "Not required for this permit";
+
+type PlaceGasDefault = {
+  gasTestingCatalogueId: string;
+  parameter: string;
+  unit: string;
+  minimum: number;
+  maximum: number;
+  sourceName: string;
+};
+
+function markPlaceGasRemoved(items: PermitGasTestingInput[], placeIds: Set<string>): PermitGasTestingInput[] {
+  return items.map((item) => {
+    const id = item.gasTestingCatalogueId?.trim();
+    if (!id || !placeIds.has(id)) return item;
+    return { ...item, removedReason: item.removedReason?.trim() || GAS_REMOVED_FOR_PERMIT };
+  });
+}
+
+function restorePlaceGasTests(items: PermitGasTestingInput[], defaults: PlaceGasDefault[]): PermitGasTestingInput[] {
+  const ids = new Set(defaults.map((row) => row.gasTestingCatalogueId));
+  const present = new Set<string>();
+  const next = items.map((item) => {
+    const id = item.gasTestingCatalogueId?.trim();
+    if (!id || !ids.has(id)) return item;
+    present.add(id);
+    return { ...item, removedReason: "" };
+  });
+  const missing = defaults.filter((row) => !present.has(row.gasTestingCatalogueId));
+  return missing.length > 0 ? [...missing, ...next] : next;
+}
+
 function restoreRemovedConfiguredGas<
   T extends {
     parameter?: string | null;
@@ -411,7 +453,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [machineryLototo, setMachineryLototo] = useState<LototoProcedureListItem[]>([]);
   const [extraGas, setExtraGas] = useState({ parameter: "", unit: "", minimum: "", maximum: "" });
   const [gasCatalogue, setGasCatalogue] = useState<GasTestingRecord[]>([]);
-  const [gasRemovalRequest, setGasRemovalRequest] = useState<{ index: number; reason: string } | null>(null);
+  const [placeGasDefaults, setPlaceGasDefaults] = useState<PlaceGasDefault[]>([]);
   const [gasAddNotice, setGasAddNotice] = useState<{
     kind: "duplicate" | "restore";
     name: string;
@@ -430,6 +472,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [masterDataLoading, setMasterDataLoading] = useState(true);
   const [ppeManualOff, setPpeManualOff] = useState<string[]>([]);
   const [siteSafetyEditModeSetting, setSiteSafetyEditModeSetting] = useState<SiteSafetyEditMode>("none");
+  const [safetyOfficerRequired, setSafetyOfficerRequired] = useState(false);
+  const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContact[]>([]);
+  const [crewOther, setCrewOther] = useState({ open: false, name: "", phone: "", error: "" });
+  const [emergencyOther, setEmergencyOther] = useState(false);
+  const emergencyDefaulted = useRef(false);
   const [ppeManualOn, setPpeManualOn] = useState<string[]>([]);
   const placeSelectionRef = useRef<string | null>(null);
   const isolationDefaultRef = useRef<Map<string, string>>(new Map());
@@ -586,10 +633,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             if (executors.some((executor) => executor.workforceUserId.trim())) {
               return { ...current, executors };
             }
-            if (isOperator && !isReceiver) {
+            if (isOperator) {
+              if (!isReceiver) setActive("site");
               return {
                 ...current,
-                currentStep: 2,
+                ...(isReceiver ? {} : { currentStep: 2 }),
                 executors: [{ workforceUserId: profile.id, isPrimary: true }],
               };
             }
@@ -612,8 +660,14 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
 
   useEffect(() => {
     getLototoOptions()
-      .then((options) => setSiteSafetyEditModeSetting(options.siteSafetyEditMode ?? "none"))
-      .catch(() => setSiteSafetyEditModeSetting("none"));
+      .then((options) => {
+        setSiteSafetyEditModeSetting(options.siteSafetyEditMode ?? "none");
+        setSafetyOfficerRequired(options.safetyOfficerRequired === true);
+      })
+      .catch(() => {
+        setSiteSafetyEditModeSetting("none");
+        setSafetyOfficerRequired(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -623,7 +677,19 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       setForm((current) => current.siteId || active.length !== 1 ? current : { ...current, siteId: active[0]!.id });
     }).catch(() => setSites([]));
     listTenantUsers().then(setPeople).catch(() => setPeople([]));
+    listEmergencyContacts().then(setEmergencyContacts).catch(() => setEmergencyContacts([]));
   }, []);
+
+  useEffect(() => {
+    if (mode !== "create" || emergencyDefaulted.current) return;
+    const self = emergencyContacts.find((contact) => contact.id === authProfile?.id);
+    if (!self) return;
+    setForm((current) => {
+      if (current.emergencyPhone.trim() || current.emergencyContactName.trim()) return current;
+      emergencyDefaulted.current = true;
+      return { ...current, emergencyContactName: self.name, emergencyPhone: self.phone };
+    });
+  }, [mode, emergencyContacts, authProfile?.id]);
 
   useEffect(() => {
     if (!form.siteId) {
@@ -778,7 +844,10 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   }, [form.title, form.lototoRequired, machineryLototo, lototoProcedureKey]);
 
   useEffect(() => {
-    if (!form.workLocationId) return;
+    if (!form.workLocationId) {
+      setPlaceGasDefaults([]);
+      return;
+    }
     let cancelled = false;
     const applyDefaults = !form.gasReady;
     const previous = form.gasTesting;
@@ -796,6 +865,15 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         row.minimumSource.name === row.maximumSource.name
           ? row.minimumSource.name
           : `${row.minimumSource.name} / ${row.maximumSource.name}`;
+      const placeDefaults: PlaceGasDefault[] = usable.map((row) => ({
+        gasTestingCatalogueId: row.catalogueId!,
+        parameter: row.parameter,
+        unit: row.unit,
+        minimum: row.minimum,
+        maximum: row.maximum,
+        sourceName: sourceName(row),
+      }));
+      setPlaceGasDefaults(placeDefaults);
       if (!applyDefaults) {
         setForm((current) => {
           let changed = false;
@@ -817,14 +895,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           .filter((item) => item.removedReason?.trim())
           .map((item) => [item.parameter?.trim().toLowerCase() ?? "", item.removedReason]),
       );
-      const nextDefaults = usable.map((row) => ({
-        gasTestingCatalogueId: row.catalogueId!,
-        parameter: row.parameter,
-        unit: row.unit,
-        minimum: row.minimum,
-        maximum: row.maximum,
+      const nextDefaults = placeDefaults.map((row) => ({
+        ...row,
         removedReason: removedByParameter.get(row.parameter.trim().toLowerCase()) || undefined,
-        sourceName: sourceName(row),
       }));
       if (previousDefaults.length > 0 || handAdded.length > 0) {
         const changes: string[] = [];
@@ -926,9 +999,12 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   /** What the permit already says, for the forms' "fill from permit" fields. */
   const prefillSources = (current: PermitFormState): Record<TemplatePrefillSource, string | number | undefined> => {
     const nameOf = (list: { id: string; name: string }[], id: string) => list.find((row) => row.id === id)?.name ?? "";
-    const crew = current.executors
-      .map((e) => executorOptions.find((o) => o.id === e.workforceUserId)?.name.replace(/ \(you\)$/, ""))
-      .filter((name): name is string => Boolean(name));
+    const crew = [
+      ...current.executors
+        .map((e) => executorOptions.find((o) => o.id === e.workforceUserId)?.name.replace(/ \(you\)$/, ""))
+        .filter((name): name is string => Boolean(name)),
+      ...current.recordedCrew.map((row) => row.name.trim()).filter(Boolean),
+    ];
     // A workstation often carries its location's name; say it once.
     const place = workLocations.find((row) => row.id === current.workLocationId);
     return {
@@ -973,15 +1049,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
 
   const persistDraft = async () => {
     const roles = authRoles.length > 0 ? authRoles : userRoles;
-    const coversSafety = stagesHeldBySamePerson(draftHolder, {
-      receiverId: receiverId ?? (mode === "create" ? authProfile?.id ?? null : null),
-      operatorId:
-        prefilled.executors.find((row) => row.isPrimary)?.workforceUserId ||
-        prefilled.executors[0]?.workforceUserId ||
-        null,
-      safetyOfficerId: prefilled.safetyOfficers.find((row) => row.workforceUserId)?.workforceUserId ?? null,
-      hasSafetyOfficer: needsSafetyApproval(prefilled),
-    }).includes("safety_officer");
+    const coversSafety = coveredStages.includes("safety_officer");
     const assignedSafetyOfficer = prefilled.safetyOfficers.some(
       (row) => row.workforceUserId && row.workforceUserId === authProfile?.id,
     );
@@ -1075,6 +1143,12 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     title: "Title",
     workScope: "Work scope",
     emergencyPhone: "Emergency phone",
+    emergencyContactName: "Emergency contact",
+    siteId: "Site",
+    workLocationId: "Work location",
+    exactSpot: "Exact spot",
+    assetIds: "Assets",
+    recordedCrew: "Recorded crew",
     plantId: "Plant",
     departmentId: "Department",
     locationId: "Location",
@@ -1161,7 +1235,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const isReadOnly = !isEditablePermitStatus(status);
   const isResubmit = status === "deferred" || status === "rejected";
   const canSubmit = canRoleSubmitPermit(userRoles);
-  const sodExecutorOptions = executorOptions;
   const isExecutor = shouldSaveExecutorPayload(userRoles);
   const privilegedEditor = hasAnyRole(userRoles, ["tenant-owner", "tenant-admin", "platform-admin"]);
   const assignedExecutor = form.executors.some((row) => row.workforceUserId && row.workforceUserId === authProfile?.id);
@@ -1444,6 +1517,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       requestAnimationFrame(() => document.getElementById("validation-summary")?.focus());
       return;
     }
+    if (safetyOfficerRequired && !form.safetyOfficers.some((officer) => officer.workforceUserId.trim())) {
+      setErrors([{ message: "At least one safety officer is required", section: "crew", href: "#safety-officers" }]);
+      setActive("crew");
+      return;
+    }
     if (!initiatorName.trim()) {
       setApiError("Type your name before submitting.");
       return;
@@ -1579,6 +1657,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const baselineHazardIds = hazardPlan.defaultOn;
   const baselinePpeIds = linkedPpeIds(hazardPlan.defaultOn, hazards);
   const baselineGasIds = new Set(gasBaselines.keys());
+  const placeGasIds = new Set(placeGasDefaults.map((row) => row.gasTestingCatalogueId));
 
   const placeEditable = editable(1);
   const siteEditable = editable(2);
@@ -1777,6 +1856,36 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
 
       {active === "work" ? (
       <EditorSection id="work" title="Work" owner="Permit receiver" editable={editable(0)} left={missing.work.length} note={!editable(0) ? "Read-only until the current holder returns the draft." : undefined}>
+        <FormField label="Title" htmlFor="title" error={fieldError("title")}>
+          <input
+            id="title"
+            className={fieldClassName}
+            value={form.title}
+            disabled={!editable(0)}
+            onChange={(e) => {
+              const val = e.target.value;
+              edit({ ...form, title: val });
+              if (fieldError("title")) {
+                const err = val.trim() ? validateTitle(val, "Title") : "Title is required";
+                setErrors((prev) => {
+                  const filtered = prev.filter((item) => item.href !== "#title");
+                  return err ? [...filtered, { message: err, section: "work", href: "#title" }] : filtered;
+                });
+              }
+            }}
+            onBlur={() => {
+              if (form.title?.trim()) {
+                const err = validateTitle(form.title, "Title");
+                if (err) {
+                  setErrors((prev) => [
+                    ...prev.filter((e) => e.href !== "#title"),
+                    { message: err, section: "work", href: "#title" },
+                  ]);
+                }
+              }
+            }}
+          />
+        </FormField>
         <div className="grid gap-2">
           <p id="permit-type-label" className="text-sm font-medium">
             Permit type
@@ -1835,36 +1944,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             </div>
           )}
         </div>
-        <FormField label="Title" htmlFor="title" error={fieldError("title")}>
-          <input
-            id="title"
-            className={fieldClassName}
-            value={form.title}
-            disabled={!editable(0)}
-            onChange={(e) => {
-              const val = e.target.value;
-              edit({ ...form, title: val });
-              if (fieldError("title")) {
-                const err = val.trim() ? validateTitle(val, "Title") : "Title is required";
-                setErrors((prev) => {
-                  const filtered = prev.filter((item) => item.href !== "#title");
-                  return err ? [...filtered, { message: err, section: "work", href: "#title" }] : filtered;
-                });
-              }
-            }}
-            onBlur={() => {
-              if (form.title?.trim()) {
-                const err = validateTitle(form.title, "Title");
-                if (err) {
-                  setErrors((prev) => [
-                    ...prev.filter((e) => e.href !== "#title"),
-                    { message: err, section: "work", href: "#title" },
-                  ]);
-                }
-              }
-            }}
-          />
-        </FormField>
         <FormField label="Work scope" htmlFor="workScope" hint="What will be done and how.">
           <textarea
             id="workScope"
@@ -1880,39 +1959,87 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         <FormField
           label="Emergency phone"
           htmlFor="emergencyPhone"
-          error={fieldError("emergencyPhone")}
+          error={fieldError("emergencyPhone") || fieldError("emergencyContactName")}
           hint="Optional. Who to call if something goes wrong on this job."
         >
-          <input
-            id="emergencyPhone"
-            type="tel"
-            autoComplete="tel"
-            className={fieldClassName}
-            value={form.emergencyPhone}
-            disabled={!editable(0)}
-            onChange={(e) => {
-              const val = e.target.value;
-              edit({ ...form, emergencyPhone: val });
-              if (fieldError("emergencyPhone")) {
-                const err = val.trim() ? validateEmergencyPhone(val) : null;
-                setErrors((prev) => {
-                  const filtered = prev.filter((item) => item.href !== "#emergencyPhone");
-                  return err ? [...filtered, { message: err, section: "work", href: "#emergencyPhone" }] : filtered;
-                });
-              }
-            }}
-            onBlur={() => {
-              if (form.emergencyPhone?.trim()) {
-                const err = validateEmergencyPhone(form.emergencyPhone);
-                setErrors((prev) => {
-                  const filtered = prev.filter((e) => e.href !== "#emergencyPhone");
-                  return err ? [...filtered, { message: err, section: "work", href: "#emergencyPhone" }] : filtered;
-                });
-              } else {
-                setErrors((prev) => prev.filter((e) => e.href !== "#emergencyPhone"));
-              }
-            }}
-          />
+          {editable(0) ? (
+            <>
+              <AppSelect
+                id="emergencyPhone"
+                className={fieldClassName}
+                value={
+                  emergencyOther
+                    ? OTHER_PERSON
+                    : !form.emergencyPhone.trim() && !form.emergencyContactName.trim()
+                      ? ""
+                      : emergencyContacts.find((contact) => contact.id !== OTHER_PERSON && contact.phone === form.emergencyPhone.trim() && contact.name === form.emergencyContactName.trim())?.id ?? OTHER_PERSON
+                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setEmergencyOther(value === OTHER_PERSON);
+                  if (!value || value === OTHER_PERSON) {
+                    edit({ ...form, emergencyContactName: "", emergencyPhone: "" });
+                    setErrors((prev) => prev.filter((item) => item.href !== "#emergencyPhone" && item.href !== "#emergencyContactName"));
+                    return;
+                  }
+                  const contact = emergencyContacts.find((row) => row.id === value);
+                  if (!contact) return;
+                  edit({ ...form, emergencyContactName: contact.name, emergencyPhone: contact.phone });
+                }}
+              >
+                <option value="">Select a number</option>
+                {emergencyContacts.map((contact) => (
+                  <option key={contact.id} value={contact.id}>
+                    {contact.name} · {contact.phone}
+                  </option>
+                ))}
+                <option value={OTHER_PERSON}>Others</option>
+              </AppSelect>
+              {emergencyOther || (form.emergencyPhone.trim() || form.emergencyContactName.trim()) && !emergencyContacts.some((contact) => contact.phone === form.emergencyPhone.trim() && contact.name === form.emergencyContactName.trim()) ? (
+                <div className="mt-3 grid gap-3">
+                  <FormField label="Name" htmlFor="emergencyContactName" error={fieldError("emergencyContactName")}>
+                    <input
+                      id="emergencyContactName"
+                      className={fieldClassName}
+                      value={form.emergencyContactName}
+                      onChange={(event) => edit({ ...form, emergencyContactName: event.target.value })}
+                      onBlur={() => {
+                        const err = form.emergencyContactName.trim() ? validateName(form.emergencyContactName, "Name") : null;
+                        setErrors((prev) => {
+                          const filtered = prev.filter((item) => item.href !== "#emergencyContactName");
+                          return err ? [...filtered, { message: err, section: "work", href: "#emergencyContactName" }] : filtered;
+                        });
+                      }}
+                    />
+                  </FormField>
+                  <FormField label="Phone number" htmlFor="emergencyOtherPhone" error={fieldError("emergencyPhone")}>
+                    <PhoneInput
+                      value={form.emergencyPhone}
+                      onChange={(emergencyPhone) => {
+                        edit({ ...form, emergencyPhone });
+                        const err = emergencyPhone.trim() ? validateEmergencyPhone(emergencyPhone) : null;
+                        setErrors((prev) => {
+                          const filtered = prev.filter((item) => item.href !== "#emergencyPhone");
+                          return err ? [...filtered, { message: err, section: "work", href: "#emergencyPhone" }] : filtered;
+                        });
+                      }}
+                    />
+                  </FormField>
+                </div>
+              ) : form.emergencyPhone.trim() ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {form.emergencyContactName.trim() ? `${form.emergencyContactName.trim()} · ` : ""}
+                  {form.emergencyPhone.trim()}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="text-sm">
+              {form.emergencyContactName.trim() || form.emergencyPhone.trim()
+                ? [form.emergencyContactName.trim(), form.emergencyPhone.trim()].filter(Boolean).join(" · ")
+                : "Not provided"}
+            </p>
+          )}
         </FormField>
         <div className="grid gap-3">
           <h3 className="text-sm font-semibold">Attachments (optional)</h3>
@@ -2057,15 +2184,14 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           >
             <PersonSelect
               id="primary-executor"
-              value={form.executors.find((e) => e.isPrimary)?.workforceUserId ?? form.executors[0]?.workforceUserId ?? ""}
+              value={form.executors.find((e) => e.isPrimary)?.workforceUserId ?? ""}
               disabled={!placeEditable || masterDataLoading}
-              options={sodExecutorOptions}
+              options={executorOptions}
               placeholder="Select Operator"
               internalGroupLabel="Internal — Operators"
-              onChange={(workforceUserId) =>
+              onChange={(workforceUserId) => {
                 edit((current) => ({
                   ...current,
-                  // Replace the primary only; crew the executor already added stays.
                   executors: [
                     { workforceUserId, isPrimary: true },
                     ...current.executors
@@ -2077,8 +2203,8 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                       ? item
                       : { ...item, crew: workforceUserId ? [{ workforceUserId }] : [] },
                   ),
-                }))
-              }
+                }));
+              }}
             />
           </FormField>
         </div>
@@ -2578,10 +2704,11 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               !form.workLocationId ||
               !canToggleLototoRequired(siteSafetyMode, lototoPlan.required, form.lototoRequired)
             }
-            onChange={(e) => {
+            onChange={(event) => {
+              const nextRequired = event.target.checked;
               void (async () => {
                 if (!canToggleLototoRequired(siteSafetyMode, lototoPlan.required, form.lototoRequired)) return;
-                if (!e.target.checked && lototoPlan.required) {
+                if (!nextRequired && lototoPlan.required) {
                   if (
                     !(await confirmAction(
                       "LOTOTO is configured for the selected work location or assets. Turning it off matters for this permit. Turn it off?",
@@ -2590,26 +2717,46 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     return;
                   }
                 }
-                edit({
-                  ...form,
-                  lototoRequired: e.target.checked,
-                  lototo: !e.target.checked
-                    ? []
-                    : form.lototo.length || machineryLototo.length !== 1
-                      ? form.lototo
+                edit((current) => ({
+                  ...current,
+                  lototoRequired: nextRequired,
+                  lototo: nextRequired
+                    ? current.lototo.length || machineryLototo.length !== 1
+                      ? current.lototo
                       : [
                           emptyPermitLototo(
                             machineryLototo[0].id,
-                            form.executors.find((row) => row.isPrimary)?.workforceUserId || form.executors[0]?.workforceUserId,
+                            current.executors.find((row) => row.isPrimary)?.workforceUserId || current.executors[0]?.workforceUserId,
                           ),
-                        ],
-                });
+                        ]
+                    : [],
+                }));
               })();
             }}
           />
           LOTOTO required
           {!form.workLocationId && siteEditable ? <span className="text-sm font-normal text-muted-foreground">(choose a work location first)</span> : null}
         </label>
+        {siteEditable && !form.lototoRequired && lototoPlan.required ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 justify-self-start"
+            onClick={() =>
+              edit((current) => {
+                const operatorId =
+                  current.executors.find((row) => row.isPrimary)?.workforceUserId || current.executors[0]?.workforceUserId;
+                return {
+                  ...current,
+                  lototoRequired: true,
+                  lototo: lototoPlan.procedureIds.map((procedureId) => emptyPermitLototo(procedureId, operatorId)),
+                };
+              })
+            }
+          >
+            Restore configured LOTOTO
+          </Button>
+        ) : null}
         {fieldError("lototo") ? <p className="text-sm text-destructive">{fieldError("lototo")}</p> : null}
         {form.lototoRequired ? (
           <div className="grid gap-3">
@@ -2648,7 +2795,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     item={item}
                     index={index}
                     procedures={machineryLototo}
-                    people={sodExecutorOptions}
+                    people={executorOptions}
                     permitTitle={form.title}
                     disabled={!siteEditable || Boolean(item.frozenAt)}
                     procedureLocked={
@@ -2742,18 +2889,48 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               !form.workLocationId ||
               !canToggleGasRequired(siteSafetyMode, baselineGasIds.size > 0, form.gasTestingRequired)
             }
-            onChange={(e) =>
-              edit({
-                ...form,
-                gasTestingRequired: e.target.checked,
-                gasReady: true,
-                gasTesting: e.target.checked ? form.gasTesting : form.gasTesting.map((item) => item.gasTestingCatalogueId ? { ...item, removedReason: item.removedReason || "Not required for this permit" } : item),
-              })
-            }
+            onChange={(event) => {
+              const nextRequired = event.target.checked;
+              void (async () => {
+                if (!canToggleGasRequired(siteSafetyMode, baselineGasIds.size > 0, form.gasTestingRequired)) return;
+                if (!nextRequired && placeGasIds.size > 0) {
+                  if (
+                    !(await confirmAction(
+                      "Gas testing is configured for the selected work location or assets. Turning it off matters for this permit. Turn it off?",
+                    ))
+                  ) {
+                    return;
+                  }
+                }
+                edit((current) => ({
+                  ...current,
+                  gasTestingRequired: nextRequired,
+                  gasReady: true,
+                  gasTesting: nextRequired ? current.gasTesting : markPlaceGasRemoved(current.gasTesting, placeGasIds),
+                }));
+              })();
+            }}
           />
           Gas testing required
           {!form.workLocationId && siteEditable ? <span className="text-sm font-normal text-muted-foreground">(the receiver sets the work location first)</span> : null}
         </label>
+        {siteEditable && !form.gasTestingRequired && placeGasIds.size > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 justify-self-start"
+            onClick={() =>
+              edit((current) => ({
+                ...current,
+                gasTestingRequired: true,
+                gasReady: true,
+                gasTesting: restorePlaceGasTests(current.gasTesting, placeGasDefaults),
+              }))
+            }
+          >
+            Restore configured gas tests
+          </Button>
+        ) : null}
         {gasLimitError ? <p className="text-sm text-(--status-warning)">{gasLimitError}</p> : null}
         {form.gasTestingRequired ? (
           <div className="grid gap-3">
@@ -2835,38 +3012,40 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     <button type="button" className="justify-self-start text-sm underline" onClick={() => edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, removedReason: "" } : row) }))}>Restore</button>
                 ) : null}
                 {gasRemovable && item.gasTestingCatalogueId && !item.removedReason ? (
-                  gasRemovalRequest?.index === index ? (
-                    <div className="grid gap-2 rounded-lg border border-(--status-warning)/30 bg-(--status-warning-bg) p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
-                      <label className="grid gap-1 text-sm font-medium">
-                        Reason required
-                        <input
-                          autoFocus
-                          className={fieldClassName}
-                          value={gasRemovalRequest.reason}
-                          aria-label={`Reason for removing ${item.parameter} test`}
-                          onChange={(event) => setGasRemovalRequest({ index, reason: event.target.value })}
-                        />
-                      </label>
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={!gasRemovalRequest.reason.trim()}
-                        onClick={() => {
-                          const reason = gasRemovalRequest.reason.trim();
-                          if (!reason) return;
-                          edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, removedReason: reason } : row) }));
-                          setGasRemovalRequest(null);
-                        }}
-                      >
-                        Save reason
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setGasRemovalRequest(null)}>
-                        Keep test
-                      </Button>
-                    </div>
-                  ) : (
-                    <button type="button" className="justify-self-start text-sm underline" onClick={() => setGasRemovalRequest({ index, reason: "" })}>Remove for this permit</button>
-                  )
+                  <button
+                    type="button"
+                    className="justify-self-start text-sm underline"
+                    onClick={() => {
+                      const catalogueId = item.gasTestingCatalogueId;
+                      if (!catalogueId) return;
+                      if (!placeGasIds.has(catalogueId)) {
+                        edit((current) => ({
+                          ...current,
+                          gasReady: true,
+                          gasTesting: current.gasTesting.filter((_, i) => i !== index),
+                        }));
+                        return;
+                      }
+                      void (async () => {
+                        if (
+                          !(await confirmAction(
+                            "This gas test is configured for the selected work location or assets. Turning it off matters for this permit. Turn it off?",
+                          ))
+                        ) {
+                          return;
+                        }
+                        edit((current) => ({
+                          ...current,
+                          gasReady: true,
+                          gasTesting: current.gasTesting.map((row, i) =>
+                            i === index ? { ...row, removedReason: GAS_REMOVED_FOR_PERMIT } : row,
+                          ),
+                        }));
+                      })();
+                    }}
+                  >
+                    {placeGasIds.has(item.gasTestingCatalogueId) ? "Remove for this permit" : "Remove"}
+                  </button>
                 ) : null}
               </div>
             );})}
@@ -3096,6 +3275,22 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                 />
               </li>
             ))}
+            {form.recordedCrew.map((row, index) => (
+              <li key={`recorded-${index}`} className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                <span className="text-xs text-muted-foreground">{row.phone}</span>
+                <RemoveRowButton
+                  label={`Remove ${row.name}`}
+                  disabled={!siteEditable}
+                  onClick={() =>
+                    edit((current) => ({
+                      ...current,
+                      recordedCrew: current.recordedCrew.filter((_, rowIndex) => rowIndex !== index),
+                    }))
+                  }
+                />
+              </li>
+            ))}
           </ul>
           {siteEditable ? (
             <div className="max-w-md">
@@ -3106,24 +3301,75 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                 id="add-crew"
                 value=""
                 disabled={masterDataLoading}
-                options={sodExecutorOptions.filter((person) => !crewRows.some((row) => row.workforceUserId === person.id))}
+                options={executorOptions.filter((person) => !crewRows.some((row) => row.workforceUserId === person.id))}
                 placeholder="Add crew member"
                 internalGroupLabel="Internal — Operators"
-                onChange={(workforceUserId) =>
-                  workforceUserId &&
+                extraOptions={[{ value: OTHER_PERSON, label: "Others" }]}
+                onChange={(workforceUserId) => {
+                  if (workforceUserId === OTHER_PERSON) {
+                    setCrewOther({ open: true, name: "", phone: "", error: "" });
+                    return;
+                  }
+                  if (!workforceUserId) return;
+                  setCrewOther({ open: false, name: "", phone: "", error: "" });
                   edit((current) => ({
                     ...current,
                     executors: [...current.executors.filter((row) => row.workforceUserId), { workforceUserId, isPrimary: false }],
-                  }))
-                }
+                  }));
+                }}
               />
+              {crewOther.open ? (
+                <div className="mt-3 grid gap-3">
+                  <FormField label="Name" htmlFor="crew-other-name">
+                    <input
+                      id="crew-other-name"
+                      className={fieldClassName}
+                      value={crewOther.name}
+                      onChange={(event) => setCrewOther((current) => ({ ...current, name: event.target.value, error: "" }))}
+                    />
+                  </FormField>
+                  <FormField label="Phone number" htmlFor="crew-other-phone">
+                    <PhoneInput
+                      value={crewOther.phone}
+                      onChange={(phone) => setCrewOther((current) => ({ ...current, phone, error: "" }))}
+                    />
+                  </FormField>
+                  {crewOther.error ? <p className="text-sm text-destructive">{crewOther.error}</p> : null}
+                  <Button
+                    type="button"
+                    className="min-h-11 justify-self-start"
+                    onClick={() => {
+                      const nameErr = validateName(crewOther.name, "Name");
+                      const phoneErr = crewOther.phone.trim() ? validateEmergencyPhone(crewOther.phone) : "Phone number is required";
+                      if (nameErr || phoneErr) {
+                        setCrewOther((current) => ({ ...current, error: nameErr || phoneErr || "" }));
+                        return;
+                      }
+                      const name = crewOther.name.trim();
+                      const phone = crewOther.phone.trim();
+                      if (form.recordedCrew.some((row) => row.name.trim().toLowerCase() === name.toLowerCase() && row.phone.trim() === phone)) {
+                        setCrewOther((current) => ({ ...current, error: "That name and phone number are already on this permit." }));
+                        return;
+                      }
+                      edit((current) => ({
+                        ...current,
+                        recordedCrew: [...current.recordedCrew, { name, phone }],
+                      }));
+                      setCrewOther({ open: false, name: "", phone: "", error: "" });
+                    }}
+                  >
+                    Add
+                  </Button>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
 
-        <details className="rounded-lg border border-border px-3 py-2" open={form.safetyOfficers.length > 0 || undefined}>
+        <details id="safety-officers" className="rounded-lg border border-border px-3 py-2" open={safetyOfficerRequired || form.safetyOfficers.length > 0 || undefined}>
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
-            Safety officers (optional){form.safetyOfficers.length ? `: ${form.safetyOfficers.length}` : ""}
+            Safety officers{safetyOfficerRequired ? "" : " (optional)"}{form.safetyOfficers.length ? `: ${form.safetyOfficers.length}` : ""}
+            {safetyOfficerRequired ? <span className="ml-2 font-normal text-muted-foreground">Required before submit</span> : null}
           </summary>
           <div className="mt-3 grid gap-3">
             {form.safetyOfficers.map((officer, index) => (

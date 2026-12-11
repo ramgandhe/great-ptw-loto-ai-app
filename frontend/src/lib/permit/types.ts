@@ -19,6 +19,7 @@ export type PermitRecord = {
   workScope: string | null;
   siteNotes?: string | null;
   emergencyPhone?: string | null;
+  emergencyContactName?: string | null;
   plantId: string | null;
   departmentId: string | null;
   locationId: string | null;
@@ -152,12 +153,18 @@ export type PermitExecutorInput = {
   isPrimary: boolean;
 };
 
+export type PermitRecordedCrewInput = {
+  name: string;
+  phone: string;
+};
+
 export type PermitFormState = {
   permitTypeId: string;
   title: string;
   workScope: string;
   siteNotes: string;
   emergencyPhone: string;
+  emergencyContactName: string;
   plantId: string;
   departmentId: string;
   locationId: string;
@@ -178,6 +185,7 @@ export type PermitFormState = {
   gasTestingRequired: boolean;
   gasTesting: PermitGasTestingInput[];
   executors: PermitExecutorInput[];
+  recordedCrew: PermitRecordedCrewInput[];
   viewers: PermitAssigneeInput[];
   safetyOfficers: PermitAssigneeInput[];
   safetyApprovalComment: string;
@@ -264,6 +272,7 @@ export type PermitDetail = {
   }>;
   assets?: Array<{ assetId: string }>;
   executors: Array<{ workforceUserId: string; isPrimary: boolean | null }>;
+  recordedCrew?: Array<{ name: string; phone: string }>;
   viewers: Array<{ workforceUserId: string }>;
   safetyOfficers: Array<{ workforceUserId: string }>;
   attachments: PermitAttachment[];
@@ -275,6 +284,7 @@ export type CreatePermitPayload = {
   workScope?: string;
   siteNotes?: string;
   emergencyPhone?: string;
+  emergencyContactName?: string;
   plantId?: string;
   departmentId?: string;
   locationId?: string;
@@ -294,6 +304,7 @@ export type CreatePermitPayload = {
   gasTestingRequired?: boolean;
   gasTesting?: PermitGasTestingInput[];
   executors?: PermitExecutorInput[];
+  recordedCrew?: PermitRecordedCrewInput[];
   viewers?: PermitAssigneeInput[];
   safetyOfficers?: PermitAssigneeInput[];
   safetyApprovalComment?: string;

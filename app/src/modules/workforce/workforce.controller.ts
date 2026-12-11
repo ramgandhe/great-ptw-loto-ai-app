@@ -257,6 +257,12 @@ export class TenantUsersController {
     return this.tenantUsersService.listSafetyOfficers(user);
   }
 
+  @Roles(...PERMIT_CREATE_ROLES)
+  @Get('emergency-contacts')
+  listEmergencyContacts(@CurrentUser() user: AuthenticatedUser) {
+    return this.tenantUsersService.listEmergencyContacts(user);
+  }
+
   @Roles(...WORKFORCE_WRITE_ROLES)
   @Post()
   create(@Body() dto: CreateTenantUserDto, @CurrentUser() user: AuthenticatedUser) {

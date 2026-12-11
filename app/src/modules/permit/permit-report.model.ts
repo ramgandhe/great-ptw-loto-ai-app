@@ -61,6 +61,7 @@ export type PermitReport = {
     workScope: string | null;
     siteNotes: string | null;
     emergencyPhone: string | null;
+    emergencyContactName: string | null;
     plannedStart: string | null;
     plannedEnd: string | null;
   };

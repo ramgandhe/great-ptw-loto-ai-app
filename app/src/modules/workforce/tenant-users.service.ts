@@ -255,6 +255,27 @@ export class TenantUsersService implements OnApplicationBootstrap {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** People with a phone, except the owner and admin. The caller is included when they have a phone. */
+  async listEmergencyContacts(actor: AuthenticatedUser) {
+    const tenantId = requireTenant(actor);
+    const rows = await this.db
+      .select()
+      .from(tenantUsers)
+      .where(and(eq(tenantUsers.tenantId, tenantId), eq(tenantUsers.status, 'active')));
+    return rows
+      .filter((row) => {
+        if (!row.phone?.trim()) return false;
+        if (isTenantPrivileged(storedUserRoles(row)) && row.keycloakUserId !== actor.id) return false;
+        return true;
+      })
+      .map((row) => ({
+        id: row.keycloakUserId,
+        name: [row.firstName, row.lastName].filter(Boolean).join(' ') || row.email,
+        phone: row.phone!.trim(),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   async create(dto: CreateTenantUserDto, actor: AuthenticatedUser) {
     const tenantId = requireTenant(actor);
     const roles = this.requireAssignableRoles(dto, actor);
@@ -365,7 +386,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
   }
 
   async resetPassword(userId: string, actor: AuthenticatedUser) {
-    const row = await this.loadManageableUser(userId, actor, { allowDisabled: true });
+    const row = await this.loadManageableUser(userId, actor);
     const actorId = optionalUuid(actor.id);
     await this.db
       .update(tenantUsers)
@@ -463,7 +484,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
   }
 
   async updateProfile(userId: string, dto: UpdateTenantUserDto, actor: AuthenticatedUser) {
-    const row = await this.loadManageableUser(userId, actor, { allowDisabled: true });
+    const row = await this.loadManageableUser(userId, actor);
     const actorId = optionalUuid(actor.id);
     const named = dto.name !== undefined ? splitPersonName(dto.name) : null;
     if (named) {
@@ -558,7 +579,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
   }
 
   async reactivate(userId: string, actor: AuthenticatedUser) {
-    const row = await this.loadManageableUser(userId, actor, { allowDisabled: true });
+    const row = await this.loadManageableUser(userId, actor);
     if (row.status === 'active') {
       return this.toListItem(row, false, await this.locationIdsFor(row.tenantId, userId));
     }
@@ -582,7 +603,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
   }
 
   async remove(userId: string, actor: AuthenticatedUser, force = false) {
-    const row = await this.loadManageableUser(userId, actor, { allowDisabled: true });
+    const row = await this.loadManageableUser(userId, actor);
     if (userHasStoredRole(row, TENANT_OWNER_ROLE)) {
       await this.assertNotLastOwner(row.tenantId, row.id);
     }
@@ -670,11 +691,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
     return lines;
   }
 
-  private async loadManageableUser(
-    userId: string,
-    actor: AuthenticatedUser,
-    options?: { allowDisabled?: boolean },
-  ) {
+  private async loadManageableUser(userId: string, actor: AuthenticatedUser) {
     const tenantId = requireTenant(actor);
     if (userId === actor.id) {
       throw new BadRequestException('You cannot deactivate or delete your own account');
@@ -692,9 +709,6 @@ export class TenantUsersService implements OnApplicationBootstrap {
       );
     if (!row) {
       throw new NotFoundException('User not found in this organisation');
-    }
-    if (!options?.allowDisabled && row.status === 'disabled') {
-      // still allow operations that explicitly allow disabled
     }
     if (!canActorManageTargetUser(actor.roles, storedUserRoles(row))) {
       throw new BadRequestException('You cannot manage this user');

@@ -51,6 +51,7 @@ export type PermitReportSnapshot = {
     workScope?: string | null;
     siteNotes?: string | null;
     emergencyPhone?: string | null;
+    emergencyContactName?: string | null;
     plannedStartAt?: Date | string | null;
     plannedEndAt?: Date | string | null;
     lototoRequired?: boolean;
@@ -142,6 +143,7 @@ export function assemblePermitReport(snapshot: PermitReportSnapshot): PermitRepo
       workScope: snapshot.permit.workScope ?? null,
       siteNotes: snapshot.permit.siteNotes ?? null,
       emergencyPhone: snapshot.permit.emergencyPhone ?? null,
+      emergencyContactName: snapshot.permit.emergencyContactName ?? null,
       plannedStart: formatReportDate(snapshot.permit.plannedStartAt, zone),
       plannedEnd: formatReportDate(snapshot.permit.plannedEndAt, zone),
     },

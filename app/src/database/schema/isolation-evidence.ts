@@ -35,6 +35,8 @@ export const lototoTenantOptions = pgTable('lototo_tenant_options', {
   executionMode: varchar('execution_mode', { length: 16 }).notNull().default('standard'),
   /** none | partial | full — draft Site Safety edit restriction. */
   siteSafetyEditMode: varchar('site_safety_edit_mode', { length: 16 }).notNull().default('none'),
+  /** When true, a permit cannot be submitted without a safety officer. Off by default. */
+  safetyOfficerRequired: boolean('safety_officer_required').notNull().default(false),
 });
 
 export const isolationPointEvidence = pgTable(

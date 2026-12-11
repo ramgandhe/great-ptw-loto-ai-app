@@ -20,6 +20,7 @@ import {
   permitAttachments,
   permitDrafts,
   permitExecutors,
+  permitRecordedCrew,
   permitHazards,
   hazardCatalogueRequests,
   permitPpe,
@@ -214,6 +215,7 @@ export interface PermitDetail {
   gasTesting: (typeof permitGasTesting.$inferSelect)[];
   assets: (typeof permitAssets.$inferSelect)[];
   executors: (typeof permitExecutors.$inferSelect)[];
+  recordedCrew: (typeof permitRecordedCrew.$inferSelect)[];
   viewers: (typeof permitViewers.$inferSelect)[];
   safetyOfficers: (typeof permitSafetyOfficers.$inferSelect)[];
   attachments: (typeof permitAttachments.$inferSelect)[];
@@ -278,6 +280,7 @@ export class PermitService {
           workScope: dto.workScope,
           siteNotes: dto.siteNotes?.trim() || null,
           emergencyPhone: dto.emergencyPhone?.trim() || null,
+          emergencyContactName: dto.emergencyContactName?.trim() || null,
           plantId: dto.plantId,
           departmentId: dto.departmentId,
           locationId: dto.locationId,
@@ -696,6 +699,9 @@ export class PermitService {
       if (dto.workScope !== undefined) permitUpdates.workScope = dto.workScope;
       if (dto.siteNotes !== undefined) permitUpdates.siteNotes = dto.siteNotes.trim() || null;
       if (dto.emergencyPhone !== undefined) permitUpdates.emergencyPhone = dto.emergencyPhone.trim() || null;
+      if (dto.emergencyContactName !== undefined) {
+        permitUpdates.emergencyContactName = dto.emergencyContactName.trim() || null;
+      }
       if (dto.plantId !== undefined) permitUpdates.plantId = dto.plantId;
       if (dto.departmentId !== undefined) permitUpdates.departmentId = dto.departmentId;
       if (dto.locationId !== undefined) permitUpdates.locationId = dto.locationId;
@@ -789,6 +795,10 @@ export class PermitService {
             existing.permit.submittedBy,
           ]);
         }
+      }
+
+      if (dto.recordedCrew !== undefined) {
+        await this.replaceRecordedCrew(tx, id, user.id, dto.recordedCrew);
       }
 
       if (dto.lototo !== undefined) {
@@ -1096,10 +1106,16 @@ export class PermitService {
         }
       }
       const scheduleOptions = await this.loadScheduleValidationOptions(tenantId);
+      const lototoOptions = await loadLototoOptions(tx, tenantId);
       this.validationService.validateForSubmit(
-        { ...detail, permit: placed, assetIds: assetRows.map((row) => row.assetId) },
+        {
+          ...detail,
+          permit: placed,
+          assetIds: assetRows.map((row) => row.assetId),
+        },
         [],
         scheduleOptions,
+        lototoOptions.safetyOfficerRequired,
       );
       assertPermitSegregationOfDuties({
         receiverIds: [detail.permit.createdBy, user.id],
@@ -1243,6 +1259,7 @@ export class PermitService {
           workScope: source.permit.workScope,
           siteNotes: source.permit.siteNotes,
           emergencyPhone: source.permit.emergencyPhone,
+          emergencyContactName: source.permit.emergencyContactName,
           plantId: source.permit.plantId,
           departmentId: source.permit.departmentId,
           locationId: source.permit.locationId,
@@ -1365,6 +1382,18 @@ export class PermitService {
             sourceId: item.sourceId,
             removedReason: item.removedReason,
             handAdded: item.handAdded,
+            createdBy: user.id,
+            updatedBy: user.id,
+          })),
+        );
+      }
+
+      if (source.recordedCrew.length > 0) {
+        await tx.insert(permitRecordedCrew).values(
+          source.recordedCrew.map((row) => ({
+            permitId: renewal.id,
+            name: row.name,
+            phone: row.phone,
             createdBy: user.id,
             updatedBy: user.id,
           })),
@@ -1858,6 +1887,11 @@ export class PermitService {
       .from(permitExecutors)
       .where(eq(permitExecutors.permitId, id));
 
+    const recordedCrew = await db
+      .select()
+      .from(permitRecordedCrew)
+      .where(eq(permitRecordedCrew.permitId, id));
+
     const viewers = await db.select().from(permitViewers).where(eq(permitViewers.permitId, id));
     const safetyOfficers = await db
       .select()
@@ -1890,6 +1924,7 @@ export class PermitService {
       gasTesting,
       assets: assetsOnPermit,
       executors,
+      recordedCrew,
       viewers,
       safetyOfficers,
       attachments,
@@ -1924,6 +1959,9 @@ export class PermitService {
     }
     if (dto.executors?.length) {
       await this.insertExecutors(db, permitId, userId, dto.executors, [userId]);
+    }
+    if (dto.recordedCrew?.length) {
+      await this.replaceRecordedCrew(db, permitId, userId, dto.recordedCrew);
     }
     if (dto.lototo?.length) {
       await this.replaceLototo(
@@ -2891,6 +2929,35 @@ export class PermitService {
         })),
       );
     }
+  }
+
+  private async replaceRecordedCrew(
+    db: Pick<Database, 'insert' | 'delete'>,
+    permitId: string,
+    userId: string,
+    rows: Array<{ name: string; phone: string }>,
+  ) {
+    await db.delete(permitRecordedCrew).where(eq(permitRecordedCrew.permitId, permitId));
+    const seen = new Set<string>();
+    const unique = rows.filter((row) => {
+      const name = row.name.trim();
+      const phone = row.phone.trim();
+      if (!name || !phone) return false;
+      const key = `${name.toLowerCase()}|${phone}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (unique.length === 0) return;
+    await db.insert(permitRecordedCrew).values(
+      unique.map((row) => ({
+        permitId,
+        name: row.name.trim(),
+        phone: row.phone.trim(),
+        createdBy: userId,
+        updatedBy: userId,
+      })),
+    );
   }
 
   private async insertExecutors(

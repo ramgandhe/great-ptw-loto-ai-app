@@ -26,6 +26,7 @@ export type SiteSafetyEditMode = "none" | "partial" | "full";
 
 export type LototoTenantOptions = {
   siteSafetyEditMode: SiteSafetyEditMode;
+  safetyOfficerRequired?: boolean;
 };
 
 export function listIsolationCertificates() {

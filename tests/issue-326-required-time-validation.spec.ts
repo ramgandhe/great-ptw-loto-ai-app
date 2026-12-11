@@ -175,6 +175,7 @@ describe('Issue #326 - Required time validation', () => {
         workScope: 'Welding',
         siteNotes: null,
         emergencyPhone: null,
+        emergencyContactName: null,
         safetyApprovalComment: null,
         safetyApprovalSignedName: null,
         safetyApprovedBy: null,

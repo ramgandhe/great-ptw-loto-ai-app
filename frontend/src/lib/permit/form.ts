@@ -157,6 +157,7 @@ export function createEmptyPermitForm(): PermitFormState {
     workScope: "",
     siteNotes: "",
     emergencyPhone: "",
+    emergencyContactName: "",
     plantId: "",
     departmentId: "",
     locationId: "",
@@ -176,6 +177,7 @@ export function createEmptyPermitForm(): PermitFormState {
     gasTestingRequired: false,
     gasTesting: [],
     executors: [{ workforceUserId: "", isPrimary: true }],
+    recordedCrew: [],
     viewers: [],
     safetyOfficers: [],
     safetyApprovalComment: "",
@@ -215,6 +217,7 @@ export function permitDetailToForm(detail: PermitDetail): PermitFormState {
     workScope: permit.workScope ?? "",
     siteNotes: permit.siteNotes ?? "",
     emergencyPhone: permit.emergencyPhone ?? "",
+    emergencyContactName: permit.emergencyContactName ?? "",
     plantId: permit.plantId ?? "",
     departmentId: permit.departmentId ?? "",
     locationId: permit.locationId ?? "",
@@ -295,6 +298,10 @@ export function permitDetailToForm(detail: PermitDetail): PermitFormState {
             isPrimary: e.isPrimary ?? false,
           }))
         : [{ workforceUserId: "", isPrimary: true }],
+    recordedCrew: (detail.recordedCrew ?? []).map((row) => ({
+      name: row.name,
+      phone: row.phone,
+    })),
     viewers: (viewers ?? []).map((row) => ({ workforceUserId: row.workforceUserId })),
     safetyOfficers: (safetyOfficers ?? []).map((row) => ({ workforceUserId: row.workforceUserId })),
     safetyApprovalComment: permit.safetyApprovalComment ?? "",
@@ -332,7 +339,8 @@ export function formToSavePayload(
     title: form.title,
     workScope: form.workScope || undefined,
     siteNotes: form.siteNotes.trim(),
-    emergencyPhone: form.emergencyPhone.trim() || undefined,
+    emergencyPhone: form.emergencyPhone.trim() || "",
+    emergencyContactName: form.emergencyContactName.trim() || "",
     plantId: optionalUuid(form.plantId),
     departmentId: optionalUuid(form.departmentId),
     locationId: optionalUuid(form.locationId),
@@ -428,6 +436,9 @@ export function formToSavePayload(
         }
       : {}),
     executors: form.executors.filter((e) => (e.workforceUserId ?? "").trim()),
+    recordedCrew: form.recordedCrew
+      .map((row) => ({ name: row.name.trim(), phone: row.phone.trim() }))
+      .filter((row) => row.name && row.phone),
     viewers: form.viewers.filter((e) => (e.workforceUserId ?? "").trim()),
     safetyOfficers: form.safetyOfficers.filter((e) => (e.workforceUserId ?? "").trim()),
     formResponses: Object.entries(form.formResponses).map(([templateId, answers]) => ({ templateId, answers })),
@@ -464,6 +475,7 @@ export function formToSavePayload(
     gasTestingRequired: payload.gasTestingRequired,
     siteNotes: payload.siteNotes,
     executors: payload.executors,
+    recordedCrew: payload.recordedCrew,
     safetyOfficers: payload.safetyOfficers,
     formResponses: payload.formResponses,
     executorSiteVisited: payload.executorSiteVisited,
@@ -503,6 +515,7 @@ export const ERROR_FIELDS: Record<string, string> = {
   "Title is required": "title",
   [TITLE_MESSAGE("Title")]: "title",
   [EMERGENCY_PHONE_MESSAGE]: "emergencyPhone",
+  [NAME_MESSAGE("Name")]: "emergencyContactName",
   "Department is required": "departmentId",
   "Site is required": "siteId",
   "Work location is required": "workLocationId",
@@ -543,6 +556,10 @@ export function validateStep(
       const phoneErr = validateEmergencyPhone(form.emergencyPhone);
       if (phoneErr) errors.push(phoneErr);
     }
+    if (form.emergencyContactName.trim()) {
+      const nameErr = validateName(form.emergencyContactName, "Name");
+      if (nameErr) errors.push(nameErr);
+    }
     if (form.workScope) {
       const scopeErr = validateText(form.workScope, "Work scope");
       if (scopeErr) errors.push(scopeErr);
@@ -569,11 +586,7 @@ export function validateStep(
         }
       }
     }
-    if (form.emergencyPhone && form.emergencyPhone.trim()) {
-      const phoneErr = validateEmergencyPhone(form.emergencyPhone);
-      if (phoneErr) errors.push(phoneErr);
-    }
-    if (!form.executors.some((e) => (e.workforceUserId ?? "").trim())) {
+    if (!form.executors.some((executor) => (executor.workforceUserId ?? "").trim())) {
       errors.push("Assign a primary executor before handing off on-site details");
     }
   }
@@ -607,7 +620,7 @@ export function validateStep(
   }
 
   if (step === 3) {
-    if (!form.executors.some((e) => (e.workforceUserId ?? "").trim())) {
+    if (!form.executors.some((executor) => (executor.workforceUserId ?? "").trim())) {
       errors.push("At least one executor is required");
     }
   }

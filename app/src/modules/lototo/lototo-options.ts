@@ -21,6 +21,8 @@ export type LototoTenantOptions = {
   executionMode: LototoExecutionMode;
   /** Draft Site Safety edit restriction: none | partial | full. */
   siteSafetyEditMode: SiteSafetyEditMode;
+  /** When true, submit requires at least one safety officer. Off until the owner turns it on. */
+  safetyOfficerRequired: boolean;
 };
 
 const DEFAULTS: LototoTenantOptions = {
@@ -30,6 +32,7 @@ const DEFAULTS: LototoTenantOptions = {
   allowCreatePlaceOnProcedure: true,
   executionMode: 'standard',
   siteSafetyEditMode: 'none',
+  safetyOfficerRequired: false,
 };
 
 function normalizeMode(value: string | null | undefined): LototoExecutionMode {
@@ -52,6 +55,7 @@ export async function loadLototoOptions(
     allowCreatePlaceOnProcedure: row.allowCreatePlaceOnProcedure,
     executionMode: normalizeMode(row.executionMode),
     siteSafetyEditMode: normalizeSiteSafetyEditMode(row.siteSafetyEditMode),
+    safetyOfficerRequired: row.safetyOfficerRequired,
   };
 }
 
@@ -74,6 +78,7 @@ export async function saveLototoOptions(
       patch.siteSafetyEditMode !== undefined
         ? requireSiteSafetyEditMode(patch.siteSafetyEditMode)
         : current.siteSafetyEditMode,
+    safetyOfficerRequired: patch.safetyOfficerRequired ?? current.safetyOfficerRequired,
   };
   const [existing] = await db
     .select({ tenantId: lototoTenantOptions.tenantId })

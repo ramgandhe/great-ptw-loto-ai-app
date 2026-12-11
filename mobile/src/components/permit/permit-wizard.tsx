@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { ActionBar, AppText, Banner, Button, Card, ChoiceGroup, DateTimeField, EmptyState, InfoList, PageHeader, Screen, TextField, ToggleRow } from "@/components/ui";
 import { CalendarClock, ChevronRight, Paperclip, Pencil, Plus, Save, Send } from "@/components/ui/icons";
@@ -24,7 +24,7 @@ import {
   saveLocalPermitDraft,
 } from "@/lib/permit/offline";
 import { countPendingSaves, getLocalIdMap } from "@/lib/offline";
-import type { PermitDetail, PermitFormState } from "@/lib/permit/types";
+import type { PermitDetail, PermitFormState, PermitGasTestingInput, PermitLototoInput } from "@/lib/permit/types";
 import { isEditablePermitStatus } from "@/lib/permit/status";
 import * as DocumentPicker from "expo-document-picker";
 import { SelectField } from "@/components/ui/select-field";
@@ -65,6 +65,72 @@ type PermitWizardProps = {
   initialDetail?: PermitDetail;
   initialForm?: PermitFormState;
 };
+
+const GAS_REMOVED_FOR_PERMIT = "Not required for this permit";
+
+function confirmAction(message: string, confirmLabel: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    Alert.alert(
+      "Review before continuing",
+      message,
+      [
+        { text: "Cancel", style: "cancel", onPress: () => finish(false) },
+        { text: confirmLabel, onPress: () => finish(true) },
+      ],
+      { cancelable: true, onDismiss: () => finish(false) },
+    );
+  });
+}
+
+function emptyLototo(procedureId: string): PermitLototoInput {
+  return {
+    procedureId,
+    certificateId: "",
+    isolationTitle: "",
+    extraPoints: [],
+    stepNa: [],
+    crew: [],
+    verifiers: [],
+  };
+}
+
+function markPlaceGasRemoved(items: PermitGasTestingInput[], placeIds: Set<string>): PermitGasTestingInput[] {
+  return items.map((item) => {
+    const id = item.gasTestingCatalogueId?.trim();
+    if (!id || !placeIds.has(id)) return item;
+    return { ...item, removedReason: item.removedReason?.trim() || GAS_REMOVED_FOR_PERMIT };
+  });
+}
+
+function restorePlaceGasTests(items: PermitGasTestingInput[], defaults: GasDefault[]): PermitGasTestingInput[] {
+  const rows = defaults.filter((row): row is GasDefault & { catalogueId: string } => Boolean(row.catalogueId));
+  const ids = new Set(rows.map((row) => row.catalogueId));
+  const present = new Set<string>();
+  const next = items.map((item) => {
+    const id = item.gasTestingCatalogueId?.trim();
+    if (!id || !ids.has(id)) return item;
+    present.add(id);
+    return { ...item, removedReason: "" };
+  });
+  const missing = rows
+    .filter((row) => !present.has(row.catalogueId))
+    .map((row) => ({
+      gasTestingCatalogueId: row.catalogueId,
+      parameter: row.parameter,
+      unit: row.unit,
+      minimum: row.minimum,
+      maximum: row.maximum,
+      sourceName: row.minimumSource?.name,
+      removedReason: "",
+    }));
+  return missing.length > 0 ? [...missing, ...next] : next;
+}
 
 function createLocalId() {
   return `local-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -270,17 +336,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
           previous: current.ppe,
         }),
         lototoRequired: lototoPlan.required,
-        lototo: lototoPlan.required
-          ? lototoPlan.procedureIds.map((procedureId) => ({
-              procedureId,
-              certificateId: "",
-              isolationTitle: "",
-              extraPoints: [],
-              stepNa: [],
-              crew: [],
-              verifiers: [],
-            }))
-          : [],
+        lototo: lototoPlan.required ? lototoPlan.procedureIds.map(emptyLototo) : [],
       };
     });
   }, [
@@ -1041,11 +1097,36 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                 !canToggleLototoRequired(siteSafetyMode, lototoPlan.required, form.lototoRequired)
               }
               onChange={(on) => {
-                if (!canToggleLototoRequired(siteSafetyMode, lototoPlan.required, form.lototoRequired)) return;
-                if (!on) isolationDefaultRef.current = new Map();
-                setForm({ ...form, lototoRequired: on, lototo: on ? form.lototo : [] });
+                void (async () => {
+                  if (!canToggleLototoRequired(siteSafetyMode, lototoPlan.required, form.lototoRequired)) return;
+                  if (!on && lototoPlan.required) {
+                    if (
+                      !(await confirmAction(
+                        "LOTOTO is configured for the selected work location or assets. Turning it off matters for this permit. Turn it off?",
+                        "Continue",
+                      ))
+                    ) {
+                      return;
+                    }
+                  }
+                  if (!on) isolationDefaultRef.current = new Map();
+                  setForm((current) => ({ ...current, lototoRequired: on, lototo: on ? current.lototo : [] }));
+                })();
               }}
             />
+            {!isReadOnly && !form.lototoRequired && lototoPlan.required ? (
+              <Button
+                label="Restore configured LOTOTO"
+                variant="outline"
+                onPress={() =>
+                  setForm((current) => ({
+                    ...current,
+                    lototoRequired: true,
+                    lototo: lototoPlan.procedureIds.map(emptyLototo),
+                  }))
+                }
+              />
+            ) : null}
             {form.lototoRequired ? (
               assetProcedures.length === 0 ? (
                 <AppText variant="caption">No published LOTOTO procedures for this place.</AppText>
@@ -1060,42 +1141,46 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                       !canToggleLototoProcedure(siteSafetyMode, id, selected, baselineLototoIds)
                     }
                     onChange={(id) => {
-                      const selected = form.lototo.some((row) => row.procedureId === id);
-                      if (!canToggleLototoProcedure(siteSafetyMode, id, selected, baselineLototoIds)) return;
-                      const procedure = assetProcedures.find((row) => row.id === id);
-                      const removing = form.lototo.some((row) => row.procedureId === id);
-                      if (removing) {
-                        isolationDefaultRef.current.delete(id);
-                        setForm({
-                          ...form,
-                          lototo: toggleRow(form.lototo, "procedureId", id, {
+                      void (async () => {
+                        const removing = form.lototo.some((row) => row.procedureId === id);
+                        if (!canToggleLototoProcedure(siteSafetyMode, id, removing, baselineLototoIds)) return;
+                        if (removing && baselineLototoIds.has(id)) {
+                          if (
+                            !(await confirmAction(
+                              "This LOTOTO procedure is configured for the selected work location or assets. Removing it matters for this permit. Remove it?",
+                              "Remove",
+                            ))
+                          ) {
+                            return;
+                          }
+                        }
+                        const procedure = assetProcedures.find((row) => row.id === id);
+                        if (removing) {
+                          isolationDefaultRef.current.delete(id);
+                          setForm((current) => ({
+                            ...current,
+                            lototo: current.lototo.filter((row) => row.procedureId !== id),
+                          }));
+                          return;
+                        }
+                        const suggested = defaultIsolationTitle({
+                          permitTitle: form.title,
+                          procedureCode: procedure?.code,
+                          procedureTitle: procedure?.title,
+                        });
+                        isolationDefaultRef.current.set(id, suggested);
+                        setForm((current) => ({
+                          ...current,
+                          lototo: toggleRow(current.lototo, "procedureId", id, {
                             certificateId: "",
-                            isolationTitle: "",
+                            isolationTitle: suggested,
                             extraPoints: [],
                             stepNa: [],
                             crew: [],
                             verifiers: [],
                           }),
-                        });
-                        return;
-                      }
-                      const suggested = defaultIsolationTitle({
-                        permitTitle: form.title,
-                        procedureCode: procedure?.code,
-                        procedureTitle: procedure?.title,
-                      });
-                      isolationDefaultRef.current.set(id, suggested);
-                      setForm({
-                        ...form,
-                        lototo: toggleRow(form.lototo, "procedureId", id, {
-                          certificateId: "",
-                          isolationTitle: suggested,
-                          extraPoints: [],
-                          stepNa: [],
-                          crew: [],
-                          verifiers: [],
-                        }),
-                      });
+                        }));
+                      })();
                     }}
                   />
                   {form.lototo
@@ -1180,21 +1265,51 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
             <ToggleRow
               label="Gas testing required"
               description={form.workLocationId ? "Tests from this place are assigned. Any other catalogue test can be added, and it can only be narrowed." : "Choose a work location in the previous step first."}
-              value={form.gasTestingRequired || gasOptions.length > 0}
+              value={form.gasTestingRequired}
               disabled={
                 isReadOnly ||
                 !form.workLocationId ||
-                gasOptions.length > 0 ||
                 !canToggleGasRequired(siteSafetyMode, baselineGasIds.size > 0, form.gasTestingRequired)
               }
               onChange={(on) => {
-                if (!canToggleGasRequired(siteSafetyMode, baselineGasIds.size > 0, form.gasTestingRequired)) return;
-                setForm({ ...form, gasTestingRequired: on, gasTesting: on ? form.gasTesting : [] });
+                void (async () => {
+                  if (!canToggleGasRequired(siteSafetyMode, baselineGasIds.size > 0, form.gasTestingRequired)) return;
+                  if (!on && baselineGasIds.size > 0) {
+                    if (
+                      !(await confirmAction(
+                        "Gas testing is configured for the selected work location or assets. Turning it off matters for this permit. Turn it off?",
+                        "Continue",
+                      ))
+                    ) {
+                      return;
+                    }
+                  }
+                  setForm((current) => ({
+                    ...current,
+                    gasTestingRequired: on,
+                    gasReady: true,
+                    gasTesting: on ? current.gasTesting : markPlaceGasRemoved(current.gasTesting, baselineGasIds),
+                  }));
+                })();
               }}
             />
+            {!isReadOnly && !form.gasTestingRequired && baselineGasIds.size > 0 ? (
+              <Button
+                label="Restore configured gas tests"
+                variant="outline"
+                onPress={() =>
+                  setForm((current) => ({
+                    ...current,
+                    gasTestingRequired: true,
+                    gasReady: true,
+                    gasTesting: restorePlaceGasTests(current.gasTesting, gasOptions),
+                  }))
+                }
+              />
+            ) : null}
             {gasNotice ? <AppText variant="caption">{gasNotice}</AppText> : null}
             {gasLimitError ? <AppText variant="caption">{gasLimitError}</AppText> : null}
-            {form.gasTestingRequired || form.gasTesting.length > 0 ? (
+            {form.gasTestingRequired ? (
               form.gasTesting.length === 0 ? (
                 <AppText variant="caption">No gas tests are set for this place.</AppText>
               ) : (
@@ -1257,16 +1372,42 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                               });
                             }}
                           />
-                          {gasRemovable ? (
-                            <TextField
-                              label="Reason to remove"
-                              value={row.removedReason ?? ""}
-                              onChangeText={(removedReason) =>
-                                setForm({
-                                  ...form,
+                          {gasRemovable && row.gasTestingCatalogueId && baselineGasIds.has(row.gasTestingCatalogueId) ? (
+                            <Button
+                              label="Remove for this permit"
+                              variant="ghost"
+                              size="sm"
+                              onPress={() => {
+                                void (async () => {
+                                  if (
+                                    !(await confirmAction(
+                                      "This gas test is configured for the selected work location or assets. Turning it off matters for this permit. Turn it off?",
+                                      "Continue",
+                                    ))
+                                  ) {
+                                    return;
+                                  }
+                                  setForm((current) => ({
+                                    ...current,
+                                    gasReady: true,
+                                    gasTesting: current.gasTesting.map((item, i) =>
+                                      i === index ? { ...item, removedReason: GAS_REMOVED_FOR_PERMIT } : item,
+                                    ),
+                                  }));
+                                })();
+                              }}
+                            />
+                          ) : gasRemovable ? (
+                            <Button
+                              label="Remove"
+                              variant="ghost"
+                              size="sm"
+                              onPress={() =>
+                                setForm((current) => ({
+                                  ...current,
                                   gasReady: true,
-                                  gasTesting: form.gasTesting.map((item, i) => (i === index ? { ...item, removedReason } : item)),
-                                })
+                                  gasTesting: current.gasTesting.filter((_, i) => i !== index),
+                                }))
                               }
                             />
                           ) : null}
@@ -1291,7 +1432,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                 })
               )
             ) : null}
-            {!isReadOnly && form.workLocationId && canAddGasParameter(siteSafetyMode) ? (
+            {!isReadOnly && form.gasTestingRequired && form.workLocationId && canAddGasParameter(siteSafetyMode) ? (
               <View style={{ gap: tokens.space[2] }}>
                 <SelectField
                   label="Catalogue"
