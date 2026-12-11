@@ -32,7 +32,7 @@ export interface PermitSubmissionRecord {
 
 @Injectable()
 export class PermitValidationService {
-  /** `formErrors`: required answers missing from the permit templates that apply (see permit-forms.ts). */
+  /** `formErrors`: extra messages from the caller. Checklist answers are not required. */
   validateForSubmit(
     record: PermitSubmissionRecord,
     formErrors: string[] = [],

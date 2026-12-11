@@ -6,7 +6,6 @@ import { useParams } from "next/navigation";
 import { ArrowLeft, CalendarClock, Check, ClipboardList, FileText, Paperclip, Printer, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { PermitFormResponses } from "@/components/permit/permit-form-responses";
 import { permitGaps, identityFromPermit, PermitSummary } from "@/components/permit/permit-summary";
 import { PermitStatusBadge } from "@/components/permit/permit-status-badge";
 import { PermitJourney } from "@/components/permit/permit-journey";
@@ -109,16 +108,11 @@ export default function PermitPreviewPage() {
                 showHeader={false}
                 showSectionNavigation
                 additionalSections={[
-                  { id: "permit-form-responses", label: "Forms & evidence" },
                   { id: "permit-lifecycle-history", label: "Lifecycle history" },
                   { id: "permit-supporting-files", label: "Attachments" },
                 ]}
               />
             </div>
-          </section>
-
-          <section id="permit-form-responses" className="scroll-mt-20 rounded-xl border border-border bg-card p-4 shadow-(--shadow-card) sm:p-5">
-            <PermitFormResponses responses={detail.permit.formResponses ?? []} expanded />
           </section>
 
           <section id="permit-lifecycle-history" aria-labelledby="permit-lifecycle-title" className="scroll-mt-20 rounded-xl border border-border bg-card p-4 shadow-(--shadow-card) sm:p-5">

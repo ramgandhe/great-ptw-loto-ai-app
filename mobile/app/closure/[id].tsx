@@ -13,8 +13,6 @@ import {
 import { listEvidence, listProgress } from "@/lib/execution/api";
 import { getPermit } from "@/lib/permit/api";
 import { isOfflineError } from "@/lib/permit/offline";
-import { stageAnswersLeft, stageAnswersPayload, type StageAnswerEdits } from "@/lib/permit/forms";
-import { StageAnswers, useSignerName } from "@/components/permit/stage-answers";
 import type { PermitDetail } from "@/lib/permit/types";
 import { formatDateTime } from "@/lib/format";
 import { useTheme } from "@/providers/theme-provider";
@@ -48,8 +46,6 @@ export default function PermitVerificationScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [closeChecklist, setCloseChecklist] = useState(defaultVerificationChecklist);
   const [closeComment, setCloseComment] = useState("");
-  const [stageEdits, setStageEdits] = useState<StageAnswerEdits>({});
-  const signerName = useSignerName();
 
   useEffect(() => {
     if (!permitId) {
@@ -95,11 +91,9 @@ export default function PermitVerificationScreen() {
         const result = await verifyPermit(permitId, {
           checklist,
           comment: comment.trim(),
-          stageAnswers: detail ? stageAnswersPayload(stageEdits, detail.permit.draftRevision) : undefined,
         });
         setVerified(true);
         setVerifiedAt(result.verification.verifiedAt);
-        setStageEdits({});
         setDetail(await getPermit(permitId));
         setMessage(null);
       }
@@ -131,7 +125,6 @@ export default function PermitVerificationScreen() {
       await closePermit(permitId, {
         comment: closeComment.trim(),
         checklist: closeChecklist,
-        stageAnswers: detail ? stageAnswersPayload(stageEdits, detail.permit.draftRevision) : undefined,
       });
       router.replace(`/closure/archive/${permitId}`);
     } catch (err) {
@@ -146,7 +139,6 @@ export default function PermitVerificationScreen() {
     return <ScreenState error={loading ? null : (error ?? "This permit was not found.")} back={back} />;
   }
 
-  const closureLeft = stageAnswersLeft(detail.permit.formResponses ?? [], "closure", stageEdits);
   const keys = Object.keys(checklistLabels) as Array<keyof VerificationChecklist>;
   const list = verified ? closeChecklist : checklist;
   const setItem = (key: keyof VerificationChecklist, value: boolean) =>
@@ -161,7 +153,7 @@ export default function PermitVerificationScreen() {
               label="Close permit"
               icon={Lock}
               loading={submitting}
-              disabled={closureLeft > 0 || !isChecklistComplete(closeChecklist) || !closeComment.trim()}
+              disabled={!isChecklistComplete(closeChecklist) || !closeComment.trim()}
               onPress={() => void handleClose()}
             />
           ) : (
@@ -202,15 +194,6 @@ export default function PermitVerificationScreen() {
       </View>
 
       <Card style={{ gap: tokens.space[4] }}>
-        <StageAnswers
-          responses={detail.permit.formResponses ?? []}
-          stage="closure"
-          edits={stageEdits}
-          onChange={setStageEdits}
-          signerName={signerName}
-          disabled={submitting}
-        />
-        {verified && closureLeft > 0 ? <AppText variant="caption" tone="warning" weight="semibold">{`${closureLeft} left to sign before closing.`}</AppText> : null}
         {verified ? (
           <TextField label="Closure comment" required multiline value={closeComment} onChangeText={setCloseComment} placeholder="What was checked before closing" />
         ) : (

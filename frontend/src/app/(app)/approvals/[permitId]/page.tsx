@@ -17,9 +17,7 @@ import { useAuthProfile } from "@/lib/auth/auth-profile-context";
 import { cn } from "@/lib/utils";
 import { WorkflowTimeline } from "@/components/approval/workflow-timeline";
 import { identityFromPermit, PermitSummary, permitGaps } from "@/components/permit/permit-summary";
-import { PermitFormResponses } from "@/components/permit/permit-form-responses";
 import { PermitStatusBadge } from "@/components/permit/permit-status-badge";
-import { StageAnswers, stageAnswersLeft, stageAnswersPayload, type StageAnswerEdits } from "@/components/permit/stage-answers";
 import { Button, buttonVariants, statusActionClass } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 
@@ -61,7 +59,6 @@ export default function PermitReviewPage() {
   const router = useRouter();
   const { profile } = useAuthProfile();
   const signerName = [profile?.firstName, profile?.lastName].filter(Boolean).join(" ") || profile?.displayName || "";
-  const [stageEdits, setStageEdits] = useState<StageAnswerEdits>({});
   const [review, setReview] = useState<ApprovalReview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [decision, setDecision] = useState<Decision | null>(null);
@@ -112,7 +109,6 @@ export default function PermitReviewPage() {
         : decision === "defer"
           ? (step?.commentRequiredOnDefer ?? true)
           : false;
-  const stageLeft = stageAnswersLeft(review.permit.formResponses ?? [], "approval", stageEdits);
   const suggestions = decision && decision !== "approve" ? [...(gaps.length ? [`Missing: ${gaps.join(", ")}`] : []), ...COMMON_REASONS] : [];
   const isMultiDay = review.multiDay?.isMultiDay === true;
   const isFinalApprovalStep =
@@ -159,7 +155,7 @@ export default function PermitReviewPage() {
           ? await approvePermit(
               permitId,
               comment.trim(),
-              stageAnswersPayload(stageEdits, review!.permit.draftRevision),
+              undefined,
               siteVisited,
               locationAck,
               approvalName.trim(),
@@ -171,7 +167,6 @@ export default function PermitReviewPage() {
       setReview(updated);
       setDecision(null);
       setComment("");
-      setStageEdits({});
       toast(DECISIONS[decision].done);
       // Another stage of this permit may also be yours; otherwise return to approvals list.
       if (!(decision === "approve" && updated.permit.status === "pending_approval" && updated.activeAssignment)) {
@@ -225,7 +220,6 @@ export default function PermitReviewPage() {
             placeText={[review.permit.placePath, review.permit.exactSpot].filter(Boolean).join(" — ") || undefined}
             identity={identityFromPermit(review.permit)}
           />
-          <PermitFormResponses responses={review.permit.formResponses ?? []} />
         </div>
 
         <aside className="grid gap-4 lg:sticky lg:top-20">
@@ -284,23 +278,6 @@ export default function PermitReviewPage() {
 
                 {decision ? (
                   <div className="mt-4 grid gap-2">
-                    {decision === "approve" ? (
-                      <div className="mb-2 grid gap-2 border-b border-border pb-4">
-                        <StageAnswers
-                          responses={review.permit.formResponses ?? []}
-                          stage="approval"
-                          edits={stageEdits}
-                          onChange={setStageEdits}
-                          signerName={signerName}
-                          disabled={isSubmitting}
-                        />
-                        {stageLeft ? (
-                          <p className="text-xs text-muted-foreground">
-                            {stageLeft} left to sign. The final approval needs {stageLeft === 1 ? "it" : "them"}.
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : null}
                     {decision === "approve" ? (
                       <label className="flex items-center gap-2 text-sm">
                         <input

@@ -1,11 +1,14 @@
-import type { TemplateConfig } from "@/lib/organisation/templates";
-
 export type SignatureAnswer = { name: string; date?: string; time?: string };
 export type FormAnswer = string | number | string[] | SignatureAnswer;
 export type FormAnswers = Record<string, FormAnswer>;
 
-/** A permit template filled in on a permit, with the form as it was when filled in. */
-export type StoredFormResponse = { templateId: string; name: string; config: TemplateConfig; answers: FormAnswers };
+/** Answers already stored on a permit from the old checklist forms. New permits do not collect these. */
+export type StoredFormResponse = {
+  templateId: string;
+  name: string;
+  config: { sections?: { fields?: { id: string; type?: string; label?: string }[] }[] };
+  answers: FormAnswers;
+};
 /** Answers to fields signed at approval or closure, sent with that decision. */
 export type StageAnswersPayload = { expectedRevision: number; formResponses: { templateId: string; answers: FormAnswers }[] };
 

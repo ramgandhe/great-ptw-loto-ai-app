@@ -2,108 +2,159 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
-  IsBoolean,
-  IsIn,
+  IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { TEMPLATE_FIELD_TYPES, TEMPLATE_KINDS, TEMPLATE_PREFILL_SOURCES, TEMPLATE_REQUIRED_STAGES } from '../permit-template-library';
+import { EMERGENCY_PHONE_MESSAGE, EMERGENCY_PHONE_REGEX, NAME_MESSAGE, NAME_REGEX } from '../../../common/validation';
 
-export const PERMIT_TEMPLATE_STATUSES = ['draft', 'published'] as const;
-
-export class TemplateFieldDto {
-  @IsString()
-  @MinLength(1)
-  @MaxLength(64)
-  id!: string;
-
-  @IsString()
-  @MinLength(1)
-  @MaxLength(300)
-  label!: string;
-
-  @IsIn([...TEMPLATE_FIELD_TYPES])
-  type!: string;
-
+/** A crew member: an existing user, or a name and phone with no account. */
+export class TemplateCrewDto {
   @IsOptional()
-  @IsBoolean()
-  required?: boolean;
+  @IsString()
+  @MaxLength(128)
+  userId?: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(500)
-  help?: string;
+  @MaxLength(255)
+  @Matches(NAME_REGEX, { message: NAME_MESSAGE('name') })
+  name?: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(32)
-  unit?: string;
+  @Matches(EMERGENCY_PHONE_REGEX, { message: EMERGENCY_PHONE_MESSAGE })
+  phone?: string;
+}
+
+/** A catalogue hazard with the lines kept or added, or a hazard that stays on this template. */
+export class TemplateHazardDto {
+  @IsOptional()
+  @IsUUID('4')
+  hazardId?: string | null;
+
+  @IsOptional()
+  @IsUUID('4')
+  customKey?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  customName?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  customDescription?: string | null;
 
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(50)
   @IsString({ each: true })
-  @MaxLength(200, { each: true })
-  options?: string[];
+  extraConsequences?: string[];
 
   @IsOptional()
-  @IsIn([...TEMPLATE_PREFILL_SOURCES])
-  prefill?: string;
-
-  @IsOptional()
-  @IsIn([...TEMPLATE_REQUIRED_STAGES])
-  requiredAt?: string;
-}
-
-export class TemplateSectionDto {
-  @IsString()
-  @MinLength(1)
-  @MaxLength(64)
-  id!: string;
-
-  @IsString()
-  @MinLength(1)
-  @MaxLength(200)
-  title!: string;
-
   @IsArray()
-  @ArrayMaxSize(100)
-  @ValidateNested({ each: true })
-  @Type(() => TemplateFieldDto)
-  fields!: TemplateFieldDto[];
-}
-
-export class TemplateConfigDto {
-  @IsIn([...TEMPLATE_KINDS])
-  kind!: string;
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  extraRisks?: string[];
 
   @IsOptional()
-  @IsString()
-  @MaxLength(64)
-  reference?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(1000)
-  declaration?: string;
-
   @IsArray()
-  @ArrayMaxSize(40)
-  @ValidateNested({ each: true })
-  @Type(() => TemplateSectionDto)
-  sections!: TemplateSectionDto[];
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  extraControls?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  omittedConsequences?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  omittedRisks?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  omittedControls?: string[];
 }
 
-export class CreatePermitTemplateDto {
+export class TemplatePpeDto {
+  @IsUUID('4')
+  ppeId!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(999)
+  quantity?: number;
+}
+
+export class TemplateLototoDto {
+  @IsUUID('4')
+  procedureId!: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  certificateId?: string | null;
+
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(255)
-  name!: string;
+  isolationTitle?: string | null;
 
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(128, { each: true })
+  crewUserIds?: string[];
+}
+
+export class TemplateGasTestDto {
+  @IsOptional()
+  @IsUUID('4')
+  catalogueId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  parameter?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  unit?: string | null;
+
+  @IsOptional()
+  @IsNumber()
+  minimum?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  maximum?: number | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  removedReason?: string | null;
+}
+
+export class PermitTemplateFieldsDto {
   @IsOptional()
   @IsString()
   @MaxLength(64)
@@ -111,58 +162,80 @@ export class CreatePermitTemplateDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(2000)
+  @MaxLength(4000)
   description?: string;
+
+  @IsOptional()
+  @IsUUID()
+  permitTypeId?: string | null;
+
+  @IsOptional()
+  @IsUUID()
+  workLocationId?: string | null;
+
+  @IsOptional()
+  @IsUUID()
+  assetId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  operatorUserId?: string | null;
 
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(100)
-  @IsUUID('all', { each: true })
-  permitTypeIds?: string[];
+  @ValidateNested({ each: true })
+  @Type(() => TemplateHazardDto)
+  hazards?: TemplateHazardDto[];
 
   @IsOptional()
-  @IsBoolean()
-  appliesToAllTypes?: boolean;
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => TemplatePpeDto)
+  ppe?: TemplatePpeDto[];
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => TemplateConfigDto)
-  config?: TemplateConfigDto;
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => TemplateLototoDto)
+  lototo?: TemplateLototoDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => TemplateGasTestDto)
+  gasTests?: TemplateGasTestDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(128, { each: true })
+  safetyOfficerIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => TemplateCrewDto)
+  crew?: TemplateCrewDto[];
 }
 
-export class UpdatePermitTemplateDto {
+export class CreatePermitTemplateDto extends PermitTemplateFieldsDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  name!: string;
+}
+
+export class UpdatePermitTemplateDto extends PermitTemplateFieldsDto {
   @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(255)
   name?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(64)
-  code?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(2000)
-  description?: string;
-
-  @IsOptional()
-  @IsIn([...PERMIT_TEMPLATE_STATUSES])
-  status?: string;
-
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(100)
-  @IsUUID('all', { each: true })
-  permitTypeIds?: string[];
-
-  @IsOptional()
-  @IsBoolean()
-  appliesToAllTypes?: boolean;
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => TemplateConfigDto)
-  config?: TemplateConfigDto;
 }

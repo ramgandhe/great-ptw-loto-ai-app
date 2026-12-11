@@ -10,13 +10,12 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, arrayContains, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { DATABASE_CONNECTION, Database } from '../../database/database.module';
 import { generatePermitReference } from '../../database/permit-reference';
 import {
   approvalHistory,
-  auditLogs,
   permitAttachments,
   permitDrafts,
   permitExecutors,
@@ -36,7 +35,6 @@ import {
   permitViewers,
   permitSafetyOfficers,
   permits,
-  permitTemplates,
   organisations,
   lototoProcedureLockoutPoints,
   lototoProcedures,
@@ -105,15 +103,6 @@ import { SimopsService } from '../simops/simops.service';
 import { NotificationService } from '../approval/notification.service';
 import { WorkflowEngineService } from '../approval/workflow-engine.service';
 import { CreatePermitDto } from './dto/create-permit.dto';
-import {
-  applyStageAnswers,
-  buildFormResponses,
-  diffFormAnswers,
-  formsToCheck,
-  keepLaterStageAnswers,
-  missingFormAnswers,
-  type PermitFormResponse,
-} from './permit-forms';
 import { RenewPermitDto } from './dto/renew-permit.dto';
 import { SaveDraftDto, StageAnswersDto, SubmitPermitDto } from './dto/save-draft.dto';
 import { UpdatePermitDto } from './dto/update-permit.dto';
@@ -261,9 +250,6 @@ export class PermitService {
       dto.plannedEndAt,
       dto.isMultiDay,
     );
-    // A new permit has no approval or closure signatures; only those decisions record them.
-    const formResponses = dto.formResponses ? keepLaterStageAnswers([], await this.resolveFormResponses(tenantId, dto.formResponses)) : [];
-
     const created = await this.db.transaction(async (tx) => {
       const place =
         dto.siteId || dto.workLocationId
@@ -273,7 +259,7 @@ export class PermitService {
         .insert(permits)
         .values({
           tenantId,
-          formResponses,
+          formResponses: [],
           status: 'draft',
           permitTypeId: dto.permitTypeId,
           title: dto.title,
@@ -654,8 +640,6 @@ export class PermitService {
         throw new ConflictException('Only draft, deferred or rejected permits can be updated');
       }
       const dto = sanitizeDraftUpdateDto(user, rawDto, existing);
-      const formResponses =
-        dto.formResponses !== undefined ? await this.resolveFormResponses(tenantId, dto.formResponses) : undefined;
       assertDraftUpdateAllowed(user, existing, dto);
       const nextTitle = dto.title !== undefined ? dto.title : existing.permit.title;
       const nextPermitTypeId =
@@ -687,13 +671,6 @@ export class PermitService {
         updatedAt: new Date(),
         draftRevision: revision,
       };
-      if (formResponses !== undefined) {
-        // Approval and closure fields are only written by those decisions, never by a draft save.
-        const kept = keepLaterStageAnswers(existing.permit.formResponses as PermitFormResponse[], formResponses);
-        permitUpdates.formResponses = kept;
-        await this.recordAnswerChanges(tx, existing, kept, revision, user.id, tenantId);
-      }
-
       if (dto.permitTypeId !== undefined) permitUpdates.permitTypeId = dto.permitTypeId;
       if (dto.title !== undefined) permitUpdates.title = dto.title;
       if (dto.workScope !== undefined) permitUpdates.workScope = dto.workScope;
@@ -1450,10 +1427,8 @@ export class PermitService {
   }
 
   /**
-   * Records the template answers required at approval or closure, in the decision's transaction:
-   * locks the permit, checks its status (and the revision when answers are sent), writes the same
-   * per-answer audit as a draft save, and returns the stage's required answers still missing.
-   * The caller checks the person's role and refuses its decision while answers are missing.
+   * Kept so approval and closure still refuse a decision against a permit that has moved on.
+   * Checklist answers are no longer collected or required. Answers already stored on the permit stay.
    */
   async saveStageAnswers(
     tx: Transaction,
@@ -1466,40 +1441,12 @@ export class PermitService {
       input?: StageAnswersDto;
     },
   ): Promise<string[]> {
-    const { permitId, tenantId, user, stage, status, input } = params;
-    const userId = user.id;
+    const { permitId, tenantId, status } = params;
     const detail = await this.loadLockedDetail(tx, permitId, tenantId);
     if (detail.permit.status !== status) {
       throw new ConflictException('This permit moved on since you opened it. Reload to see where it is now.');
     }
-    const applicable = await this.applicableTemplates(tx, tenantId, detail.permit.permitTypeId);
-    let responses = detail.permit.formResponses as PermitFormResponse[];
-    if (input?.formResponses.length) {
-      assertExpectedRevision(detail, input.expectedRevision);
-      const revision = detail.permit.draftRevision + 1;
-      const signer = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username;
-      responses = applyStageAnswers(responses, input.formResponses, applicable, stage, signer);
-      await this.recordAnswerChanges(tx, detail, responses, revision, userId, tenantId);
-      await tx
-        .update(permits)
-        .set({ formResponses: responses, draftRevision: revision, updatedBy: userId, updatedAt: new Date() })
-        .where(and(eq(permits.id, permitId), eq(permits.tenantId, tenantId)));
-    }
-    // Captured forms count as captured, whatever has since happened to their templates.
-    return missingFormAnswers(formsToCheck(responses, applicable), responses, stage);
-  }
-
-  private applicableTemplates(db: Pick<Database, 'select'>, tenantId: string, permitTypeId: string) {
-    return db
-      .select({ id: permitTemplates.id, name: permitTemplates.name, config: permitTemplates.config })
-      .from(permitTemplates)
-      .where(
-        and(
-          eq(permitTemplates.tenantId, tenantId),
-          eq(permitTemplates.status, 'published'),
-          or(eq(permitTemplates.appliesToAllTypes, true), arrayContains(permitTemplates.permitTypeIds, [permitTypeId])),
-        ),
-      );
+    return [];
   }
 
   /**
@@ -1802,33 +1749,6 @@ export class PermitService {
       .where(and(eq(permits.id, id), eq(permits.tenantId, tenantId)))
       .for('update');
     return this.loadDetail(tx, id, tenantId);
-  }
-
-  /**
-   * One audit row per changed form answer, written in the save's transaction: if the audit
-   * insert fails, the answers are not saved either. Actor and time come from the server.
-   */
-  private async recordAnswerChanges(
-    tx: Transaction,
-    existing: PermitDetail,
-    formResponses: PermitFormResponse[],
-    revision: number,
-    userId: string,
-    tenantId: string,
-  ): Promise<void> {
-    const changes = diffFormAnswers(existing.permit.formResponses as PermitFormResponse[], formResponses);
-    if (changes.length === 0) return;
-    await tx.insert(auditLogs).values(
-      changes.map((change) => ({
-        action: 'permit.form_answer_changed',
-        entityType: 'permit',
-        entityId: existing.permit.id,
-        userId,
-        tenantId,
-        metadata: { revision, ...change },
-        createdBy: userId,
-      })),
-    );
   }
 
   private async loadDetail(
@@ -3161,28 +3081,6 @@ export class PermitService {
           }),
         ),
     );
-  }
-
-  /** Copies each answered template's current form in with its answers; the template must belong to the tenant. */
-  private async resolveFormResponses(
-    tenantId: string,
-    input: { templateId: string; answers: Record<string, unknown> }[],
-  ): Promise<PermitFormResponse[]> {
-    if (input.length === 0) return [];
-    const templates = await this.db
-      .select({ id: permitTemplates.id, name: permitTemplates.name, config: permitTemplates.config })
-      .from(permitTemplates)
-      .where(
-        and(
-          eq(permitTemplates.tenantId, tenantId),
-          ne(permitTemplates.status, 'archived'),
-          inArray(
-            permitTemplates.id,
-            input.map((response) => response.templateId),
-          ),
-        ),
-      );
-    return buildFormResponses(input, templates);
   }
 
   private async loadScheduleValidationOptions(tenantId: string) {

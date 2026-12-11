@@ -219,7 +219,6 @@ export function formToSavePayload(form: PermitFormState, options?: { executorOnl
     gasTestingRequired: form.gasTestingRequired,
     gasTesting: form.gasTesting.filter((item) => (item.gasTestingCatalogueId ?? "").trim() || (item.parameter ?? "").trim()),
     executors: form.executors.filter((e) => (e.workforceUserId ?? "").trim()),
-    formResponses: Object.entries(form.formResponses).map(([templateId, answers]) => ({ templateId, answers })),
   };
 
   if (!options?.executorOnly) {
@@ -236,7 +235,6 @@ export function formToSavePayload(form: PermitFormState, options?: { executorOnl
     gasTestingRequired: payload.gasTestingRequired,
     gasTesting: payload.gasTesting,
     executors: payload.executors,
-    formResponses: payload.formResponses,
   };
 }
 

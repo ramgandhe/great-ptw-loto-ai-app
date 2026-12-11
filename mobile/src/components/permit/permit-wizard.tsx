@@ -28,8 +28,6 @@ import type { PermitDetail, PermitFormState, PermitGasTestingInput, PermitLototo
 import { isEditablePermitStatus } from "@/lib/permit/status";
 import * as DocumentPicker from "expo-document-picker";
 import { SelectField } from "@/components/ui/select-field";
-import { TemplateFormFill } from "@/components/permit/template-form-fill";
-import { applicableTemplates, missingFormAnswers, withPrefill, type TemplatePrefillSource } from "@/lib/permit/forms";
 import { getLototoOptions, listIsolationCertificates, listLototoProcedures, type IsolationCertificateListRow } from "@/lib/lototo/api";
 import type { LototoProcedureListItem } from "@/lib/lototo/types";
 import { gasDefaults, listGasTesting, type GasDefault, type GasTestingRecord } from "@/lib/master-data/api";
@@ -494,36 +492,8 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
     setCustomHazardOpen(false);
   }
 
-  const forms = useMemo(() => applicableTemplates(formOptions?.templates ?? [], form.permitTypeId), [formOptions?.templates, form.permitTypeId]);
-  // What the permit already says, for the check sheets' "fill from permit" fields.
-  const prefillSources = useMemo((): Record<TemplatePrefillSource, string | number> => {
-    const nameOf = (list: { id: string; name: string }[] | undefined, id: string) => list?.find((row) => row.id === id)?.name ?? "";
-    const crew = form.executors
-      .map((e) => formOptions?.executors.find((o) => o.id === e.workforceUserId)?.name.replace(/ \(you\)$/, ""))
-      .filter((name): name is string => Boolean(name));
-    const location = workLocations.find((row) => row.id === form.workLocationId);
-    const equipment = assets.filter((row) => form.assetIds.includes(row.id)).map((row) => row.name);
-    return {
-      "work-location": location?.pathText || location?.name || "",
-      department: nameOf(formOptions?.departments, form.departmentId) || location?.pathText || location?.name || "",
-      location: location?.pathText || location?.name || "",
-      equipment: equipment.join(", "),
-      "job-description": [form.title, form.workScope].filter((v) => v.trim()).join("\n\n"),
-      "valid-from": form.plannedStartAt.slice(0, 10),
-      "valid-to": form.plannedEndAt.slice(0, 10),
-      "crew-names": crew.join(", "),
-      "crew-count": crew.length || "",
-    };
-  }, [form, formOptions, workLocations, assets]);
-  // Those answers are not asked again: they follow the permit and are saved with it.
-  const fromPermit = useMemo(
-    () => new Set((Object.keys(prefillSources) as TemplatePrefillSource[]).filter((key) => prefillSources[key] !== "")),
-    [prefillSources],
-  );
-  const prefilled = useMemo(() => ({ ...form, formResponses: withPrefill(form.formResponses, forms, prefillSources) }), [form, forms, prefillSources]);
-
   const persistDraft = useCallback(async (): Promise<{ id: string; revision: number; queued: boolean }> => {
-    const payload = formToSavePayload(prefilled, {
+    const payload = formToSavePayload(form, {
       executorOnly: shouldSaveExecutorPayload(formOptions?.userRoles ?? []),
     });
     let id = currentPermitId;
@@ -609,13 +579,12 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
       // A queued save bumps the revision once when it replays; a create leaves it at 0.
       return { id: localId, revision: id ? baseRevision + 1 : 0, queued: true };
     }
-  }, [currentPermitId, form, prefilled, formOptions?.userRoles, revision, base, conflicts.length]);
+  }, [currentPermitId, form, formOptions?.userRoles, revision, base, conflicts.length]);
 
   const conflictLabel = (key: string) => {
-    const [kind, a, b] = key.split(":");
+    const [kind, a] = key.split(":");
     if (kind === "field") return a.replace(/Id$/, "").replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
-    const template = formOptions?.templates.find((t) => t.id === a);
-    return `${template?.name ?? "Form"}: ${template?.config?.sections.flatMap((s) => s.fields).find((f) => f.id === b)?.label ?? b}`;
+    return "Form";
   };
   const describeValue = (value: unknown): string => {
     if (value === undefined || value === null || value === "") return "empty";
@@ -682,7 +651,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   };
 
   const handleSubmit = async () => {
-    const allErrors = [...PERMIT_WIZARD_STEPS.flatMap((_, index) => validateStep(form, index)), ...missingFormAnswers(forms, prefilled.formResponses)];
+    const allErrors = PERMIT_WIZARD_STEPS.flatMap((_, index) => (index === 4 ? [] : validateStep(form, index)));
     setErrors(allErrors);
     if (allErrors.length > 0) {
       return;
@@ -717,9 +686,9 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
     }
   };
 
-  const step = form.currentStep;
   const last = PERMIT_WIZARD_STEPS.length - 1;
   const needsSafety = form.safetyOfficers.some((row) => row.workforceUserId.trim());
+  const step = form.currentStep === 4 ? (needsSafety ? 5 : last) : form.currentStep;
   // Steps up to the furthest one reached can be revisited from the step bar; an existing permit opens all of them.
   const [reached, setReached] = useState(mode === "edit" ? last : step);
   const goTo = (next: number) => {
@@ -731,9 +700,9 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
     // Site safety (step 2) completeness is enforced at handoff/submit, not on Next.
     const stepErrors = isReadOnly || step === 2
       ? []
-      : [...validateStep(form, step), ...(step === 4 ? missingFormAnswers(forms, prefilled.formResponses) : [])];
+      : validateStep(form, step);
     setErrors(stepErrors);
-    if (stepErrors.length === 0) goTo(step === 4 && !needsSafety ? last : step + 1);
+    if (stepErrors.length === 0) goTo(step === 3 ? (needsSafety ? 5 : last) : step + 1);
   };
 
   const nameIn = (list: { id: string; name: string }[] | undefined, id: string) => list?.find((row) => row.id === id)?.name;
@@ -795,15 +764,6 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
       ],
     },
     { step: 3, rows: [["Crew", crewNames || notSet]] },
-    {
-      step: 4,
-      rows: forms.length
-        ? forms.map((t) => {
-            const left = missingFormAnswers([t], prefilled.formResponses).length ? "Answers missing" : "Done";
-            return [t.name, left] as [string, string];
-          })
-        : [["Check sheets", "None for this type"]],
-    },
   ];
 
   return (
@@ -815,7 +775,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
             <Button
               label="Back"
               variant="outline"
-              onPress={() => goTo(step === last && !needsSafety ? 4 : step - 1)}
+              onPress={() => goTo(step === 5 || (step === last && !needsSafety) ? 3 : step - 1)}
               style={{ marginRight: "auto" }}
             />
           ) : null}
@@ -1653,25 +1613,6 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
         )
       ) : null}
 
-      {step === 4 && !optionsLoading ? (
-        forms.length === 0 ? (
-          <EmptyState title="No check sheets for this type of work" body="Continue to review and submit." done />
-        ) : (
-          forms.map((template) => (
-            <TemplateFormFill
-              key={template.id}
-              name={template.name}
-              config={template.config!}
-              answers={prefilled.formResponses[template.id] ?? {}}
-              disabled={isReadOnly}
-              signerName={formOptions?.userName ?? ""}
-              fromPermit={fromPermit}
-              onChange={(answers) => setForm({ ...form, formResponses: { ...form.formResponses, [template.id]: answers } })}
-            />
-          ))
-        )
-      ) : null}
-
       {step === last && !optionsLoading ? (
         <>
           {reviewSections.map((section) => (
@@ -1720,7 +1661,7 @@ const STEP_INTRO = [
   "Where the work happens, and when.",
   "The hazards on site and how the crew is protected.",
   "The people doing the work.",
-  "The check sheets for this type of work. Answers the permit already gives are filled in for you.",
+  "",
   "Assigned safety officers sign here. Skip this step if none are assigned.",
   "Check everything, then submit for approval.",
 ];
@@ -1760,6 +1701,7 @@ function StepBar({ step, reached, onPick }: { step: number; reached: number; onP
     <View style={{ gap: tokens.space[2] }}>
       <View style={{ flexDirection: "row", gap: 4 }}>
         {PERMIT_WIZARD_STEPS.map((name, index) => {
+          if (index === 4) return null;
           const current = index === step;
           const done = index < step;
           return (
@@ -1776,7 +1718,7 @@ function StepBar({ step, reached, onPick }: { step: number; reached: number; onP
           );
         })}
       </View>
-      <AppText variant="label" tone="secondary">{`Step ${step + 1} of ${PERMIT_WIZARD_STEPS.length}: ${PERMIT_WIZARD_STEPS[step]}`}</AppText>
+      <AppText variant="label" tone="secondary">{`Step ${PERMIT_WIZARD_STEPS.slice(0, step + 1).filter((_, index) => index !== 4).length} of ${PERMIT_WIZARD_STEPS.length - 1}: ${PERMIT_WIZARD_STEPS[step]}`}</AppText>
     </View>
   );
 }

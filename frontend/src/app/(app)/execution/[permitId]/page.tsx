@@ -50,7 +50,6 @@ import { ProgressFeed } from "@/components/execution/progress-feed";
 import { StatusTimeline } from "@/components/execution/status-timeline";
 import { SuspensionDialog } from "@/components/execution/suspension-dialog";
 import { identityFromPermit, PermitSummary } from "@/components/permit/permit-summary";
-import { PermitFormResponses } from "@/components/permit/permit-form-responses";
 import { DayCycleBadge } from "@/components/multi-day/day-cycle-badge";
 import { MultiDayPolicySummary } from "@/components/multi-day/multi-day-policy-summary";
 import { PermitStatusBadge } from "@/components/permit/permit-status-badge";
@@ -1032,7 +1031,6 @@ export default function PermitExecutionPage() {
         </summary>
         <div className="grid gap-4">
           <PermitSummary form={form} status={permit.status} showHeader={false} identity={identityFromPermit(permit)} />
-          <PermitFormResponses responses={permit.formResponses ?? []} />
         </div>
       </details>
 

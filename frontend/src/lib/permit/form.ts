@@ -1,4 +1,3 @@
-import { requiredForSubmit, type PermitTemplate } from "@/lib/organisation/templates";
 import { hasTimeComponent } from "@/lib/datetime";
 import {
   EMERGENCY_PHONE_MESSAGE,
@@ -11,7 +10,6 @@ import {
 } from "@/lib/validation";
 import type {
   DraftFields,
-  FormAnswer,
   PermitDetail,
   PermitFormState,
   PermitHazardInput,
@@ -441,7 +439,6 @@ export function formToSavePayload(
       .filter((row) => row.name && row.phone),
     viewers: form.viewers.filter((e) => (e.workforceUserId ?? "").trim()),
     safetyOfficers: form.safetyOfficers.filter((e) => (e.workforceUserId ?? "").trim()),
-    formResponses: Object.entries(form.formResponses).map(([templateId, answers]) => ({ templateId, answers })),
     receiverSiteVisited: form.receiverSiteVisited,
     executorSiteVisited: form.executorSiteVisited,
   };
@@ -477,39 +474,11 @@ export function formToSavePayload(
     executors: payload.executors,
     recordedCrew: payload.recordedCrew,
     safetyOfficers: payload.safetyOfficers,
-    formResponses: payload.formResponses,
     executorSiteVisited: payload.executorSiteVisited,
     ...safetyApproval,
   };
 }
 
-/** Published templates linked to the permit's type, permit forms first. */
-export function applicableTemplates(templates: PermitTemplate[], permitTypeId: string): PermitTemplate[] {
-  return templates
-    .filter((t) => t.status === "published" && t.config && (t.appliesToAllTypes || t.permitTypeIds.includes(permitTypeId)))
-    .sort((a, b) => Number(b.config?.kind === "permit") - Number(a.config?.kind === "permit") || a.name.localeCompare(b.name));
-}
-
-export function isAnswered(value: FormAnswer | undefined): boolean {
-  if (value === undefined || value === "") return false;
-  if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === "object") return Boolean(value.name?.trim());
-  return String(value).trim() !== "";
-}
-
-/** Required fields not yet answered on a template, as labels. */
-export function missingRequired(template: PermitTemplate, form: PermitFormState): string[] {
-  const answers = form.formResponses[template.id] ?? {};
-  return (template.config?.sections ?? [])
-    .flatMap((section) => section.fields)
-    .filter((field) => requiredForSubmit(field) && !isAnswered(answers[field.id]))
-    .map((field) => field.label);
-}
-
-/**
- * `templates`: the templates that apply to this permit (see applicableTemplates).
- * `machinery`: active machines; machinery is required when the chosen workstation has any.
- */
 /** The control each editor error belongs to, so its link and its message go to the field itself. */
 export const ERROR_FIELDS: Record<string, string> = {
   "Title is required": "title",
@@ -539,7 +508,6 @@ export const ERROR_FIELDS: Record<string, string> = {
 export function validateStep(
   form: PermitFormState,
   step: number,
-  templates: PermitTemplate[] = [],
   machinery: { workstationId?: string | null }[] = [],
 ): string[] {
   const errors: string[] = [];
@@ -622,15 +590,6 @@ export function validateStep(
   if (step === 3) {
     if (!form.executors.some((executor) => (executor.workforceUserId ?? "").trim())) {
       errors.push("At least one executor is required");
-    }
-  }
-
-  if (step === 4) {
-    for (const template of templates) {
-      const missing = missingRequired(template, form);
-      if (missing.length) {
-        errors.push(`${template.name}: answer ${missing.length === 1 ? `“${missing[0]}”` : `${missing.length} required questions`}`);
-      }
     }
   }
 

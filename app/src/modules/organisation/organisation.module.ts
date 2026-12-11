@@ -12,6 +12,7 @@ import {
 import { FeatureAccessController } from './feature-access.controller';
 import { FeatureAccessService } from './feature-access.service';
 import { OrganisationService } from './organisation.service';
+import { PermitTemplateService } from './permit-template.service';
 
 @Module({
   imports: [LoggingModule],
@@ -25,7 +26,7 @@ import { OrganisationService } from './organisation.service';
     PermitTemplateController,
     NotificationPreferenceController,
   ],
-  providers: [OrganisationService, FeatureAccessService],
+  providers: [OrganisationService, PermitTemplateService, FeatureAccessService],
   exports: [OrganisationService, FeatureAccessService],
 })
 export class OrganisationModule {}

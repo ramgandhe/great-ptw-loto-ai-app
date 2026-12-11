@@ -23,6 +23,7 @@ import { CreateOrganisationDto, UpdateOrganisationDto } from './dto/organisation
 import { CreatePermitTemplateDto, UpdatePermitTemplateDto } from './dto/permit-template.dto';
 import { ORGANISATION_LOGO_MAX_BYTES } from './organisation-logo';
 import { OrganisationService } from './organisation.service';
+import { PermitTemplateService } from './permit-template.service';
 import { UploadedFilePayload } from '../permit/uploaded-file.interface';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
 
@@ -279,36 +280,36 @@ export class ApprovalWorkflowController {
 
 @Controller('permit-templates')
 export class PermitTemplateController {
-  constructor(private readonly organisationService: OrganisationService) {}
+  constructor(private readonly permitTemplates: PermitTemplateService) {}
 
   @Roles(...ORGANISATION_READ_ROLES)
   @Get()
   findAll(@CurrentUser() user: AuthenticatedUser) {
-    return this.organisationService.listTemplates(user);
+    return this.permitTemplates.list(user);
   }
 
   @Roles(...ORGANISATION_READ_ROLES)
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.organisationService.getTemplate(id, user);
+    return this.permitTemplates.get(id, user);
   }
 
   @Roles(...ORGANISATION_WRITE_ROLES)
   @Post()
   create(@Body() dto: CreatePermitTemplateDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.organisationService.createTemplate(dto, user);
+    return this.permitTemplates.create(dto, user);
   }
 
   @Roles(...ORGANISATION_WRITE_ROLES)
-  @Post('import-reference')
-  importReference(@CurrentUser() user: AuthenticatedUser) {
-    return this.organisationService.importReferenceTemplates(user);
+  @Post(':id/publish')
+  publish(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.permitTemplates.publish(id, user);
   }
 
   @Roles(...ORGANISATION_WRITE_ROLES)
-  @Post(':id/duplicate')
-  duplicate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.organisationService.duplicateTemplate(id, user);
+  @Post(':id/deactivate')
+  deactivate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.permitTemplates.deactivate(id, user);
   }
 
   @Roles(...ORGANISATION_WRITE_ROLES)
@@ -318,17 +319,13 @@ export class PermitTemplateController {
     @Body() dto: UpdatePermitTemplateDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.organisationService.updateTemplate(id, dto, user);
+    return this.permitTemplates.update(id, dto, user);
   }
 
   @Roles(...ORGANISATION_WRITE_ROLES)
   @Delete(':id')
-  remove(
-    @Param('id', ParseUUIDPipe) id: string,
-    @ForceQuery() force: boolean,
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
-    return this.organisationService.archiveTemplate(id, user, force);
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.permitTemplates.remove(id, user);
   }
 }
 

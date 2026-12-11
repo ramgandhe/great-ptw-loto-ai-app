@@ -28,7 +28,7 @@ const SITE_LINKS: HubLink[] = [
 
 const CATALOGUE_LINKS: HubLink[] = [
   { href: "/organisation/permit-types", label: "Permit types", description: "Types, fields and colours", icon: Tags },
-  { href: "/organisation/templates", label: "Permit templates", description: "Pre-filled starting points", icon: FileStack },
+  { href: "/organisation/templates", label: "Permit templates", description: "Saved setups for a type of work", icon: FileStack },
   { href: "/organisation/hazards", label: "Hazards", description: "Categories, risks, consequences and controls", icon: DOMAIN_ICONS.hazard },
   { href: "/organisation/ppe", label: "PPE", description: "Protective equipment requirements", icon: DOMAIN_ICONS.ppe },
   { href: "/lototo/procedures", label: "LOTOTO procedures", description: "Reusable methods for an asset or a work location", icon: ListChecks },

@@ -12,13 +12,23 @@ import {
   rejectPermit,
 } from "@/lib/approval/api";
 import type { ApprovalReview } from "@/lib/approval/types";
+import { getProfile } from "@/lib/auth/api";
 import { permitDetailToForm } from "@/lib/permit/form";
-import { stageAnswersLeft, stageAnswersPayload, type StageAnswerEdits } from "@/lib/permit/forms";
-import { StageAnswers, useSignerName } from "@/components/permit/stage-answers";
 import { useOrgNames } from "@/lib/permit/names";
 import { useTheme } from "@/providers/theme-provider";
 
 type ActionMode = "approve" | "reject" | "defer" | null;
+
+function useSignerName(): string {
+  const [name, setName] = useState("");
+  useEffect(() => {
+    getProfile().then(
+      (profile) => setName([profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.username),
+      () => undefined,
+    );
+  }, []);
+  return name;
+}
 
 export default function PermitApprovalReviewScreen() {
   const { tokens } = useTheme();
@@ -30,7 +40,6 @@ export default function PermitApprovalReviewScreen() {
   const [actionMode, setActionMode] = useState<ActionMode>(null);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [stageEdits, setStageEdits] = useState<StageAnswerEdits>({});
   const [approverSignedName, setApproverSignedName] = useState<string | null>(null);
   const [dailyRevalidationRequired, setDailyRevalidationRequired] = useState(true);
   const [emergencyOverrideAllowed, setEmergencyOverrideAllowed] = useState(true);
@@ -91,7 +100,7 @@ export default function PermitApprovalReviewScreen() {
         updated = await approvePermit(
           id,
           comment,
-          review ? stageAnswersPayload(stageEdits, review.permit.draftRevision) : undefined,
+          undefined,
           approvalName.trim(),
           review?.multiDay?.isMultiDay
             ? { dailyRevalidationRequired, emergencyOverrideAllowed }
@@ -106,7 +115,6 @@ export default function PermitApprovalReviewScreen() {
       setReview(updated);
       setActionMode(null);
       setComment("");
-      setStageEdits({});
 
       if (mode !== "approve" || updated.permit.status !== "pending_approval") {
         router.replace("/approvals");
@@ -137,7 +145,6 @@ export default function PermitApprovalReviewScreen() {
     { mode: "reject" as const, label: "Reject", color: c.danger },
   ];
   const chosen = DECISIONS.find((d) => d.mode === actionMode);
-  const signaturesLeft = stageAnswersLeft(review.permit.formResponses ?? [], "approval", stageEdits);
 
   return (
     <Screen
@@ -220,15 +227,6 @@ export default function PermitApprovalReviewScreen() {
             {actionMode === "approve" ? (
               <>
                 <TextField label="Typed name" value={approvalName} onChangeText={setApproverSignedName} />
-                <StageAnswers
-                  responses={review.permit.formResponses ?? []}
-                  stage="approval"
-                  edits={stageEdits}
-                  onChange={setStageEdits}
-                  signerName={signerName}
-                  disabled={submitting}
-                />
-                {signaturesLeft > 0 ? <AppText variant="caption" tone="warning" weight="semibold">{`${signaturesLeft} left to sign. The final approval needs them.`}</AppText> : null}
                 {review.multiDay?.isMultiDay ? (
                   <View style={{ gap: tokens.space[2] }}>
                     <AppText variant="caption" weight="semibold">Multi-day controls</AppText>

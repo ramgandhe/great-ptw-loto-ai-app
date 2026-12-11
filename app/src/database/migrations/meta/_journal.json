@@ -981,6 +981,20 @@
       "when": 1799400000000,
       "tag": "0136_drop_pending_operator",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1799500000000,
+      "tag": "0137_permit_template_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1799600000000,
+      "tag": "0138_permit_template_configuration",
+      "breakpoints": true
     }
   ]
 }

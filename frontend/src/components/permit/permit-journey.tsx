@@ -12,8 +12,7 @@ import type { ApprovalReview } from "@/lib/approval/types";
 import { formatApproverRoleLabel } from "@/lib/approval/labels";
 import { getPermitAudit, getPermitHistory } from "@/lib/closure/api";
 import type { AuditLogEntry, PermitHistoryEntry } from "@/lib/closure/types";
-import { permitTemplatesApi, type PermitTemplate } from "@/lib/organisation/templates";
-import { applicableTemplates, getWizardStepOwner, needsSafetyApproval, PERMIT_WIZARD_STEPS, permitDetailToForm, validateStep } from "@/lib/permit/form";
+import { getWizardStepOwner, needsSafetyApproval, PERMIT_WIZARD_STEPS, permitDetailToForm, validateStep } from "@/lib/permit/form";
 import { buildJourney, EDGES, formatDuration, NODE_BY_ID, stageTitle, type Journey } from "@/lib/permit/process";
 import { loadLookups, nameOf, placeOf, type Lookups } from "@/lib/lookups";
 import { formatDateTime, formatRelative, formatWindow } from "@/lib/format";
@@ -116,15 +115,14 @@ function waitingOn(detail: PermitDetail, review: ApprovalReview | null, journey:
 const check = (ok: boolean, done: string, todo: string): Check => ({ ok, label: ok ? done : todo });
 
 /** What stops the permit moving on right now. */
-function checksFor(detail: PermitDetail, templates: PermitTemplate[]): Check[] {
+function checksFor(detail: PermitDetail): Check[] {
   const { permit } = detail;
   const form = permitDetailToForm(detail);
   if (["draft", "deferred", "rejected"].includes(permit.status)) {
-    const applicable = applicableTemplates(templates, permit.permitTypeId);
     return PERMIT_WIZARD_STEPS.slice(0, 6).flatMap((step, index): Check[] => {
       if (index === 4) return [];
       if (index === 5 && !needsSafetyApproval(form)) return [];
-      const errors = validateStep(form, index, applicable);
+      const errors = validateStep(form, index);
       const owner = getWizardStepOwner(index);
       const who =
         owner === "permit-operator"
@@ -143,11 +141,6 @@ function checksFor(detail: PermitDetail, templates: PermitTemplate[]): Check[] {
     checks.push(check(detail.executors.some((e) => e.isPrimary), "Primary executor set", "No primary executor set"));
     if (permit.lototoRequired) checks.push(check(detail.lototo.length > 0, "LOTOTO procedure linked", "LOTOTO required but no procedure linked"));
     if (permit.gasTestingRequired) checks.push(check(detail.gasTesting.length > 0, "Gas tests chosen", "Gas testing required but no tests chosen"));
-    const noAnswers = (permit.formResponses ?? []).reduce(
-      (n, r) => n + r.config.sections.flatMap((s) => s.fields).filter((f) => f.type === "check" && r.answers[f.id] === "no").length,
-      0,
-    );
-    checks.push({ ok: noAnswers === 0, label: noAnswers ? `${noAnswers} check sheet answer${noAnswers === 1 ? "" : "s"} marked No` : "No check sheet answers marked No" });
   }
   if (permit.plannedEndAt && ["approved", "active", "suspended"].includes(permit.status)) {
     const late = new Date(permit.plannedEndAt).getTime() < Date.now();
@@ -166,7 +159,6 @@ export function PermitJourney({ id, part = "all" }: { id: string; part?: "all" |
   const [review, setReview] = useState<ApprovalReview | null>(null);
   const [history, setHistory] = useState<PermitHistoryEntry[] | null>(null);
   const [audit, setAudit] = useState<AuditLogEntry[] | null>(null);
-  const [templates, setTemplates] = useState<PermitTemplate[]>([]);
   const [lookups, setLookups] = useState<Lookups | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -190,7 +182,6 @@ export function PermitJourney({ id, part = "all" }: { id: string; part?: "all" |
       });
     getApprovalReview(id).then(setReview, () => setReview(null));
     getPermitAudit(id).then(setAudit, () => setAudit(null));
-    permitTemplatesApi.list().then(setTemplates, () => setTemplates([]));
     loadLookups().then(setLookups, () => undefined);
   }, [id, attempt]);
 
@@ -208,7 +199,7 @@ export function PermitJourney({ id, part = "all" }: { id: string; part?: "all" |
   const { permit } = detail;
   const person = (pid?: string | null) => nameOf(lookups?.people, pid);
   const waiting = waitingOn(detail, review, journey, person);
-  const checks = checksFor(detail, templates);
+  const checks = checksFor(detail);
   const open = checks.filter((c) => !c.ok);
   const node = NODE_BY_ID.get(permit.status);
   const nextAction = items.find((item) => item.permit?.id === permit.id);
@@ -238,7 +229,6 @@ export function PermitJourney({ id, part = "all" }: { id: string; part?: "all" |
     ["Hazards and PPE", `${detail.hazards.length} hazard${detail.hazards.length === 1 ? "" : "s"}, ${detail.ppe.length} PPE item${detail.ppe.length === 1 ? "" : "s"}`],
     ["Isolation (LOTOTO)", permit.lototoRequired ? `Required, ${detail.lototo.length} procedure${detail.lototo.length === 1 ? "" : "s"} linked` : "Not required"],
     ["Gas testing", permit.gasTestingRequired ? `Required, ${detail.gasTesting.length} test${detail.gasTesting.length === 1 ? "" : "s"}` : "Not required"],
-    ["Forms and check sheets", (permit.formResponses ?? []).map((r) => r.name).join(", ") || "None filled in"],
     ["Attachments", String(detail.attachments.length)],
   ];
 
@@ -433,7 +423,7 @@ export function PermitJourney({ id, part = "all" }: { id: string; part?: "all" |
             </dl>
             <p className="border-t border-border px-5 py-2.5 text-sm">
               <Link href={`/permits/${permit.id}?tab=preparation`} className="text-primary hover:underline">
-                Full permit, forms and answers
+                Full permit
               </Link>
             </p>
           </section>

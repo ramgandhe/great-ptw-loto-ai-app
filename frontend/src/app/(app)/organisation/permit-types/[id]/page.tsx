@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AdminPage, AdminPageHeader } from "@/components/layout/admin-page-header";
 import { OrgStatusBadge, stateOf } from "@/components/organisation/org-status-badge";
@@ -11,24 +10,22 @@ import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
 import { deleteWithAssignmentConfirm } from "@/lib/confirm-delete";
 import { masterDataApi, type MasterDataRecord } from "@/lib/master-data/api";
-import { permitTemplatesApi, templatesForPermitType, type PermitTemplate } from "@/lib/organisation/templates";
 
 export default function PermitTypeViewPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const id = params.id;
   const [permitType, setPermitType] = useState<MasterDataRecord | null>(null);
-  const [templates, setTemplates] = useState<PermitTemplate[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([masterDataApi.permitTypes(), permitTemplatesApi.list().catch(() => [] as PermitTemplate[])])
-      .then(([types, templateRows]) => {
+    masterDataApi
+      .permitTypes()
+      .then((types) => {
         if (cancelled) return;
-        setTemplates(templateRows);
         const item = types.find((row) => row.id === id) ?? null;
         setPermitType(item);
         if (!item) setError("This permit type was not found");
@@ -78,7 +75,6 @@ export default function PermitTypeViewPage() {
     }
   }
 
-  const linked = permitType ? templatesForPermitType(templates, permitType.id) : [];
   const active = permitType ? permitType.isActive !== false : false;
 
   return (
@@ -132,26 +128,6 @@ export default function PermitTypeViewPage() {
             <div className="sm:col-span-2">
               <dt className="text-muted-foreground">Description</dt>
               <dd className="mt-1 whitespace-pre-wrap">{permitType.description?.trim() || "None"}</dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="text-muted-foreground">Templates</dt>
-              <dd className="mt-1">
-                {linked.length === 0 ? (
-                  "None linked"
-                ) : (
-                  <span className="flex flex-wrap gap-1">
-                    {linked.map((template) => (
-                      <Link
-                        key={template.id}
-                        href={`/organisation/templates/${template.id}`}
-                        className="rounded-full bg-muted px-2 py-0.5 text-xs hover:underline"
-                      >
-                        {template.name}
-                      </Link>
-                    ))}
-                  </span>
-                )}
-              </dd>
             </div>
           </dl>
           <div className="mt-4 flex flex-wrap gap-2">

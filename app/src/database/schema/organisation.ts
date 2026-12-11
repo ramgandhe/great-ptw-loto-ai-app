@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -186,26 +187,131 @@ export const approvalWorkflows = pgTable(
   ],
 );
 
+/** A saved permit setup. draft is not offered, published is, inactive stays listed until published again. */
 export const permitTemplates = pgTable(
   'permit_templates',
   {
     ...auditColumns,
     tenantId: uuid('tenant_id').notNull(),
     name: varchar('name', { length: 255 }).notNull(),
-    code: varchar('code', { length: 64 }),
+    code: varchar('code', { length: 64 }).notNull(),
     description: text('description'),
     status: varchar('status', { length: 32 }).notNull().default('draft'),
-    /** Form definition: see TemplateConfig in modules/organisation/permit-template-library.ts. */
-    config: jsonb('config').$type<Record<string, unknown>>(),
-    /** Permit types this template applies to; ignored when appliesToAllTypes is set. */
-    permitTypeIds: uuid('permit_type_ids').array().notNull().default(sql`'{}'::uuid[]`),
-    /** Applies to every permit type, including types added later. */
-    appliesToAllTypes: boolean('applies_to_all_types').notNull().default(false),
+    permitTypeId: uuid('permit_type_id'),
+    workLocationId: uuid('work_location_id'),
+    assetId: uuid('asset_id'),
+    /** Keycloak user id of the one optional operator. Not a tenant_users primary key. */
+    operatorUserId: varchar('operator_user_id', { length: 128 }),
   },
   (table) => [
     uniqueIndex('permit_templates_tenant_code_unique').on(table.tenantId, table.code),
     index('permit_templates_tenant_id_idx').on(table.tenantId),
+    index('permit_templates_permit_type_id_idx').on(table.permitTypeId),
   ],
+);
+
+export const permitTemplateHazards = pgTable(
+  'permit_template_hazards',
+  {
+    ...auditColumns,
+    templateId: uuid('template_id').notNull(),
+    hazardId: uuid('hazard_id'),
+    customKey: uuid('custom_key'),
+    customName: varchar('custom_name', { length: 255 }),
+    customDescription: text('custom_description'),
+    extraConsequences: jsonb('extra_consequences').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    extraRisks: jsonb('extra_risks').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    extraControls: jsonb('extra_controls').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    omittedConsequences: jsonb('omitted_consequences').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    omittedRisks: jsonb('omitted_risks').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    omittedControls: jsonb('omitted_controls').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('permit_template_hazards_unique').on(table.templateId, table.hazardId).where(sql`${table.hazardId} is not null`),
+    uniqueIndex('permit_template_hazards_custom_key_unique').on(table.templateId, table.customKey).where(sql`${table.customKey} is not null`),
+    index('permit_template_hazards_template_id_idx').on(table.templateId),
+  ],
+);
+
+export const permitTemplatePpe = pgTable(
+  'permit_template_ppe',
+  {
+    ...auditColumns,
+    templateId: uuid('template_id').notNull(),
+    ppeId: uuid('ppe_id').notNull(),
+    quantity: integer('quantity').notNull().default(1),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('permit_template_ppe_unique').on(table.templateId, table.ppeId),
+    index('permit_template_ppe_template_id_idx').on(table.templateId),
+  ],
+);
+
+export const permitTemplateLototo = pgTable(
+  'permit_template_lototo',
+  {
+    ...auditColumns,
+    templateId: uuid('template_id').notNull(),
+    procedureId: uuid('procedure_id').notNull(),
+    /** A live isolation to share. Empty means a new isolation when a permit uses this template. */
+    certificateId: uuid('certificate_id'),
+    isolationTitle: varchar('isolation_title', { length: 255 }),
+    crewUserIds: jsonb('crew_user_ids').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('permit_template_lototo_unique').on(table.templateId, table.procedureId),
+    index('permit_template_lototo_template_id_idx').on(table.templateId),
+  ],
+);
+
+export const permitTemplateGasTests = pgTable(
+  'permit_template_gas_tests',
+  {
+    ...auditColumns,
+    templateId: uuid('template_id').notNull(),
+    catalogueId: uuid('catalogue_id'),
+    parameter: varchar('parameter', { length: 255 }),
+    unit: varchar('unit', { length: 32 }),
+    minimum: doublePrecision('minimum'),
+    maximum: doublePrecision('maximum'),
+    removedReason: text('removed_reason'),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('permit_template_gas_tests_unique').on(table.templateId, table.catalogueId).where(sql`${table.catalogueId} is not null`),
+    index('permit_template_gas_tests_template_id_idx').on(table.templateId),
+  ],
+);
+
+export const permitTemplateSafetyOfficers = pgTable(
+  'permit_template_safety_officers',
+  {
+    ...auditColumns,
+    templateId: uuid('template_id').notNull(),
+    userId: varchar('user_id', { length: 128 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('permit_template_safety_officers_unique').on(table.templateId, table.userId),
+    index('permit_template_safety_officers_template_id_idx').on(table.templateId),
+  ],
+);
+
+/** A crew member: an existing user, or a name and phone with no account. */
+export const permitTemplateCrew = pgTable(
+  'permit_template_crew',
+  {
+    ...auditColumns,
+    templateId: uuid('template_id').notNull(),
+    userId: varchar('user_id', { length: 128 }),
+    name: varchar('name', { length: 255 }),
+    phone: varchar('phone', { length: 32 }),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [index('permit_template_crew_template_id_idx').on(table.templateId)],
 );
 
 export const notificationPreferences = pgTable(

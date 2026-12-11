@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { isForeignKeyViolation, throwInUse } from '../../common/http/in-use';
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, ne } from 'drizzle-orm';
 import { requireTenant } from '../../common/helpers/tenant-context';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { DATABASE_CONNECTION, Database } from '../../database/database.module';
@@ -11,8 +11,6 @@ import {
   notificationPreferences,
   organisations,
   industries,
-  permitTemplates,
-  permitTypes,
   plants,
 } from '../../database/schema';
 import { StorageService } from '../../infrastructure/storage/storage.service';
@@ -27,17 +25,12 @@ import {
 import { optionalUuid } from '../../common/helpers/optional-uuid';
 import { CreateOrgEntityDto, UpdateOrgEntityDto } from './dto/org-entity.dto';
 import { CreateOrganisationDto, UpdateOrganisationDto } from './dto/organisation.dto';
-import { CreatePermitTemplateDto, UpdatePermitTemplateDto } from './dto/permit-template.dto';
-import { ensureReferenceTemplates } from './ensure-reference-templates';
-
-type PermitTemplateRow = typeof permitTemplates.$inferSelect;
 
 type OrgStatusTable =
   | typeof plants
   | typeof departments
   | typeof locations
-  | typeof approvalWorkflows
-  | typeof permitTemplates;
+  | typeof approvalWorkflows;
 
 function normalizeCutoff(value: string): string {
   const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
@@ -421,128 +414,6 @@ export class OrganisationService {
       throw new ConflictException('Activate another workflow before archiving the current one');
     }
     return this.archiveEntity(approvalWorkflows, 'approval_workflow', id, user, force);
-  }
-
-  async listTemplates(user: AuthenticatedUser) {
-    return (await this.listActive(permitTemplates, user)) as PermitTemplateRow[];
-  }
-
-  async getTemplate(id: string, user: AuthenticatedUser) {
-    return (await this.getActive(permitTemplates, id, user)) as PermitTemplateRow;
-  }
-
-  async createTemplate(dto: CreatePermitTemplateDto, user: AuthenticatedUser) {
-    const tenantId = requireTenant(user);
-    return this.createEntity(permitTemplates, 'permit_template', user, {
-      name: dto.name.trim(),
-      code: dto.code?.trim() || null,
-      description: dto.description,
-      status: 'draft',
-      permitTypeIds: dto.appliesToAllTypes ? [] : ((await this.tenantPermitTypeIds(dto.permitTypeIds, tenantId)) ?? []),
-      appliesToAllTypes: dto.appliesToAllTypes ?? false,
-      config: dto.config ?? { kind: 'check-sheet', sections: [] },
-    });
-  }
-
-  async updateTemplate(id: string, dto: UpdatePermitTemplateDto, user: AuthenticatedUser) {
-    const tenantId = requireTenant(user);
-    // An "all types" template keeps no per-type links; they would be stale the moment a type is added.
-    const permitTypeIds = dto.appliesToAllTypes ? [] : await this.tenantPermitTypeIds(dto.permitTypeIds, tenantId);
-    let row: PermitTemplateRow | undefined;
-    try {
-      [row] = await this.db
-        .update(permitTemplates)
-        .set({
-          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-          ...(dto.code !== undefined ? { code: dto.code.trim() || null } : {}),
-          ...(dto.description !== undefined ? { description: dto.description } : {}),
-          ...(dto.status !== undefined ? { status: dto.status } : {}),
-          ...(permitTypeIds !== undefined ? { permitTypeIds } : {}),
-          ...(dto.appliesToAllTypes !== undefined ? { appliesToAllTypes: dto.appliesToAllTypes } : {}),
-          ...(dto.config !== undefined ? { config: { ...dto.config } } : {}),
-          updatedBy: user.id,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(permitTemplates.id, id),
-            eq(permitTemplates.tenantId, tenantId),
-            ne(permitTemplates.status, 'archived'),
-          ),
-        )
-        .returning();
-    } catch (error) {
-      if (error instanceof Error && error.message.includes('unique')) {
-        throw new ConflictException('Duplicate code within tenant');
-      }
-      throw error;
-    }
-    if (!row) {
-      throw new NotFoundException('Record not found');
-    }
-    await this.audit('permit_template.updated', 'permit_template', id, user, tenantId);
-    return row;
-  }
-
-  /** Copies a template as a new draft, so a variant can be edited without touching the original. */
-  async duplicateTemplate(id: string, user: AuthenticatedUser) {
-    const tenantId = requireTenant(user);
-    const source = await this.getTemplate(id, user);
-    const taken = new Set(
-      (
-        await this.db
-          .select({ code: permitTemplates.code })
-          .from(permitTemplates)
-          .where(eq(permitTemplates.tenantId, tenantId))
-      ).map((row) => row.code),
-    );
-    let code: string | null = null;
-    if (source.code) {
-      for (let n = 1; code === null || taken.has(code); n++) {
-        code = `${source.code}-COPY${n > 1 ? `-${n}` : ''}`.slice(0, 64);
-      }
-    }
-    return this.createEntity(permitTemplates, 'permit_template', user, {
-      name: `${source.name} (copy)`.slice(0, 255),
-      code,
-      description: source.description,
-      status: 'draft',
-      permitTypeIds: source.permitTypeIds,
-      appliesToAllTypes: source.appliesToAllTypes,
-      config: source.config,
-    });
-  }
-
-  /**
-   * Adds the reference permit and check sheet templates this tenant does not have yet (matched by code).
-   * A deleted (archived) one is restored: the code stays taken, and the list no longer shows it.
-   */
-  async importReferenceTemplates(user: AuthenticatedUser) {
-    const tenantId = requireTenant(user);
-    const result = await ensureReferenceTemplates(this.db, tenantId, user.id);
-    if (result.created + result.relinked > 0) {
-      await this.audit('permit_template.reference-imported', 'permit_template', tenantId, user, tenantId);
-    }
-    return result;
-  }
-
-  /** Validates that the permit types belong to this tenant; undefined means "leave unchanged". */
-  private async tenantPermitTypeIds(ids: string[] | undefined, tenantId: string) {
-    if (ids === undefined) return undefined;
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) return [];
-    const rows = await this.db
-      .select({ id: permitTypes.id })
-      .from(permitTypes)
-      .where(and(eq(permitTypes.tenantId, tenantId), inArray(permitTypes.id, unique)));
-    if (rows.length !== unique.length) {
-      throw new BadRequestException('One or more permit types were not found');
-    }
-    return unique;
-  }
-
-  archiveTemplate(id: string, user: AuthenticatedUser, force = false) {
-    return this.archiveEntity(permitTemplates, 'permit_template', id, user, force);
   }
 
   listNotificationPreferences(user: AuthenticatedUser) {

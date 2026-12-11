@@ -67,9 +67,8 @@ export const NODES: ProcessNode[] = [
       "Hazards and PPE for the job",
       "Isolations (LOTOTO) and gas tests when the type needs them",
       "At least one executor, one marked primary",
-      "Every required answer on the linked forms and check sheets",
     ],
-    records: ["Draft autosaves", "Form and check sheet answers", "Attachments"],
+    records: ["Draft autosaves", "Attachments"],
     screen: (id) => `/permits/${id}/edit`,
   },
   {
@@ -108,9 +107,8 @@ export const NODES: ProcessNode[] = [
     meaning: "Waiting for approval. Each workflow stage decides in order; parallel stages need their quorum.",
     owner: "The approver for the active stage, or their delegate",
     needs: [
-      "Review the job, hazards, controls and filled forms",
+      "Review the job, hazards and controls",
       "A comment when the stage requires one",
-      "Any 'No' answers on the check sheets explained",
     ],
     records: ["Decision per stage, with comment", "Who decided, and on whose behalf", "Stage deadlines (SLA)"],
     screen: (id) => workspaceHref(id, "review"),
@@ -254,7 +252,7 @@ export type ProcessEdge = {
 };
 
 export const EDGES: ProcessEdge[] = [
-  { id: "submit", labelT: 0.3, from: "draft", to: "pending_approval", label: "Submit", actor: "Permit receiver", actions: ["submitted"], when: "Required forms answered", tone: "forward" },
+  { id: "submit", labelT: 0.3, from: "draft", to: "pending_approval", label: "Submit", actor: "Permit receiver", actions: ["submitted"], when: "Required fields filled", tone: "forward" },
   { id: "resubmit-deferred", labelT: 0.3, from: "deferred", to: "pending_approval", label: "Resubmit", actor: "Permit receiver", actions: ["resubmitted"], tone: "forward", bend: -40 },
   { id: "resubmit-rejected", labelT: 0.3, from: "rejected", to: "pending_approval", label: "Resubmit", actor: "Permit receiver", actions: ["resubmitted"], tone: "forward", bend: -40 },
   { id: "stage", from: "pending_approval", to: "pending_approval", label: "Next stage", actor: "Stage approver", actions: ["stage_advanced"], when: "More stages remain", tone: "forward" },

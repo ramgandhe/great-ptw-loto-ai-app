@@ -23,7 +23,6 @@ import {
   VerificationChecklistPanel,
 } from "@/components/closure/verification-checklist";
 import { ProgressFeed } from "@/components/execution/progress-feed";
-import { StageAnswers, stageAnswersLeft, stageAnswersPayload, type StageAnswerEdits } from "@/components/permit/stage-answers";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { openPresignedDownload } from "@/lib/download";
@@ -39,9 +38,7 @@ export default function PermitClosurePage() {
   const permitId = usePermitPageId("permitId");
   const embedded = useInPermitWorkspace();
   const router = useRouter();
-  const { roles, profile } = useAuthProfile();
-  const signerName = [profile?.firstName, profile?.lastName].filter(Boolean).join(" ") || profile?.displayName || "";
-  const [stageEdits, setStageEdits] = useState<StageAnswerEdits>({});
+  const { roles } = useAuthProfile();
   const [detail, setDetail] = useState<PermitDetail | null>(null);
   const [verification, setVerification] = useState<PermitVerification | null>(null);
   const [history, setHistory] = useState<PermitHistoryEntry[]>([]);
@@ -137,12 +134,9 @@ export default function PermitClosurePage() {
       const result = await verifyPermit(permitId, {
         checklist,
         comment: comment.trim(),
-        stageAnswers: stageAnswersPayload(stageEdits, detail!.permit.draftRevision),
       });
       setVerification(result.verification);
-      // Reload so the permit carries the signed answers and its new revision.
       setDetail(await getPermit(permitId));
-      setStageEdits({});
       toast("Permit verified");
     } catch (err) {
       if (isRevisionConflict(err)) {
@@ -170,7 +164,6 @@ export default function PermitClosurePage() {
       await closePermit(permitId, {
         comment: closureComment.trim(),
         checklist: closeChecklist,
-        stageAnswers: stageAnswersPayload(stageEdits, detail!.permit.draftRevision),
       });
       setCloseOpen(false);
       toast("Permit closed");
@@ -257,17 +250,6 @@ export default function PermitClosurePage() {
   const canVerify = detail.permit.status === "execution_completed" && !restorationPending && hasAnyRole(roles, ["permit-receiver", "tenant-owner", "tenant-admin", "platform-admin"]);
   const canSendBackToExecutor = detail.permit.status === "execution_completed" && hasAnyRole(roles, ["permit-receiver", "tenant-owner", "tenant-admin", "platform-admin"]);
   const canClose = Boolean(verification) && detail.permit.status === "pending_closure" && hasAnyRole(roles, ["permit-approver", "tenant-owner", "tenant-admin", "platform-admin"]);
-  const stageLeft = stageAnswersLeft(detail.permit.formResponses ?? [], "closure", stageEdits);
-  const stageFields = (
-    <StageAnswers
-      responses={detail.permit.formResponses ?? []}
-      stage="closure"
-      edits={stageEdits}
-      onChange={setStageEdits}
-      signerName={signerName}
-      disabled={isSubmitting}
-    />
-  );
   const canSendBackToIssuer = detail.permit.status === "pending_closure" && hasAnyRole(roles, ["permit-approver", "tenant-owner", "tenant-admin", "platform-admin"]);
 
   return (
@@ -377,7 +359,6 @@ export default function PermitClosurePage() {
             hasExistingEvidence={(evidence?.length ?? 0) > 0}
             onChange={setChecklist}
           />
-          {stageFields}
           <textarea
             value={comment}
             disabled={isSubmitting}
@@ -445,9 +426,7 @@ export default function PermitClosurePage() {
             hasExistingEvidence={(evidence?.length ?? 0) > 0}
             onChange={setCloseChecklist}
           />
-          {stageFields}
-          {stageLeft ? <p className="text-sm text-muted-foreground">{stageLeft} left to sign before closing.</p> : null}
-          <Button onClick={() => setCloseOpen(true)} disabled={isSubmitting || !isChecklistComplete(closeChecklist) || stageLeft > 0}>
+          <Button onClick={() => setCloseOpen(true)} disabled={isSubmitting || !isChecklistComplete(closeChecklist)}>
             Close permit
           </Button>
         </section>

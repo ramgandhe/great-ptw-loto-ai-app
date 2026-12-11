@@ -5,7 +5,6 @@ import Link from "next/link";
 import { FileDown, Plus } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { masterDataApi, type MasterDataRecord } from "@/lib/master-data/api";
-import { permitTemplatesApi, templatesForPermitType, type PermitTemplate } from "@/lib/organisation/templates";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { OrgStatusBadge, stateOf } from "@/components/organisation/org-status-badge";
 import { toast } from "@/components/ui/toast";
@@ -13,7 +12,6 @@ import { AdminPage, AdminPageHeader } from "@/components/layout/admin-page-heade
 
 export default function PermitTypesPage() {
   const [items, setItems] = useState<MasterDataRecord[]>([]);
-  const [templates, setTemplates] = useState<PermitTemplate[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
@@ -27,7 +25,6 @@ export default function PermitTypesPage() {
 
   useEffect(() => {
     load().finally(() => setLoading(false));
-    permitTemplatesApi.list().then(setTemplates).catch(() => setTemplates([]));
   }, []);
 
   async function handleImportDefaults() {
@@ -91,7 +88,6 @@ export default function PermitTypesPage() {
               <tr className="border-b border-border">
                 <th className="px-4 py-2.5 font-medium">Name</th>
                 <th className="px-4 py-2.5 font-medium">Code</th>
-                <th className="px-4 py-2.5 font-medium">Templates</th>
                 <th className="px-4 py-2.5 font-medium">Status</th>
                 <th className="px-4 py-2.5 text-right font-medium">
                   <span className="sr-only">Actions</span>
@@ -99,9 +95,7 @@ export default function PermitTypesPage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => {
-                const linked = templatesForPermitType(templates, item.id);
-                return (
+              {items.map((item) => (
                   <tr key={item.id} className="border-t border-border first:border-t-0">
                     <td className="px-4 py-3 font-medium">
                       <span className="inline-flex items-center gap-2">
@@ -115,23 +109,6 @@ export default function PermitTypesPage() {
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{item.code ?? ""}</td>
                     <td className="px-4 py-3">
-                      {linked.length === 0 ? (
-                        <span className="text-xs text-muted-foreground">None linked</span>
-                      ) : (
-                        <span className="flex flex-wrap gap-1">
-                          {linked.map((template) => (
-                            <Link
-                              key={template.id}
-                              href={`/organisation/templates/${template.id}`}
-                              className="rounded-full bg-muted px-2 py-0.5 text-xs hover:underline"
-                            >
-                              {template.name}
-                            </Link>
-                          ))}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
                       <OrgStatusBadge status={stateOf(item)} />
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -140,8 +117,7 @@ export default function PermitTypesPage() {
                       </Link>
                     </td>
                   </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         </div>

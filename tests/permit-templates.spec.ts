@@ -1,161 +1,100 @@
 import 'reflect-metadata';
 import { randomUUID } from 'crypto';
-import { plainToInstance } from 'class-transformer';
-import { validate } from 'class-validator';
+import { BadRequestException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
+import { AuthenticatedUser } from '../app/src/common/interfaces/authenticated-user.interface';
 import * as schema from '../app/src/database/schema';
 import { AuditService } from '../app/src/modules/logging/audit.service';
-import { UpdatePermitTemplateDto } from '../app/src/modules/organisation/dto/permit-template.dto';
-import { OrganisationService } from '../app/src/modules/organisation/organisation.service';
-import { REFERENCE_TEMPLATES } from '../app/src/modules/organisation/permit-template-library';
-import { testDatabaseUrl } from './helpers/db';
+import { PermitTemplateService } from '../app/src/modules/organisation/permit-template.service';
+import { migrationsFolder, testDatabaseUrl } from './helpers/db';
 
-describe('Permit template reference library', () => {
-  it('has unique codes and unique field ids within each template', () => {
-    expect(new Set(REFERENCE_TEMPLATES.map((t) => t.code)).size).toBe(REFERENCE_TEMPLATES.length);
-    for (const template of REFERENCE_TEMPLATES) {
-      const ids = template.config.sections.flatMap((s) => s.fields.map((f) => f.id));
-      expect(new Set(ids).size).toBe(ids.length);
-    }
-  });
-
-  it('passes the same validation as an edited template', async () => {
-    for (const template of REFERENCE_TEMPLATES) {
-      const errors = await validate(plainToInstance(UpdatePermitTemplateDto, { config: template.config }));
-      expect(errors).toEqual([]);
-    }
-  });
-
-  it('rejects unknown field types', async () => {
-    const errors = await validate(
-      plainToInstance(UpdatePermitTemplateDto, {
-        config: { kind: 'check-sheet', sections: [{ id: 's', title: 'S', fields: [{ id: 'f', label: 'F', type: 'photo' }] }] },
-      }),
-    );
-    expect(errors.map((e) => e.property)).toEqual(['config']);
-  });
-
-  it('rejects an unknown required-at stage', async () => {
-    const errors = await validate(
-      plainToInstance(UpdatePermitTemplateDto, {
-        config: {
-          kind: 'permit',
-          sections: [{ id: 's', title: 'S', fields: [{ id: 'f', label: 'F', type: 'signature', required: true, requiredAt: 'execution' }] }],
-        },
-      }),
-    );
-    expect(errors.map((e) => e.property)).toEqual(['config']);
-  });
-});
-
-describe('Permit templates against the database', () => {
+describe('Permit template setup', () => {
   let pool: Pool;
+  let db: ReturnType<typeof drizzle<typeof schema>>;
   let canConnect = false;
+  let service: PermitTemplateService;
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: testDatabaseUrl });
-    canConnect = await pool.query('SELECT 1').then(() => true, () => false);
+    db = drizzle(pool, { schema });
+    try {
+      await pool.query('SELECT 1');
+      canConnect = true;
+    } catch {
+      canConnect = false;
+    }
+    if (canConnect) await migrate(db, { migrationsFolder });
+    if (!canConnect) return;
+    service = new PermitTemplateService(db as never, { log: jest.fn().mockResolvedValue(undefined) } as unknown as AuditService);
   });
 
   afterAll(async () => {
     await pool.end();
   });
 
-  it('imports the reference set once, links types, duplicates and edits forms', async () => {
+  it('saves a draft with only a name, and publishes only when the required set is filled', async () => {
     if (!canConnect) return;
-    const db = drizzle(pool, { schema });
-    const service = new OrganisationService(db as never, { log: jest.fn() } as unknown as AuditService, {} as never);
     const tenantId = randomUUID();
-    const user = { id: randomUUID(), username: 't', tenantId, roles: ['tenant-owner'] };
-    const [hotWork, electrical] = await db
-      .insert(schema.permitTypes)
-      .values([
-        { tenantId, code: 'HOT-WORK', name: 'Hot Work' },
-        { tenantId, code: 'ELECTRICAL', name: 'Electrical' },
-      ])
+    const user: AuthenticatedUser = { id: randomUUID(), username: 'owner', tenantId, roles: ['tenant-owner'] };
+    const [permitType] = await db.insert(schema.permitTypes).values({ tenantId, code: 'HOT', name: 'Hot work' }).returning();
+    const [hazard] = await db.insert(schema.hazardCategories).values({ tenantId, code: 'FIRE', name: 'Fire' }).returning();
+    const [ppe] = await db.insert(schema.ppeCatalogue).values({ tenantId, code: 'GLOVES', name: 'Gloves', category: 'Hands' }).returning();
+    const [procedure] = await db.insert(schema.lototoProcedures).values({ tenantId, code: 'ISO-1', title: 'Isolate pump' }).returning();
+    const [gas] = await db
+      .insert(schema.gasTestingCatalogue)
+      .values({ tenantId, name: 'Oxygen', parameter: 'O2', unit: '%', minimum: 19.5, maximum: 23.5 })
       .returning();
 
     try {
-      expect(await service.importReferenceTemplates(user)).toEqual({
-        created: REFERENCE_TEMPLATES.length,
-        alreadyPresent: 0,
-        relinked: 0,
-      });
-      expect(await service.importReferenceTemplates(user)).toEqual({
-        created: 0,
-        alreadyPresent: REFERENCE_TEMPLATES.length,
-        relinked: 0,
-      });
+      const draft = await service.create({ name: 'Pump hot work' }, user);
+      expect(draft).toMatchObject({ name: 'Pump hot work', code: 'PUMP-HOT-WORK', status: 'draft', permitTypeId: null, hazards: [] });
+      await expect(service.publish(draft.id, user)).rejects.toBeInstanceOf(BadRequestException);
 
-      // A deleted reference template is added again on the next import.
-      const f1 = (await service.listTemplates(user)).find((t) => t.code === 'SOP-ES-023-F1')!;
-      await service.archiveTemplate(f1.id, user);
-      expect(await service.importReferenceTemplates(user)).toEqual({
-        created: 1,
-        alreadyPresent: REFERENCE_TEMPLATES.length - 1,
-        relinked: 0,
-      });
-      expect((await service.listTemplates(user)).some((t) => t.code === 'SOP-ES-023-F1')).toBe(true);
-
-      const templates = await service.listTemplates(user);
-      const byCode = new Map(templates.map((t) => [t.code, t]));
-      expect(byCode.get('SOP-ES-023-F1')).toMatchObject({ appliesToAllTypes: true, permitTypeIds: [] });
-      expect(byCode.get('SOP-ES-023-F4')!.appliesToAllTypes).toBe(false);
-      expect(byCode.get('SOP-ES-023-F4')!.permitTypeIds).toEqual([hotWork.id]);
-      expect(byCode.get('SOP-ES-023-F2')!.permitTypeIds).toEqual([electrical.id]);
-      expect(byCode.get('SOP-ES-023-F7')!.permitTypeIds).toEqual([]);
-
-      const hot = byCode.get('SOP-ES-023-F4')!;
-      const copy = (await service.duplicateTemplate(hot.id, user)) as typeof hot;
-      expect(copy).toMatchObject({ code: 'SOP-ES-023-F4-COPY', status: 'draft', name: 'Check sheet: hot work (copy)' });
-      expect(copy.config).toEqual(hot.config);
-      const second = (await service.duplicateTemplate(hot.id, user)) as typeof hot;
-      expect(second.code).toBe('SOP-ES-023-F4-COPY-2');
-
-      const updated = await service.updateTemplate(
-        copy.id,
+      const filled = await service.update(
+        draft.id,
         {
-          status: 'published',
-          permitTypeIds: [electrical.id],
-          config: { kind: 'check-sheet', sections: [{ id: 'a', title: 'Only section', fields: [{ id: 'a-1', label: 'Q', type: 'check' }] }] },
+          permitTypeId: permitType.id,
+          hazards: [{ hazardId: hazard.id }],
+          ppe: [{ ppeId: ppe.id, quantity: 1 }],
+          lototo: [{ procedureId: procedure.id }],
+          gasTests: [{ catalogueId: gas.id, parameter: 'O2', unit: '%', minimum: 19.5, maximum: 23.5 }],
         },
         user,
       );
-      expect(updated.permitTypeIds).toEqual([electrical.id]);
-      expect((updated.config as { sections: unknown[] }).sections).toHaveLength(1);
-      // The original is untouched by edits to its copy.
-      expect(((await service.getTemplate(hot.id, user)).config as { sections: unknown[] }).sections.length).toBeGreaterThan(1);
+      expect(filled.hazards).toEqual([
+        expect.objectContaining({ hazardId: hazard.id, customName: null }),
+      ]);
+      expect(filled.ppe).toEqual([{ ppeId: ppe.id, quantity: 1 }]);
+      expect(filled.lototo).toEqual([expect.objectContaining({ procedureId: procedure.id, certificateId: null })]);
+      expect(filled.gasTests).toEqual([
+        expect.objectContaining({ catalogueId: gas.id, parameter: 'O2', removedReason: null }),
+      ]);
+      expect(filled.status).toBe('draft');
+      expect(filled.code).toBe('PUMP-HOT-WORK');
 
-      await expect(service.updateTemplate(copy.id, { permitTypeIds: [randomUUID()] }, user)).rejects.toThrow('permit types');
+      const published = await service.publish(draft.id, user);
+      expect(published.status).toBe('published');
 
-      // "All permit types" drops per-type links; switching it off takes the links given.
-      const all = await service.updateTemplate(copy.id, { appliesToAllTypes: true, permitTypeIds: [hotWork.id] }, user);
-      expect(all).toMatchObject({ appliesToAllTypes: true, permitTypeIds: [] });
-      const some = await service.updateTemplate(copy.id, { appliesToAllTypes: false, permitTypeIds: [hotWork.id] }, user);
-      expect(some).toMatchObject({ appliesToAllTypes: false, permitTypeIds: [hotWork.id] });
+      const edited = await service.update(draft.id, { name: 'Pump hot work revised' }, user);
+      expect(edited).toMatchObject({ status: 'draft', code: 'PUMP-HOT-WORK', name: 'Pump hot work revised' });
+
+      await service.publish(draft.id, user);
+      const inactive = await service.deactivate(draft.id, user);
+      expect(inactive.status).toBe('inactive');
+      await expect(service.deactivate(draft.id, user)).rejects.toBeInstanceOf(BadRequestException);
+
+      await service.publish(draft.id, user);
+      expect(await service.remove(draft.id, user)).toEqual({ id: draft.id, deleted: true });
+      await expect(service.get(draft.id, user)).rejects.toThrow('Record not found');
     } finally {
       await db.delete(schema.permitTemplates).where(eq(schema.permitTemplates.tenantId, tenantId));
-      await db.delete(schema.permitTypes).where(eq(schema.permitTypes.tenantId, tenantId));
-    }
-  });
-
-  it('links check sheets to standard permit type codes on a later import', async () => {
-    if (!canConnect) return;
-    const db = drizzle(pool, { schema });
-    const service = new OrganisationService(db as never, { log: jest.fn() } as unknown as AuditService, {} as never);
-    const tenantId = randomUUID();
-    const user = { id: randomUUID(), username: 't', tenantId, roles: ['tenant-owner'] };
-
-    try {
-      expect(await service.importReferenceTemplates(user)).toMatchObject({ created: REFERENCE_TEMPLATES.length, relinked: 0 });
-      const [hot] = await db.insert(schema.permitTypes).values({ tenantId, code: 'HOT', name: 'Hot Work Permit' }).returning();
-      expect(await service.importReferenceTemplates(user)).toMatchObject({ created: 0, relinked: 1 });
-      const sheets = await service.listTemplates(user);
-      expect(sheets.find((t) => t.code === 'SOP-ES-023-F4')?.permitTypeIds).toEqual([hot.id]);
-    } finally {
-      await db.delete(schema.permitTemplates).where(eq(schema.permitTemplates.tenantId, tenantId));
+      await db.delete(schema.lototoProcedures).where(eq(schema.lototoProcedures.tenantId, tenantId));
+      await db.delete(schema.gasTestingCatalogue).where(eq(schema.gasTestingCatalogue.tenantId, tenantId));
+      await db.delete(schema.ppeCatalogue).where(eq(schema.ppeCatalogue.tenantId, tenantId));
+      await db.delete(schema.hazardCategories).where(eq(schema.hazardCategories.tenantId, tenantId));
       await db.delete(schema.permitTypes).where(eq(schema.permitTypes.tenantId, tenantId));
     }
   });

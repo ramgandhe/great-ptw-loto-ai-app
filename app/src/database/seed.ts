@@ -13,7 +13,6 @@ import { seedDefaultWorkflow } from './seed-default-workflow';
 import { seedMasterCatalogue } from './seed-master-catalogue';
 import { ensureDefaultApprovalWorkflowForAllTenants } from '../modules/approval/ensure-default-workflow';
 import { DEFAULT_PERMIT_TYPES } from '../modules/master-data/default-permit-types';
-import { ensureReferenceTemplates } from '../modules/organisation/ensure-reference-templates';
 import { DEMO_IDS, DEMO_TENANT_ID, SEED_ACTOR_ID } from './seed-ids';
 
 const DEMO_SPEC_TYPE_IDS: Record<(typeof DEFAULT_PERMIT_TYPES)[number]['code'], string> = {
@@ -142,7 +141,6 @@ async function seed(): Promise<void> {
   await seedMasterCatalogue(db);
   await seedDefaultWorkflow(db);
   await ensureDefaultApprovalWorkflowForAllTenants(db, SEED_ACTOR_ID);
-  await ensureReferenceTemplates(db, DEMO_TENANT_ID, SEED_ACTOR_ID);
   await seedDemoWorkflows(db);
 
   console.log('Seed completed.');

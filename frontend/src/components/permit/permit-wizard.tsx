@@ -44,7 +44,6 @@ import { placeApi, type AssetRecord, type WorkLocationRecord } from "@/lib/place
 import { listEmergencyContacts, listTenantUsers, type EmergencyContact } from "@/lib/workforce/api";
 import type { TenantUser } from "@/lib/workforce/types";
 import type { MachineryRecord, OrgRecord } from "@/lib/organisation/types";
-import { permitTemplatesApi, type PermitTemplate, type TemplatePrefillSource } from "@/lib/organisation/templates";
 import { listLototoProcedures } from "@/lib/lototo/api";
 import type { LototoProcedureListItem } from "@/lib/lototo/types";
 import { gasTestingApi, type GasTestingRecord } from "@/lib/master-data/api";
@@ -60,7 +59,6 @@ import {
   uploadPermitAttachment,
 } from "@/lib/permit/api";
 import {
-  applicableTemplates,
   canRoleEditWizardStep,
   canRoleSubmitPermit,
   catalogueLinesForPermit,
@@ -94,7 +92,6 @@ import {
   type DraftHolder,
 } from "@/lib/permit/handoff";
 import type {
-  FormAnswer,
   PermitAttachment,
   PermitDetail,
   PermitFormState,
@@ -122,6 +119,7 @@ import { PlannedDateTimeField } from "./planned-datetime-field";
 import { PermitStatusBadge } from "./permit-status-badge";
 import { ValidationSummary } from "./validation-summary";
 import { LototoAttachFields } from "./lototo-attach-fields";
+import { ChipPicker, ConfiguredList, ExtraStringList } from "./catalogue-lists";
 import { identityFromPermit, PermitSummary } from "./permit-summary";
 import { mergeAfterConflict, resolveConflict, type FieldConflict } from "@/lib/permit/conflict";
 import { useLeaveGuard } from "@/lib/leave-guard";
@@ -460,9 +458,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     restoreIndex?: number;
   } | null>(null);
   const { roles: authRoles, profile: authProfile } = useAuthProfile();
-  const [templates, setTemplates] = useState<PermitTemplate[]>([]);
-  // Until templates load, saves leave stored answers alone rather than pruning them.
-  const [templatesLoaded, setTemplatesLoaded] = useState(false);
   const [executorOptions, setExecutorOptions] = useState<WorkforceRecord[]>([]);
   const [viewerOptions, setViewerOptions] = useState<WorkforceRecord[]>([]);
   const [safetyOfficerOptions, setSafetyOfficerOptions] = useState<
@@ -521,10 +516,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       listPermitViewers().catch(() => []),
       listPermitSafetyOfficers().catch(() => []),
       getProfile(),
-      permitTemplatesApi.list().then(
-        (rows) => ({ rows, ok: true }),
-        () => ({ rows: [] as PermitTemplate[], ok: false }),
-      ),
     ])
       .then(
         ([
@@ -540,10 +531,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           viewerUsers,
           safetyOfficerUsers,
           profile,
-          templateResult,
         ]) => {
-          setTemplates(templateResult.rows);
-          setTemplatesLoaded(templateResult.ok);
           // Inactive records stay on past permits but are not offered for new choices.
           // ponytail: an existing draft that already uses a now-inactive item shows it blank; keep selected ids if that matters.
           setPermitTypes(permitTypeRows.filter(inUse));
@@ -996,56 +984,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     setForm(update);
   };
 
-  /** What the permit already says, for the forms' "fill from permit" fields. */
-  const prefillSources = (current: PermitFormState): Record<TemplatePrefillSource, string | number | undefined> => {
-    const nameOf = (list: { id: string; name: string }[], id: string) => list.find((row) => row.id === id)?.name ?? "";
-    const crew = [
-      ...current.executors
-        .map((e) => executorOptions.find((o) => o.id === e.workforceUserId)?.name.replace(/ \(you\)$/, ""))
-        .filter((name): name is string => Boolean(name)),
-      ...current.recordedCrew.map((row) => row.name.trim()).filter(Boolean),
-    ];
-    // A workstation often carries its location's name; say it once.
-    const place = workLocations.find((row) => row.id === current.workLocationId);
-    return {
-      "work-location": place?.pathText || place?.name || undefined,
-      department: nameOf(departments, current.departmentId) || place?.pathText || place?.name || undefined,
-      location: [place?.pathText || place?.name, current.exactSpot].filter(Boolean).join(" — ") || undefined,
-      equipment: siteAssets.filter((row) => current.assetIds.includes(row.id)).map((row) => row.name).join(", ") || nameOf(machinery, current.machineryId) || undefined,
-      "job-description": [current.title, current.workScope].filter((v) => v.trim()).join("\n\n") || undefined,
-      "valid-from": current.plannedStartAt.slice(0, 10) || undefined,
-      "valid-to": current.plannedEndAt.slice(0, 10) || undefined,
-      "crew-names": crew.join(", ") || undefined,
-      "crew-count": crew.length || undefined,
-    };
-  };
-
-  /**
-   * Fills the forms' "fill from permit" fields from the permit, so nothing is typed twice. Those fields
-   * are not shown, so they always follow the permit; one the permit leaves empty is asked as usual.
-   */
-  const withPrefill = (current: PermitFormState): PermitFormState => {
-    const sources = prefillSources(current);
-    const formResponses = { ...current.formResponses };
-    for (const template of applicableTemplates(templates, current.permitTypeId)) {
-      const answers = { ...(formResponses[template.id] ?? {}) };
-      for (const field of template.config?.sections.flatMap((section) => section.fields) ?? []) {
-        const source = field.prefill ? sources[field.prefill] : undefined;
-        if (source === undefined) continue;
-        const value: FormAnswer = field.type === "number" ? Number(source) : String(source);
-        if (typeof value === "number" && !Number.isFinite(value)) continue;
-        answers[field.id] = value;
-      }
-      formResponses[template.id] = answers;
-    }
-    return { ...current, formResponses };
-  };
-
-  // Prefilled answers follow the permit and are saved with it.
-  const prefilled = withPrefill(form);
-  const fromPermit = new Set(
-    (Object.entries(prefillSources(form)) as [TemplatePrefillSource, unknown][]).flatMap(([key, value]) => (value === undefined ? [] : [key])),
-  );
+  const prefilled = form;
 
   const persistDraft = async () => {
     const roles = authRoles.length > 0 ? authRoles : userRoles;
@@ -1061,15 +1000,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         (hasAnyRole(roles, ["tenant-owner", "tenant-admin", "platform-admin"]) ||
           (coversSafety && (assignedSafetyOfficer || hasAnyRole(roles, ["safety-officer"])))),
     });
-    if (!shouldSaveSafetyApprovalOnly(roles)) {
-      if (templatesLoaded) {
-        // Answers for templates that no longer apply (the permit type changed) are dropped.
-        const ids = new Set(applicableTemplates(templates, form.permitTypeId).map((t) => t.id));
-        payload.formResponses = payload.formResponses?.filter((response) => ids.has(response.templateId));
-      } else {
-        delete payload.formResponses;
-      }
-    }
 
     let id = permitId;
     let baseRevision = revision;
@@ -1170,11 +1100,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     safetyApprovalSignedName: "Safety Approval signed name",
   };
   const conflictLabel = (key: string) => {
-    const [kind, a, b] = key.split(":");
+    const [kind, a] = key.split(":");
     if (kind === "field") return FIELD_LABELS[a] ?? a;
-    const template = templates.find((t) => t.id === a);
-    const field = template?.config?.sections.flatMap((section) => section.fields).find((f) => f.id === b);
-    return `${template?.name ?? "Form"}: ${field?.label ?? b}`;
+    return "Form";
   };
   const describeValue = (value: unknown): string => {
     if (value === undefined || value === null || value === "") return "empty";
@@ -1186,7 +1114,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     return named?.name ?? (text === "yes" ? "Yes" : text === "no" ? "No" : text === "na" ? "N/A" : text);
   };
 
-  const forms = applicableTemplates(templates, form.permitTypeId);
   const signerName =
     authProfile?.displayName?.trim() ||
     [authProfile?.firstName, authProfile?.lastName].filter(Boolean).join(" ") ||
@@ -1208,7 +1135,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     try {
       const source = await getPermit(sourceId);
       const copy = permitDetailToForm(source);
-      // Check sheets and signatures are never copied: every job is checked and signed afresh.
+      // Answers already stored on the earlier permit stay there. This draft starts without them.
       edit({
         ...copy,
         plannedStartAt: "",
@@ -1279,7 +1206,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const missing: Record<PermitEditorSectionId, string[]> = {
     work: validateStep(prefilled, 0),
     place: validateStep(prefilled, 1),
-    site: validateStep(prefilled, 2, forms, machinery),
+    site: validateStep(prefilled, 2, machinery),
     crew: validateStep(prefilled, 3),
     safety: validateStep(prefilled, 5),
     review: [],
@@ -3760,309 +3687,5 @@ function EditorSection({
       {note ? <p className="rounded-lg bg-muted/40 px-3 py-2 text-sm text-muted-foreground">{note}</p> : null}
       {children}
     </section>
-  );
-}
-
-/** Searchable multi-select list for catalogue items. */
-function ChipPicker({
-  label,
-  options,
-  selected,
-  disabled,
-  empty,
-  selectionStyle = "checkbox",
-  quantityFor,
-  onQuantityChange,
-  optionDisabled,
-  quantityDisabled,
-  onToggle,
-}: {
-  label: string;
-  options: { id: string; name: string; hint?: string }[];
-  selected: string[];
-  disabled: boolean;
-  empty?: string;
-  selectionStyle?: "checkbox" | "row";
-  quantityFor?: (id: string) => number | undefined;
-  onQuantityChange?: (id: string, quantity: number) => void;
-  optionDisabled?: (id: string, selected: boolean) => boolean;
-  quantityDisabled?: boolean;
-  onToggle: (id: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const normalizedQuery = query.trim().toLowerCase();
-  const filteredOptions = options.filter((option) =>
-    option.name.toLowerCase().includes(normalizedQuery),
-  );
-  const normalizedLabel = label.toLowerCase();
-  const searchId = `${normalizedLabel.replace(/\s+/g, "-")}-search`;
-
-  return (
-    <div className="grid gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-baseline gap-2">
-          <h3 className="font-sans text-base font-semibold">{label}</h3>
-          <p className="text-xs text-muted-foreground" aria-live="polite">
-            {selected.length} selected
-          </p>
-        </div>
-        {options.length ? (
-          <div className="relative w-full sm:mt-0.5 sm:w-72">
-            <label htmlFor={searchId} className="sr-only">Search {normalizedLabel}</label>
-            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              id={searchId}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={`Search ${normalizedLabel}`}
-              disabled={disabled}
-              className={cn(fieldClassName, "h-10 pl-9")}
-            />
-          </div>
-        ) : null}
-      </div>
-      {options.length === 0 ? (
-        <p className="py-2 text-sm text-muted-foreground">
-          {empty ?? "Nothing to choose from yet. An administrator adds these under Organisation."}
-        </p>
-      ) : filteredOptions.length ? (
-        <div role="group" aria-label={label} className="grid gap-x-6 sm:grid-cols-2">
-          {filteredOptions.map((option) => {
-            const on = selected.includes(option.id);
-            const checkboxId = `${searchId}-${option.id}`;
-            const rowStyle = selectionStyle === "row";
-            const quantity = quantityFor?.(option.id);
-            const rowDisabled = disabled || Boolean(optionDisabled?.(option.id, on));
-            return (
-              <div
-                key={option.id}
-                className={cn(
-                  "relative flex min-h-11 items-center gap-3 border-b border-border px-2 py-2 text-sm transition-colors has-disabled:cursor-not-allowed has-disabled:opacity-60",
-                  rowStyle && "rounded-md border border-transparent px-3",
-                  rowStyle && on && "border-primary/30 bg-primary/5 font-medium",
-                  !rowStyle && on && "bg-primary/5 font-medium",
-                )}
-              >
-                <label htmlFor={checkboxId} className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-3">
-                  <input
-                    id={checkboxId}
-                    type="checkbox"
-                    checked={on}
-                    disabled={rowDisabled}
-                    onChange={() => onToggle(option.id)}
-                    className={cn(
-                      "size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                      rowStyle && "peer sr-only",
-                    )}
-                  />
-                  {rowStyle ? (
-                    <span
-                      aria-hidden
-                      className="grid size-5 shrink-0 place-items-center rounded-full border border-input bg-background text-transparent transition-colors peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
-                    >
-                      <Check className="size-3.5" />
-                    </span>
-                  ) : null}
-                  <span className="min-w-0">
-                    {option.name}
-                    {option.hint ? <span className="mt-0.5 block text-xs text-muted-foreground">{option.hint}</span> : null}
-                  </span>
-                </label>
-                {on && quantityFor && onQuantityChange ? (
-                  <label className="flex shrink-0 items-center gap-2 text-xs font-medium text-muted-foreground">
-                    <span>Qty</span>
-                    <input
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={quantity ?? 1}
-                      disabled={disabled || quantityDisabled}
-                      aria-label={`${option.name} quantity`}
-                      onChange={(event) => onQuantityChange(option.id, Math.max(1, Number(event.target.value) || 1))}
-                      className="h-9 w-20 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
-                    />
-                  </label>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="py-3 text-sm text-muted-foreground">
-          No {normalizedLabel} match “{query.trim()}”.
-        </p>
-      )}
-    </div>
-  );
-}
-
-function ConfiguredList({
-  title,
-  items,
-  empty,
-  omitted = [],
-  extras = [],
-  disabled,
-  onOmit,
-  onExtrasChange,
-}: {
-  title: string;
-  items: string[];
-  empty: string;
-  omitted?: string[];
-  extras?: string[];
-  disabled?: boolean;
-  onOmit?: (omitted: string[]) => void;
-  onExtrasChange?: (extras: string[]) => void;
-}) {
-  const skip = new Set(omitted);
-  const visible = items.filter((item) => !skip.has(item));
-  const removed = omitted.filter((item) => items.includes(item));
-  return (
-    <div className="grid gap-1">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium">{title}</p>
-        {onExtrasChange ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="size-8 shrink-0"
-            disabled={disabled}
-            aria-label={`Add ${title.toLowerCase()}`}
-            onClick={() => onExtrasChange([...extras, ""])}
-          >
-            <Plus aria-hidden />
-          </Button>
-        ) : null}
-      </div>
-      {visible.length ? (
-        <ul className="space-y-1 text-sm">
-          {visible.map((item) => (
-            <li key={item} className="flex items-start justify-between gap-2">
-              <span>{item}</span>
-              {onOmit ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={disabled}
-                  aria-label={`Remove ${item} from this permit`}
-                  onClick={() => onOmit([...omitted, item])}
-                >
-                  <X aria-hidden />
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : extras.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{empty}</p>
-      ) : null}
-      {onExtrasChange
-        ? extras.map((value, index) => (
-            <div key={`${title}-extra-${index}`} className="flex gap-2">
-              <input
-                aria-label={`${title} addition ${index + 1}`}
-                className={fieldClassName}
-                value={value}
-                disabled={disabled}
-                onChange={(event) => {
-                  const next = [...extras];
-                  next[index] = event.target.value;
-                  onExtrasChange(next);
-                }}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={disabled}
-                aria-label={`Remove ${title} addition ${index + 1}`}
-                onClick={() => onExtrasChange(extras.filter((_, i) => i !== index))}
-              >
-                <X aria-hidden />
-              </Button>
-            </div>
-          ))
-        : null}
-      {removed.length && onOmit ? (
-        <div className="grid gap-1">
-          <p className="text-xs text-muted-foreground">Removed for this permit only. Catalogue is unchanged.</p>
-          <ul className="space-y-1 text-sm text-muted-foreground">
-            {removed.map((item) => (
-              <li key={`omitted-${item}`} className="flex items-start justify-between gap-2">
-                <span className="line-through">{item}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={disabled}
-                  aria-label={`Restore ${item} on this permit`}
-                  onClick={() => onOmit(omitted.filter((line) => line !== item))}
-                >
-                  Restore
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function ExtraStringList({
-  label,
-  values,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  values: string[];
-  disabled: boolean;
-  onChange: (values: string[]) => void;
-}) {
-  return (
-    <div className="grid gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium">{label}</p>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="size-8 shrink-0"
-          disabled={disabled}
-          aria-label={`Add ${label.toLowerCase()}`}
-          onClick={() => onChange([...values, ""])}
-        >
-          <Plus aria-hidden />
-        </Button>
-      </div>
-      {values.map((value, index) => (
-        <div key={`${label}-${index}`} className="flex gap-2">
-          <input
-            aria-label={`${label} ${index + 1}`}
-            className={fieldClassName}
-            value={value}
-            disabled={disabled}
-            onChange={(event) => {
-              const next = [...values];
-              next[index] = event.target.value;
-              onChange(next);
-            }}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={disabled}
-            aria-label={`Remove ${label} ${index + 1}`}
-            onClick={() => onChange(values.filter((_, i) => i !== index))}
-          >
-            <X aria-hidden />
-          </Button>
-        </div>
-      ))}
-    </div>
   );
 }

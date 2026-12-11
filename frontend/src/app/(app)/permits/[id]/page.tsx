@@ -16,7 +16,6 @@ import { PermitApprovalStatus } from "@/components/permit/permit-approval-status
 import { PermitJourney } from "@/components/permit/permit-journey";
 import { PermitPeopleReassign } from "@/components/permit/permit-people-reassign";
 import { identityFromPermit, PermitSummary } from "@/components/permit/permit-summary";
-import { PermitFormResponses } from "@/components/permit/permit-form-responses";
 import { DayCycleBadge } from "@/components/multi-day/day-cycle-badge";
 import { MultiDayPolicySummary } from "@/components/multi-day/multi-day-policy-summary";
 import { PermitStatusBadge } from "@/components/permit/permit-status-badge";
@@ -503,11 +502,7 @@ function PermitWorkspace() {
             identity={identityFromPermit(permit)}
             showSectionNavigation
             certificates={detail.isolationCertificates ?? []}
-            additionalSections={[{ id: "permit-form-responses", label: "Forms & evidence" }]}
           />
-          <section id="permit-form-responses" className="scroll-mt-20">
-            <PermitFormResponses responses={permit.formResponses ?? []} />
-          </section>
         </>
       ) : null}
 
