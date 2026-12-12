@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { ActionBar, AppText, Banner, Button, Card, ChoiceGroup, DateTimeField, EmptyState, InfoList, PageHeader, Screen, TextField, ToggleRow } from "@/components/ui";
-import { CalendarClock, ChevronRight, Paperclip, Pencil, Plus, Save, Send } from "@/components/ui/icons";
+import { CalendarClock, Check, ChevronRight, Paperclip, Pencil, Plus, Save, Search, Send, X } from "@/components/ui/icons";
 import { formatWindow } from "@/lib/format";
 import { hazardFitsPermitType } from "@/lib/master-data/hazard-fit";
 import { ApiError } from "@/lib/api";
@@ -134,6 +134,96 @@ function createLocalId() {
   return `local-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function PermitAssets({
+  locationId,
+  assets,
+  selectedIds,
+  disabled,
+  onToggle,
+}: {
+  locationId: string;
+  assets: AssetRecord[];
+  selectedIds: string[];
+  disabled: boolean;
+  onToggle: (assetId: string) => void;
+}) {
+  const { tokens } = useTheme();
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const visible = assets.filter((asset) => !needle || `${asset.code} ${asset.name}`.toLowerCase().includes(needle));
+  const selected = selectedIds.map((id) => {
+    const asset = assets.find((row) => row.id === id);
+    return { id, label: asset ? `${asset.code} — ${asset.name}` : "Saved asset" };
+  });
+  return (
+    <View style={{ gap: tokens.space[2] }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: tokens.space[3] }}>
+        <AppText variant="label">Assets</AppText>
+        {locationId && assets.length > 0 ? (
+          <View style={{ flex: 1, maxWidth: 280, flexDirection: "row", alignItems: "center", gap: tokens.space[2], minHeight: 36, borderWidth: 1, borderColor: tokens.colors.inputBorder, borderRadius: tokens.radii.md, backgroundColor: tokens.colors.inputFill, paddingHorizontal: tokens.space[2] }}>
+            <Search size={14} color={tokens.colors.mutedForeground} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search assets"
+              placeholderTextColor={tokens.colors.mutedForeground}
+              accessibilityLabel="Search assets"
+              style={{ flex: 1, color: tokens.colors.foreground, fontSize: 14, paddingVertical: 6 }}
+            />
+          </View>
+        ) : null}
+      </View>
+      {!locationId ? (
+        <AppText variant="caption">Choose a work location to pick assets there.</AppText>
+      ) : assets.length === 0 ? (
+        <AppText variant="caption">No assets are recorded at this work location.</AppText>
+      ) : (
+        <View style={{ gap: tokens.space[2] }}>
+          {selected.length > 0 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: tokens.space[2] }}>
+              {selected.map((asset) => (
+                <View key={asset.id} style={{ flexDirection: "row", alignItems: "center", gap: tokens.space[1], maxWidth: "100%", borderRadius: tokens.radii.full, backgroundColor: tokens.colors.muted, paddingLeft: tokens.space[3], paddingRight: disabled ? tokens.space[3] : tokens.space[1], paddingVertical: 4 }}>
+                  <AppText variant="caption">{asset.label}</AppText>
+                  {disabled ? null : (
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${asset.label}`} onPress={() => onToggle(asset.id)} hitSlop={8}>
+                      <X size={14} color={tokens.colors.mutedForeground} />
+                    </Pressable>
+                  )}
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {visible.length === 0 ? (
+            <AppText variant="caption">{`No assets match “${query.trim()}”.`}</AppText>
+          ) : (
+            <ScrollView style={{ maxHeight: 320 }} nestedScrollEnabled>
+              {visible.map((asset) => {
+                const on = selectedIds.includes(asset.id);
+                return (
+                  <Pressable
+                    key={asset.id}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: on, disabled }}
+                    disabled={disabled}
+                    onPress={() => onToggle(asset.id)}
+                    style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: tokens.space[2], opacity: disabled ? 0.7 : 1 }}
+                  >
+                    <View style={{ width: 18, height: 18, borderRadius: 4, borderWidth: 1, borderColor: on ? tokens.colors.primary : tokens.colors.inputBorder, backgroundColor: on ? tokens.colors.primary : "transparent", alignItems: "center", justifyContent: "center" }}>
+                      {on ? <Check size={12} color={tokens.colors.primaryForeground} strokeWidth={3} /> : null}
+                    </View>
+                    <AppText variant="body">{`${asset.code} — ${asset.name}`}</AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View>
+      )}
+      <AppText variant="caption">Changing the location or the assets fills hazards, PPE, LOTOTO and gas tests again.</AppText>
+    </View>
+  );
+}
+
 export function PermitWizard({ mode, permitId, initialDetail, initialForm }: PermitWizardProps) {
   const { tokens } = useTheme();
   const [customHazardOpen, setCustomHazardOpen] = useState(false);
@@ -165,7 +255,6 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   const [sites, setSites] = useState<PlaceSite[]>([]);
   const [workLocations, setWorkLocations] = useState<WorkLocationRecord[]>([]);
   const [assets, setAssets] = useState<AssetRecord[]>([]);
-  const [searchWholeSite, setSearchWholeSite] = useState(false);
   const [gasNotice, setGasNotice] = useState<string | null>(null);
   const [gasLimitError, setGasLimitError] = useState<string | null>(null);
   const [extraGas, setExtraGas] = useState({ parameter: "", unit: "", minimum: "", maximum: "" });
@@ -230,12 +319,24 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   }, [form.siteId]);
 
   useEffect(() => {
-    if (!form.siteId || (!form.workLocationId && !searchWholeSite)) {
+    if (!form.siteId || !form.workLocationId) {
       setAssets([]);
       return;
     }
-    loadAssetDirectory(form.siteId, searchWholeSite ? undefined : form.workLocationId).then(setAssets).catch(() => setAssets([]));
-  }, [form.siteId, form.workLocationId, searchWholeSite]);
+    const locationId = form.workLocationId;
+    loadAssetDirectory(form.siteId, locationId)
+      .then((rows) => {
+        setAssets(rows);
+        const allowed = new Set(rows.map((row) => row.id));
+        setForm((current) => {
+          if (current.workLocationId !== locationId) return current;
+          const assetIds = current.assetIds.filter((id) => allowed.has(id));
+          if (assetIds.length === current.assetIds.length) return current;
+          return { ...current, assetIds };
+        });
+      })
+      .catch(() => setAssets([]));
+  }, [form.siteId, form.workLocationId]);
 
   const assetKey = form.assetIds.join(",");
   const placeSelectionKey = `${form.workLocationId}|${[...form.assetIds].sort().join(",")}`;
@@ -906,37 +1007,16 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               onChangeText={(exactSpot) => setForm({ ...form, exactSpot })}
               placeholder="For example: north side of the pump skid"
             />
-            {form.workLocationId ? (
-              <>
-              {!isReadOnly ? (
-                <Button
-                  label={searchWholeSite ? "Showing the whole site" : "Search the whole site"}
-                  variant="outline"
-                  size="sm"
-                  onPress={() => setSearchWholeSite((on) => !on)}
-                />
-              ) : null}
-              {assets.length === 0 ? (
-                <AppText variant="caption">{searchWholeSite ? "No assets on this site." : "No assets at this work location or its sub-locations."}</AppText>
-              ) : (
-                <ChoiceGroup
-                  label="Assets"
-                  options={assets.map((item) => ({ key: item.id, label: `${item.code} — ${item.name}` }))}
-                  value={form.assetIds}
-                  disabled={isReadOnly}
-                  onChange={(id) => {
-                    const assetIds = form.assetIds.includes(id) ? form.assetIds.filter((row) => row !== id) : [...form.assetIds, id];
-                    // LOTOTO reset/re-apply is handled by placeSelectionKey effect (location OR assets).
-                    setForm({
-                      ...form,
-                      assetIds,
-                      gasReady: false,
-                    });
-                  }}
-                />
-              )}
-              </>
-            ) : null}
+            <PermitAssets
+              locationId={form.workLocationId}
+              assets={assets}
+              selectedIds={form.assetIds}
+              disabled={isReadOnly}
+              onToggle={(id) => {
+                const assetIds = form.assetIds.includes(id) ? form.assetIds.filter((row) => row !== id) : [...form.assetIds, id];
+                setForm({ ...form, assetIds, gasReady: false });
+              }}
+            />
           </StepCard>
           <StepCard title="When" description="Pick a common window, or set the start and end yourself.">
             {!isReadOnly ? (

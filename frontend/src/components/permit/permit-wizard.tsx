@@ -112,6 +112,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { FileUploadField } from "@/components/ui/file-upload-field";
+import { AssetPicker } from "./asset-picker";
 import { fieldClassName, FormField } from "./form-field";
 import { MasterDataSelect } from "./master-data-select";
 import { formatWorkforceOptionLabel } from "@/components/lototo/select-field";
@@ -373,7 +374,6 @@ function restoreRemovedConfiguredGas<
 }
 
 const SITE_SAFETY_STEPS = [
-  { id: "place", label: "Location & assets" },
   { id: "hazards", label: "Hazards & controls" },
   { id: "ppe", label: "PPE" },
   { id: "lototo", label: "LOTOTO" },
@@ -445,7 +445,8 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [approverText, setApproverText] = useState("");
   const [people, setPeople] = useState<TenantUser[]>([]);
   const [locationQuery, setLocationQuery] = useState("");
-  const [siteSafetyStep, setSiteSafetyStep] = useState<SiteSafetyStep>("place");
+  const [assetQuery, setAssetQuery] = useState("");
+  const [siteSafetyStep, setSiteSafetyStep] = useState<SiteSafetyStep>("hazards");
   const [hazards, setHazards] = useState<HazardRecord[]>([]);
   const [ppeItems, setPpeItems] = useState<MasterDataRecord[]>([]);
   const [machineryLototo, setMachineryLototo] = useState<LototoProcedureListItem[]>([]);
@@ -1247,9 +1248,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   }, [active, form.safetyOfficers]);
   const goTo = (id: PermitEditorSectionId) => {
     setActive(id);
-    // Always walk Site Safety from Location & assets — no smart-skip to Verification.
+    // Always walk Site Safety from Hazards — no smart-skip to Verification.
     if (id === "site") {
-      setSiteSafetyStep("place");
+      setSiteSafetyStep("hazards");
     }
     const step = PERMIT_EDITOR_SECTIONS.find((section) => section.id === id)!.steps[0];
     setForm((current) => ({ ...current, currentStep: step }));
@@ -1348,7 +1349,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       applyHandoffDetail(result, `Your part is done. ${nextName} has been notified.`);
       toast("Draft handed over");
       if (nextHold === "operator") {
-        setSiteSafetyStep("place");
+        setSiteSafetyStep("hazards");
         setActive("site");
       } else if (nextHold === "safety_officer") {
         setActive("safety");
@@ -2024,14 +2025,17 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   options={sites}
                   disabled={!placeEditable}
                   placeholder="Select site"
-                  onChange={(siteId) => edit((current) => ({
-                    ...current,
-                    siteId,
-                    workLocationId: "",
-                    assetIds: [],
-                    gasReady: false,
-                    gasTesting: [],
-                  }))}
+                  onChange={(siteId) => {
+                    setAssetQuery("");
+                    edit((current) => ({
+                      ...current,
+                      siteId,
+                      workLocationId: "",
+                      assetIds: [],
+                      gasReady: false,
+                      gasTesting: [],
+                    }));
+                  }}
                 />
               </FormField>
               <FormField label="Exact spot" htmlFor="exactSpot" hint="Optional. A spot inside the work location.">
@@ -2051,10 +2055,10 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                 Work location <span className="text-destructive">*</span>
               </label>
               <div className="relative w-full sm:w-72">
-                <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
                   id="work-location-search"
-                  className={cn(fieldClassName, "h-10 pl-9")}
+                  className={cn(fieldClassName, "h-7 pl-8")}
                   value={locationQuery}
                   disabled={!placeEditable || !form.siteId}
                   placeholder={form.siteId ? "Search the location path" : sites.length > 1 ? "Select a site first" : "Loading sites…"}
@@ -2082,14 +2086,17 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                       "flex min-h-11 w-full items-center justify-between gap-3 border-b border-border px-3 py-2 text-left text-sm last:border-b-0 hover:bg-muted",
                       form.workLocationId === row.id && "bg-primary/10 font-semibold text-foreground ring-1 ring-inset ring-primary/50",
                     )}
-                    onClick={() => edit((current) => ({
-                      ...current,
-                      workLocationId: row.id,
-                      assetIds: [],
-                      gasReady: false,
-                      gasTesting: [],
-                      gasTestingRequired: false,
-                    }))}
+                    onClick={() => {
+                      setAssetQuery("");
+                      edit((current) => ({
+                        ...current,
+                        workLocationId: row.id,
+                        assetIds: [],
+                        gasReady: false,
+                        gasTesting: [],
+                        gasTestingRequired: false,
+                      }));
+                    }}
                   >
                     <span>{row.pathText || row.name}</span>
                     {form.workLocationId === row.id ? <Check className="size-4 shrink-0 text-primary" aria-label="Selected" /> : null}
@@ -2098,6 +2105,24 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             </div>
             {fieldError("workLocationId") ? <p className="text-sm text-destructive">{fieldError("workLocationId")}</p> : null}
           </div>
+          <AssetPicker
+            className="md:col-span-2"
+            searchId="permit-asset-search"
+            locationId={form.workLocationId}
+            assets={siteAssets}
+            selectedIds={form.assetIds}
+            query={assetQuery}
+            onQueryChange={setAssetQuery}
+            disabled={!placeEditable}
+            error={fieldError("assetIds")}
+            onToggle={(assetId) => edit((current) => ({
+              ...current,
+              assetIds: current.assetIds.includes(assetId)
+                ? current.assetIds.filter((id) => id !== assetId)
+                : [...current.assetIds, assetId],
+              gasReady: false,
+            }))}
+          />
           <div className="md:col-span-2 grid gap-1.5 text-sm">
             <span className="font-medium">Approvers</span>
             <p className="text-muted-foreground">{form.workLocationId ? approverText || "Loading approvers…" : "Choose a work location to see who can approve."}</p>
@@ -2264,51 +2289,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             })}
           </nav>
         </div>
-        {siteSafetyStep === "place" ? (
-        <div className="grid gap-5">
-        <div className="grid gap-1.5 text-sm">
-          <span className="font-medium">Place</span>
-          <p className="text-muted-foreground">
-            {(() => {
-              const place = workLocations.find((row) => row.id === form.workLocationId);
-              const site = sites.find((row) => row.id === form.siteId);
-              return [site?.name, place?.pathText || place?.name, form.exactSpot].filter(Boolean).join(" — ") || "The receiver has not set a place yet.";
-            })()}
-          </p>
-          {siteEditable ? <p className="text-xs text-muted-foreground">Wrong place? Return the draft with a reason so the receiver can change it.</p> : null}
-        </div>
-        <div className="grid gap-2">
-          <h3 className="text-sm font-semibold">Assets</h3>
-          {fieldError("assetIds") ? <p className="text-sm text-destructive">{fieldError("assetIds")}</p> : null}
-          {siteAssets.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No assets are recorded at this work location.</p>
-          ) : (
-            <div className="grid gap-1">
-              {siteAssets.map((asset) => (
-                <label key={asset.id} className="flex min-h-11 items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={form.assetIds.includes(asset.id)}
-                    disabled={!siteEditable}
-                    onChange={() => edit((current) => {
-                      const selected = current.assetIds.includes(asset.id);
-                      return {
-                        ...current,
-                        assetIds: selected ? current.assetIds.filter((id) => id !== asset.id) : [...current.assetIds, asset.id],
-                        gasReady: false,
-                        lototo: selected ? current.lototo : current.lototo,
-                      };
-                    })}
-                  />
-                  {asset.code} — {asset.name}
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
-        </div>
-        ) : null}
-
         {siteSafetyStep === "hazards" ? (
         <div className="grid gap-2">
           <ChipPicker
