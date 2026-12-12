@@ -16,7 +16,6 @@ export type PermitTemplateSummary = {
   status: PermitTemplateStatus | string;
   permitTypeId: string | null;
   workLocationId: string | null;
-  assetId: string | null;
   updatedAt: string;
 };
 
@@ -52,6 +51,7 @@ export type TemplateGasTest = {
 };
 
 export type PermitTemplate = PermitTemplateSummary & {
+  assetIds: string[];
   operatorUserId: string | null;
   hazards: TemplateHazard[];
   ppe: TemplatePpe[];
@@ -67,7 +67,7 @@ export type PermitTemplateInput = {
   description?: string;
   permitTypeId?: string | null;
   workLocationId?: string | null;
-  assetId?: string | null;
+  assetIds?: string[];
   operatorUserId?: string | null;
   hazards?: TemplateHazard[];
   ppe?: TemplatePpe[];

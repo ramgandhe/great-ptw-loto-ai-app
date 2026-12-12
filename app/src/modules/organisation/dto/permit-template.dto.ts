@@ -174,8 +174,10 @@ export class PermitTemplateFieldsDto {
   workLocationId?: string | null;
 
   @IsOptional()
-  @IsUUID()
-  assetId?: string | null;
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID('4', { each: true })
+  assetIds?: string[];
 
   @IsOptional()
   @IsString()

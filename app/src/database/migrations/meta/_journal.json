@@ -995,6 +995,13 @@
       "when": 1799600000000,
       "tag": "0138_permit_template_configuration",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1799700000000,
+      "tag": "0139_permit_template_assets",
+      "breakpoints": true
     }
   ]
 }

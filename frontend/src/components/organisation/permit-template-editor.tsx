@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AdminPage, AdminPageHeader, FIELD_CLASS } from "@/components/layout/admin-page-header";
 import { locationCodeFromName } from "@/components/organisation/work-location-fields";
@@ -35,7 +36,7 @@ type Draft = {
   description: string;
   permitTypeId: string;
   workLocationId: string;
-  assetId: string;
+  assetIds: string[];
   operatorUserId: string;
   hazards: TemplateHazard[];
   ppe: TemplatePpe[];
@@ -47,13 +48,17 @@ type Draft = {
   crew: TemplateCrewMember[];
 };
 
+function placeKey(workLocationId: string, assetIds: string[]) {
+  return `${workLocationId}|${[...assetIds].sort().join(",")}`;
+}
+
 const EMPTY: Draft = {
   name: "",
   code: "",
   description: "",
   permitTypeId: "",
   workLocationId: "",
-  assetId: "",
+  assetIds: [],
   operatorUserId: "",
   hazards: [],
   ppe: [],
@@ -82,6 +87,97 @@ function peopleSummary(form: Draft, operators: TenantUser[]) {
 
 function toggle(ids: string[], id: string) {
   return ids.includes(id) ? ids.filter((row) => row !== id) : [...ids, id];
+}
+
+function AssetPicker({
+  locationId,
+  assets,
+  selectedIds,
+  query,
+  onQueryChange,
+  onToggle,
+}: {
+  locationId: string;
+  assets: AssetRecord[];
+  selectedIds: string[];
+  query: string;
+  onQueryChange: (query: string) => void;
+  onToggle: (assetId: string) => void;
+}) {
+  const needle = query.trim().toLowerCase();
+  const visible = assets.filter((asset) => !needle || `${asset.code} ${asset.name}`.toLowerCase().includes(needle));
+  const selected = selectedIds.map((id) => {
+    const asset = assets.find((row) => row.id === id);
+    return { id, label: asset ? `${asset.code} — ${asset.name}` : "Saved asset" };
+  });
+  return (
+    <div className="grid gap-1.5 text-sm sm:col-span-2">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-medium">Assets</span>
+        {locationId && assets.length > 0 ? (
+          <div className="relative w-full max-w-72">
+            <label htmlFor="template-asset-search" className="sr-only">
+              Search assets
+            </label>
+            <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              id="template-asset-search"
+              type="search"
+              value={query}
+              onChange={(event) => onQueryChange(event.target.value)}
+              placeholder="Search assets"
+              className={cn(FIELD_CLASS, "h-7 w-full pl-8 text-sm")}
+            />
+          </div>
+        ) : null}
+      </div>
+      {!locationId ? (
+        <p className="text-muted-foreground">Choose a work location to pick assets there.</p>
+      ) : assets.length === 0 ? (
+        <p className="text-muted-foreground">No assets are recorded at this work location.</p>
+      ) : (
+        <div className="grid gap-2">
+          {selected.length > 0 ? (
+            <ul className="flex flex-wrap gap-1.5" aria-label="Selected assets">
+              {selected.map((asset) => (
+                <li key={asset.id}>
+                  <span className="chip inline-flex max-w-full items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 text-sm">
+                    <span className="min-w-0 truncate">{asset.label}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${asset.label}`}
+                      onClick={() => onToggle(asset.id)}
+                      className="rounded-full p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      <X aria-hidden className="size-3.5" />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {visible.length === 0 ? (
+            <p className="text-muted-foreground">No assets match “{query.trim()}”.</p>
+          ) : (
+            <div role="group" aria-label="Assets at this location" className="grid max-h-80 gap-1 overflow-y-auto rounded-lg border border-border p-2">
+              {visible.map((asset) => (
+                <label key={asset.id} className="flex min-h-11 items-center gap-2 rounded-md px-1 hover:bg-muted/60">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.includes(asset.id)}
+                    onChange={() => onToggle(asset.id)}
+                    className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  />
+                  {asset.code} — {asset.name}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <span className="text-xs text-muted-foreground">Changing the location or the assets fills hazards, PPE, LOTOTO and gas tests again.</span>
+    </div>
+  );
 }
 
 function OfficerList({ options, selected, onChange }: { options: { id: string; name: string }[]; selected: string[]; onChange: (ids: string[]) => void }) {
@@ -120,6 +216,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
   const [officers, setOfficers] = useState<TenantUser[]>([]);
   const [other, setOther] = useState({ name: "", phone: "" });
   const [openSection, setOpenSection] = useState<TemplateSection | null>(null);
+  const [assetQuery, setAssetQuery] = useState("");
   const seenPlace = useRef<string | null>(null);
 
   useEffect(() => {
@@ -157,7 +254,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
             description: template.description ?? "",
             permitTypeId: template.permitTypeId ?? "",
             workLocationId: template.workLocationId ?? "",
-            assetId: template.assetId ?? "",
+            assetIds: template.assetIds ?? [],
             operatorUserId: template.operatorUserId ?? "",
             hazards: template.hazards,
             ppe: template.ppe,
@@ -184,7 +281,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
 
   useEffect(() => {
     if (!boot) return;
-    const key = `${form.workLocationId}|${form.assetId}`;
+    const key = placeKey(form.workLocationId, form.assetIds);
     if (seenPlace.current === null) {
       seenPlace.current = key;
       return;
@@ -198,7 +295,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
       locations,
       assets,
       workLocationId: form.workLocationId,
-      assetIds: form.assetId ? [form.assetId] : [],
+      assetIds: form.assetIds,
     });
     const nextHazards: TemplateHazard[] = [...plan.defaultOn].map((hazardId) => ({
       hazardId,
@@ -217,7 +314,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
     ]
       .filter((id) => ppe.some((item) => item.id === id))
       .map((ppeId) => ({ ppeId, quantity: 1 }));
-    const lototo = placeLototoPlan({ location, assets, assetIds: form.assetId ? [form.assetId] : [] });
+    const lototo = placeLototoPlan({ location, assets, assetIds: form.assetIds });
     const nextLototo: TemplateLototo[] = lototo.required
       ? lototo.procedureIds
           .filter((id) => procedures.some((row) => row.id === id))
@@ -229,7 +326,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
           }))
       : [];
     const gasTask = form.workLocationId
-      ? gasTestingApi.defaults(form.workLocationId, form.assetId ? [form.assetId] : []).catch(() => [])
+      ? gasTestingApi.defaults(form.workLocationId, form.assetIds).catch(() => [])
       : Promise.resolve([]);
     void gasTask.then((defaults) => {
       if (cancelled) return;
@@ -244,7 +341,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
           removedReason: null,
         }));
       setForm((prev) => {
-        if (`${prev.workLocationId}|${prev.assetId}` !== key) return prev;
+        if (placeKey(prev.workLocationId, prev.assetIds) !== key) return prev;
         return {
           ...prev,
           hazards: nextHazards,
@@ -259,7 +356,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
     return () => {
       cancelled = true;
     };
-  }, [boot, form.workLocationId, form.assetId, hazards, locations, assets, ppe, procedures]);
+  }, [boot, form.workLocationId, form.assetIds, hazards, locations, assets, ppe, procedures]);
 
   function payload(): PermitTemplateInput {
     return {
@@ -268,7 +365,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
       description: form.description.trim(),
       permitTypeId: form.permitTypeId || null,
       workLocationId: form.workLocationId || null,
-      assetId: form.assetId || null,
+      assetIds: form.assetIds,
       operatorUserId: form.operatorUserId || null,
       hazards: form.hazards,
       ppe: form.ppe,
@@ -329,7 +426,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
 
   const activeLocations = locations.filter((row) => row.status === "active" || row.id === form.workLocationId);
   const locationAssets = assets.filter(
-    (row) => (!form.workLocationId || row.workLocationId === form.workLocationId) && (row.status === "active" || row.id === form.assetId),
+    (row) => form.workLocationId && row.workLocationId === form.workLocationId && (row.status === "active" || form.assetIds.includes(row.id)),
   );
   return (
     <AdminPage>
@@ -359,6 +456,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
               <input
                 required
                 autoFocus
+                placeholder="Name of the template"
                 value={form.name}
                 pattern={NAME_PATTERN}
                 title={NAME_HINT}
@@ -385,6 +483,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
             <label className="grid gap-1.5 text-sm sm:col-span-2">
               <span className="font-medium">Description</span>
               <textarea
+                placeholder="Short description for the template"
                 value={form.description}
                 maxLength={4000}
                 rows={3}
@@ -430,14 +529,12 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
                 className={FIELD_CLASS}
                 onChange={(event) => {
                   const workLocationId = event.target.value;
-                  setForm((prev) => {
-                    const asset = assets.find((row) => row.id === prev.assetId);
-                    return {
-                      ...prev,
-                      workLocationId,
-                      assetId: asset && asset.workLocationId !== workLocationId ? "" : prev.assetId,
-                    };
-                  });
+                  setAssetQuery("");
+                  setForm((prev) => ({
+                    ...prev,
+                    workLocationId,
+                    assetIds: prev.assetIds.filter((id) => assets.find((row) => row.id === id)?.workLocationId === workLocationId),
+                  }));
                 }}
               >
                 <option value="">None</option>
@@ -448,37 +545,21 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
                 ))}
               </select>
             </label>
-            <label className="grid gap-1.5 text-sm sm:col-span-2">
-              <span className="font-medium">Asset</span>
-              <select
-                value={form.assetId}
-                className={FIELD_CLASS}
-                onChange={(event) => {
-                  const assetId = event.target.value;
-                  const asset = assets.find((row) => row.id === assetId);
-                  setForm((prev) => ({
-                    ...prev,
-                    assetId,
-                    workLocationId: asset ? asset.workLocationId : prev.workLocationId,
-                  }));
-                }}
-              >
-                <option value="">None</option>
-                {locationAssets.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.code} — {row.name}
-                  </option>
-                ))}
-              </select>
-              <span className="text-xs text-muted-foreground">Choosing an asset sets its work location. Changing the place fills hazards, PPE, LOTOTO and gas tests again.</span>
-            </label>
+            <AssetPicker
+              locationId={form.workLocationId}
+              assets={locationAssets}
+              selectedIds={form.assetIds}
+              query={assetQuery}
+              onQueryChange={setAssetQuery}
+              onToggle={(assetId) => setForm((prev) => ({ ...prev, assetIds: toggle(prev.assetIds, assetId) }))}
+            />
           </section>
 
           <PermitTemplateSafety
             name={form.name}
             permitTypeCode={types.find((type) => type.id === form.permitTypeId)?.code ?? null}
             workLocationId={form.workLocationId}
-            assetId={form.assetId}
+            assetIds={form.assetIds}
             operatorUserId={form.operatorUserId}
             locations={locations}
             assets={assets}

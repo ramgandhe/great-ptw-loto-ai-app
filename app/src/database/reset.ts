@@ -81,6 +81,7 @@ const PTW_TABLES = [
   'permit_template_lototo',
   'permit_template_ppe',
   'permit_template_hazards',
+  'permit_template_assets',
   'permit_templates',
   'approval_workflows',
   'locations',

@@ -171,8 +171,12 @@ export default function PermitTemplateViewPage() {
               <dd className="mt-1">{locations.find((row) => row.id === template.workLocationId)?.pathText || locations.find((row) => row.id === template.workLocationId)?.name || "None"}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Asset</dt>
-              <dd className="mt-1">{assets.find((row) => row.id === template.assetId)?.name ?? "None"}</dd>
+              <dt className="text-muted-foreground">Assets</dt>
+              <dd className="mt-1">
+                {template.assetIds.length === 0
+                  ? "None"
+                  : template.assetIds.map((id) => assets.find((row) => row.id === id)?.name ?? "Saved asset").join(", ")}
+              </dd>
             </div>
             <div className="sm:col-span-2">
               <dt className="text-muted-foreground">Description</dt>

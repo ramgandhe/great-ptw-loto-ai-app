@@ -10,6 +10,7 @@ import * as schema from '../app/src/database/schema';
 import { AuditService } from '../app/src/modules/logging/audit.service';
 import { PermitTemplateService } from '../app/src/modules/organisation/permit-template.service';
 import { migrationsFolder, testDatabaseUrl } from './helpers/db';
+import { insertAssetTarget } from './helpers/place-fixture';
 
 describe('Permit template setup', () => {
   let pool: Pool;
@@ -96,6 +97,52 @@ describe('Permit template setup', () => {
       await db.delete(schema.ppeCatalogue).where(eq(schema.ppeCatalogue.tenantId, tenantId));
       await db.delete(schema.hazardCategories).where(eq(schema.hazardCategories.tenantId, tenantId));
       await db.delete(schema.permitTypes).where(eq(schema.permitTypes.tenantId, tenantId));
+    }
+  });
+
+  it('stores several assets at the chosen location and rejects one from another place', async () => {
+    if (!canConnect) return;
+    const tenantId = randomUUID();
+    const user: AuthenticatedUser = { id: randomUUID(), username: 'owner', tenantId, roles: ['tenant-owner'] };
+    const here = await insertAssetTarget(db, { tenantId, createdBy: user.id, name: 'Pump bay' });
+    const alsoId = randomUUID();
+    await db.insert(schema.assets).values({
+      id: alsoId,
+      tenantId,
+      siteId: here.siteId,
+      workLocationId: here.workLocationId,
+      code: `TAG-${alsoId.slice(0, 8)}`,
+      name: 'Second pump',
+      status: 'active',
+      createdBy: user.id,
+      updatedBy: user.id,
+    });
+    const elsewhere = await insertAssetTarget(db, { tenantId, createdBy: user.id, name: 'Other bay' });
+
+    try {
+      const saved = await service.create(
+        { name: 'Bay work', workLocationId: here.workLocationId, assetIds: [here.assetId, alsoId] },
+        user,
+      );
+      expect(saved.assetIds).toEqual([here.assetId, alsoId]);
+
+      const kept = await service.update(saved.id, { name: 'Bay work' }, user);
+      expect(kept.assetIds).toEqual([here.assetId, alsoId]);
+
+      await expect(
+        service.update(saved.id, { assetIds: [here.assetId, elsewhere.assetId] }, user),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.update(saved.id, { workLocationId: null, assetIds: [here.assetId] }, user),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      const cleared = await service.update(saved.id, { assetIds: [] }, user);
+      expect(cleared.assetIds).toEqual([]);
+    } finally {
+      await db.delete(schema.permitTemplates).where(eq(schema.permitTemplates.tenantId, tenantId));
+      await db.delete(schema.assets).where(eq(schema.assets.tenantId, tenantId));
+      await db.delete(schema.workLocations).where(eq(schema.workLocations.tenantId, tenantId));
+      await db.delete(schema.sites).where(eq(schema.sites.tenantId, tenantId));
     }
   });
 });

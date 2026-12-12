@@ -199,7 +199,6 @@ export const permitTemplates = pgTable(
     status: varchar('status', { length: 32 }).notNull().default('draft'),
     permitTypeId: uuid('permit_type_id'),
     workLocationId: uuid('work_location_id'),
-    assetId: uuid('asset_id'),
     /** Keycloak user id of the one optional operator. Not a tenant_users primary key. */
     operatorUserId: varchar('operator_user_id', { length: 128 }),
   },
@@ -207,6 +206,20 @@ export const permitTemplates = pgTable(
     uniqueIndex('permit_templates_tenant_code_unique').on(table.tenantId, table.code),
     index('permit_templates_tenant_id_idx').on(table.tenantId),
     index('permit_templates_permit_type_id_idx').on(table.permitTypeId),
+  ],
+);
+
+export const permitTemplateAssets = pgTable(
+  'permit_template_assets',
+  {
+    ...auditColumns,
+    templateId: uuid('template_id').notNull(),
+    assetId: uuid('asset_id').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('permit_template_assets_unique').on(table.templateId, table.assetId),
+    index('permit_template_assets_template_id_idx').on(table.templateId),
   ],
 );
 

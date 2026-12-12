@@ -10,6 +10,7 @@ import {
   hazardCategories,
   isolationCertificates,
   lototoProcedures,
+  permitTemplateAssets,
   permitTemplateCrew,
   permitTemplateGasTests,
   permitTemplateHazards,
@@ -66,7 +67,7 @@ type TemplateFields = {
   description?: string | null;
   permitTypeId?: string | null;
   workLocationId?: string | null;
-  assetId?: string | null;
+  assetIds?: string[];
   operatorUserId?: string | null;
   hazards?: TemplateHazardDto[];
   ppe?: TemplatePpeDto[];
@@ -114,7 +115,6 @@ export class PermitTemplateService {
         status: permitTemplates.status,
         permitTypeId: permitTemplates.permitTypeId,
         workLocationId: permitTemplates.workLocationId,
-        assetId: permitTemplates.assetId,
         updatedAt: permitTemplates.updatedAt,
       })
       .from(permitTemplates)
@@ -144,7 +144,6 @@ export class PermitTemplateService {
             status: 'draft',
             permitTypeId: fields.permitTypeId,
             workLocationId: fields.workLocationId,
-            assetId: fields.assetId,
             operatorUserId: fields.operatorUserId,
             createdBy: user.id,
             updatedBy: user.id,
@@ -163,6 +162,7 @@ export class PermitTemplateService {
   async update(id: string, dto: UpdatePermitTemplateDto, user: AuthenticatedUser) {
     const tenantId = requireTenant(user);
     const current = await this.loadRow(id, tenantId);
+    const assetIds = dto.assetIds !== undefined ? dto.assetIds : await this.assetIdsOf(id);
     const fields = await this.normalize(
       {
         name: dto.name ?? current.name,
@@ -170,7 +170,7 @@ export class PermitTemplateService {
         description: dto.description !== undefined ? dto.description : current.description,
         permitTypeId: dto.permitTypeId !== undefined ? dto.permitTypeId : current.permitTypeId,
         workLocationId: dto.workLocationId !== undefined ? dto.workLocationId : current.workLocationId,
-        assetId: dto.assetId !== undefined ? dto.assetId : current.assetId,
+        assetIds,
         operatorUserId: dto.operatorUserId !== undefined ? dto.operatorUserId : current.operatorUserId,
         hazards: dto.hazards,
         ppe: dto.ppe,
@@ -201,7 +201,6 @@ export class PermitTemplateService {
             status: 'draft',
             permitTypeId: fields.permitTypeId,
             workLocationId: fields.workLocationId,
-            assetId: fields.assetId,
             operatorUserId: fields.operatorUserId,
             updatedBy: user.id,
             updatedAt: new Date(),
@@ -266,17 +265,17 @@ export class PermitTemplateService {
     const name = input.name.trim();
     if (!name) throw new BadRequestException('Name is required');
     const permitTypeId = await this.optionalOwned(permitTypes, input.permitTypeId, tenantId, 'Permit type');
-    let workLocationId = await this.optionalOwned(workLocations, input.workLocationId, tenantId, 'Work location');
-    const assetId = await this.optionalOwned(assets, input.assetId, tenantId, 'Asset');
-    if (assetId) {
-      const [asset] = await this.db
-        .select({ workLocationId: assets.workLocationId })
+    const workLocationId = await this.optionalOwned(workLocations, input.workLocationId, tenantId, 'Work location');
+    const assetIds = uniqueIds(input.assetIds);
+    if (assetIds.length) {
+      const rows = await this.db
+        .select({ id: assets.id, workLocationId: assets.workLocationId })
         .from(assets)
-        .where(and(eq(assets.id, assetId), eq(assets.tenantId, tenantId)));
-      if (workLocationId && workLocationId !== asset.workLocationId) {
-        throw new BadRequestException('That asset is not at the selected work location');
+        .where(and(eq(assets.tenantId, tenantId), inArray(assets.id, assetIds)));
+      if (rows.length !== assetIds.length) throw new BadRequestException('Asset was not found');
+      if (!workLocationId || rows.some((row) => row.workLocationId !== workLocationId)) {
+        throw new BadRequestException('Those assets are not at the selected work location');
       }
-      workLocationId = asset.workLocationId;
     }
     const operatorUserId = input.operatorUserId?.trim() || null;
     const safetyOfficerIds = uniqueIds(input.safetyOfficerIds);
@@ -325,7 +324,7 @@ export class PermitTemplateService {
       description: input.description?.trim() || null,
       permitTypeId,
       workLocationId,
-      assetId,
+      assetIds,
       operatorUserId,
       hazards: await this.normalizeHazards(input.hazards, tenantId),
       ppe: await this.normalizePpe(input.ppe, tenantId),
@@ -477,7 +476,7 @@ export class PermitTemplateService {
   }
 
   private async optionalOwned(
-    table: typeof permitTypes | typeof workLocations | typeof assets,
+    table: typeof permitTypes | typeof workLocations,
     id: string | null | undefined,
     tenantId: string,
     label: string,
@@ -523,6 +522,7 @@ export class PermitTemplateService {
     templateId: string,
     userId: string,
     fields: {
+      assetIds: string[];
       hazards: HazardInput[];
       ppe: PpeInput[];
       lototo: LototoInput[];
@@ -531,6 +531,7 @@ export class PermitTemplateService {
       crew: CrewInput[];
     },
   ) {
+    await tx.delete(permitTemplateAssets).where(eq(permitTemplateAssets.templateId, templateId));
     await tx.delete(permitTemplateHazards).where(eq(permitTemplateHazards.templateId, templateId));
     await tx.delete(permitTemplatePpe).where(eq(permitTemplatePpe.templateId, templateId));
     await tx.delete(permitTemplateLototo).where(eq(permitTemplateLototo.templateId, templateId));
@@ -538,6 +539,9 @@ export class PermitTemplateService {
     await tx.delete(permitTemplateSafetyOfficers).where(eq(permitTemplateSafetyOfficers.templateId, templateId));
     await tx.delete(permitTemplateCrew).where(eq(permitTemplateCrew.templateId, templateId));
     const stamp = { createdBy: userId, updatedBy: userId };
+    if (fields.assetIds.length) {
+      await tx.insert(permitTemplateAssets).values(fields.assetIds.map((assetId, sortOrder) => ({ templateId, assetId, sortOrder, ...stamp })));
+    }
     if (fields.hazards.length) {
       await tx.insert(permitTemplateHazards).values(fields.hazards.map((row, sortOrder) => ({ templateId, ...row, sortOrder, ...stamp })));
     }
@@ -563,7 +567,8 @@ export class PermitTemplateService {
   }
 
   private async present(row: typeof permitTemplates.$inferSelect) {
-    const [hazards, ppe, lototo, gasTests, safetyOfficerIds, crew] = await Promise.all([
+    const [assetIds, hazards, ppe, lototo, gasTests, safetyOfficerIds, crew] = await Promise.all([
+      this.assetIdsOf(row.id),
       this.hazardsOf(row.id),
       this.ppeOf(row.id),
       this.lototoOf(row.id),
@@ -571,7 +576,16 @@ export class PermitTemplateService {
       this.officerIds(row.id),
       this.crewOf(row.id),
     ]);
-    return { ...row, hazards, ppe, lototo, gasTests, safetyOfficerIds, crew };
+    return { ...row, assetIds, hazards, ppe, lototo, gasTests, safetyOfficerIds, crew };
+  }
+
+  private async assetIdsOf(templateId: string) {
+    const rows = await this.db
+      .select({ id: permitTemplateAssets.assetId })
+      .from(permitTemplateAssets)
+      .where(eq(permitTemplateAssets.templateId, templateId))
+      .orderBy(asc(permitTemplateAssets.sortOrder));
+    return rows.map((row) => row.id);
   }
 
   private async hazardsOf(templateId: string): Promise<HazardInput[]> {

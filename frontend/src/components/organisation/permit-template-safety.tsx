@@ -110,7 +110,7 @@ export function PermitTemplateSafety({
   name,
   permitTypeCode,
   workLocationId,
-  assetId,
+  assetIds,
   operatorUserId,
   locations,
   assets,
@@ -129,7 +129,7 @@ export function PermitTemplateSafety({
   name: string;
   permitTypeCode: string | null;
   workLocationId: string;
-  assetId: string;
+  assetIds: string[];
   operatorUserId: string;
   locations: WorkLocationRecord[];
   assets: AssetRecord[];
@@ -159,7 +159,7 @@ export function PermitTemplateSafety({
     }
     let cancelled = false;
     gasTestingApi
-      .defaults(workLocationId, assetId ? [assetId] : [])
+      .defaults(workLocationId, assetIds)
       .then((rows) => {
         if (!cancelled) setPlaceGas(rows);
       })
@@ -169,32 +169,32 @@ export function PermitTemplateSafety({
     return () => {
       cancelled = true;
     };
-  }, [workLocationId, assetId]);
+  }, [workLocationId, assetIds]);
 
   const hazardPlan = placeHazardPlan({
     hazards,
     locations,
     assets,
     workLocationId,
-    assetIds: assetId ? [assetId] : [],
+    assetIds,
     permitTypeCode,
   });
   const lototoPlan = placeLototoPlan({
     location: locations.find((row) => row.id === workLocationId) ?? null,
     assets,
-    assetIds: assetId ? [assetId] : [],
+    assetIds,
   });
   const placeLototoIds = new Set(lototoPlan.procedureIds);
   const placeGasIds = new Set(placeGas.map((row) => row.catalogueId).filter((id): id is string => Boolean(id)));
   const selectedHazardIds = new Set(value.hazards.map((row) => row.hazardId).filter((id): id is string => Boolean(id)));
   const offeredHazards = hazards.filter((hazard) => hazard.isActive !== false && (hazardPlan.listedIds.has(hazard.id) || selectedHazardIds.has(hazard.id)));
-  const placeSet = Boolean(workLocationId || assetId);
+  const placeSet = Boolean(workLocationId || assetIds.length);
   const selectedProcedureIds = new Set(value.lototo.map((row) => row.procedureId).filter(Boolean));
   const offeredProcedures = procedures.filter((row) => {
     if (selectedProcedureIds.has(row.id)) return true;
     if (row.status !== "published") return false;
     if (!placeSet) return true;
-    if (assetId && row.assetId === assetId) return true;
+    if (row.assetId && assetIds.includes(row.assetId)) return true;
     return Boolean(workLocationId && row.workLocationId === workLocationId && !row.assetId);
   });
   const linkedPpe = linkedPpeIds(selectedHazardIds, hazards);
@@ -582,7 +582,7 @@ export function PermitTemplateSafety({
             <p className="text-xs text-muted-foreground">
               {placeSet
                 ? "Procedures for the selected place. A procedure already on this template stays listed."
-                : "Every published procedure. Choosing a location or asset limits this to procedures for that place."}
+                : "Every published procedure. Choosing a location or its assets limits this to procedures for that place."}
             </p>
             {offeredProcedures.length === 0 ? (
               <p className="text-sm text-muted-foreground">{placeSet ? "This place has no published LOTOTO procedure." : "No published LOTOTO procedure is available."}</p>
@@ -652,7 +652,7 @@ export function PermitTemplateSafety({
               const nextRequired = event.target.checked;
               void (async () => {
                 const defaults = workLocationId
-                  ? await gasTestingApi.defaults(workLocationId, assetId ? [assetId] : []).catch(() => placeGas)
+                  ? await gasTestingApi.defaults(workLocationId, assetIds).catch(() => placeGas)
                   : [];
                 const ids = new Set(defaults.map((row) => row.catalogueId).filter((id): id is string => Boolean(id)));
                 if (!nextRequired && ids.size > 0) {
