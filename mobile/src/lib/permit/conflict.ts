@@ -29,6 +29,8 @@ const FIELDS = [
   "gasTestingRequired",
   "gasTesting",
   "executors",
+  "recordedCrew",
+  "safetyOfficers",
   "safetyApprovalComment",
   "safetyApprovalSignedName",
 ] as const satisfies readonly (keyof PermitFormState)[];

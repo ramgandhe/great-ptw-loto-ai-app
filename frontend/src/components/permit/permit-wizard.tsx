@@ -41,6 +41,7 @@ import {
   workstationsApi,
 } from "@/lib/organisation/api";
 import { placeApi, type AssetRecord, type WorkLocationRecord } from "@/lib/place/api";
+import { permitTemplatesApi, type PermitTemplateSummary } from "@/lib/organisation/templates";
 import { listEmergencyContacts, listTenantUsers, type EmergencyContact } from "@/lib/workforce/api";
 import type { TenantUser } from "@/lib/workforce/types";
 import type { MachineryRecord, OrgRecord } from "@/lib/organisation/types";
@@ -64,7 +65,9 @@ import {
   catalogueLinesForPermit,
   emptyPermitHazard,
   emptyPermitLototo,
+  applyCreatePeopleDefaults,
   createEmptyPermitForm,
+  formFromPermitTemplate,
   formToSavePayload,
   editorSectionsFor,
   ERROR_FIELDS,
@@ -124,7 +127,7 @@ import { ChipPicker, ConfiguredList, ExtraStringList } from "./catalogue-lists";
 import { identityFromPermit, PermitSummary } from "./permit-summary";
 import { mergeAfterConflict, resolveConflict, type FieldConflict } from "@/lib/permit/conflict";
 import { useLeaveGuard } from "@/lib/leave-guard";
-import { defaultIsolationTitle } from "@/lib/permit/isolation-title";
+import { defaultIsolationTitle, isGeneratedIsolationTitle } from "@/lib/permit/isolation-title";
 import { validateEmergencyPhone, validateName, validateTitle } from "@/lib/validation";
 import { PhoneInput } from "@/components/workforce/phone-input";
 
@@ -386,7 +389,9 @@ type SiteSafetyStep = (typeof SITE_SAFETY_STEPS)[number]["id"];
 export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const router = useRouter();
   const { permits: visiblePermits } = useWorkQueue();
-  const [copiedFrom, setCopiedFrom] = useState<string | null>(null);
+  const [publishedTemplates, setPublishedTemplates] = useState<PermitTemplateSummary[]>([]);
+  const [prefillOpen, setPrefillOpen] = useState<"template" | "previous" | null>(null);
+  const [prefillNote, setPrefillNote] = useState<string | null>(null);
   const [permitId, setPermitId] = useState<string | undefined>(
     initialDetail?.permit.id,
   );
@@ -476,6 +481,8 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [ppeManualOn, setPpeManualOn] = useState<string[]>([]);
   const placeSelectionRef = useRef<string | null>(null);
   const isolationDefaultRef = useRef<Map<string, string>>(new Map());
+  /** The mandatory safety-officer default is applied once, so clearing it stays cleared. */
+  const officerDefaulted = useRef(false);
   // One step at a time. A draft reopens where it was left; the executor's part starts at Site safety.
   const [active, setActive] = useState<PermitEditorSectionId>(() =>
     mode === "edit" &&
@@ -615,25 +622,18 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           setUserRoles(profile.roles);
 
           setForm((current) => {
-            const executors = (current.executors ?? []).map((executor) => ({
-              workforceUserId: executor?.workforceUserId ?? "",
-              isPrimary: executor?.isPrimary ?? false,
-            }));
-            if (executors.some((executor) => executor.workforceUserId.trim())) {
-              return { ...current, executors };
+            const hadOperator = current.executors.some((executor) => executor.isPrimary && executor.workforceUserId.trim());
+            const next = applyCreatePeopleDefaults(current, {
+              userId: profile.id,
+              roles: profile.roles,
+              safetyOfficerRequired: false,
+            });
+            const hasOperator = next.executors.some((executor) => executor.isPrimary && executor.workforceUserId.trim());
+            if (!hadOperator && hasOperator && !isReceiver) {
+              setActive("site");
+              return { ...next, currentStep: 2 };
             }
-            if (isOperator) {
-              if (!isReceiver) setActive("site");
-              return {
-                ...current,
-                ...(isReceiver ? {} : { currentStep: 2 }),
-                executors: [{ workforceUserId: profile.id, isPrimary: true }],
-              };
-            }
-            return {
-              ...current,
-              executors: [{ workforceUserId: "", isPrimary: true }],
-            };
+            return next;
           });
         },
       )
@@ -658,6 +658,21 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         setSafetyOfficerRequired(false);
       });
   }, []);
+
+  useEffect(() => {
+    if (mode !== "create" || permitId || officerDefaulted.current || !safetyOfficerRequired) return;
+    const userId = authProfile?.id?.trim() ?? "";
+    const roles = authProfile?.roles?.length ? authProfile.roles : userRoles;
+    if (!userId || !roles.includes("safety-officer")) return;
+    officerDefaulted.current = true;
+    setForm((current) =>
+      applyCreatePeopleDefaults(current, {
+        userId,
+        roles: ["safety-officer"],
+        safetyOfficerRequired: true,
+      }),
+    );
+  }, [mode, permitId, safetyOfficerRequired, authProfile?.id, authProfile?.roles, userRoles]);
 
   useEffect(() => {
     sitesApi.list().then((rows) => {
@@ -818,7 +833,12 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         });
         const previous = isolationDefaultRef.current.get(item.procedureId) ?? "";
         const currentTitle = item.isolationTitle?.trim() ?? "";
-        const untouched = !currentTitle || currentTitle === previous;
+        const untouched = isGeneratedIsolationTitle(currentTitle, {
+          previous,
+          permitTitle: current.title,
+          procedureCode: procedure.code,
+          procedureTitle: procedure.title,
+        });
         if (!untouched) return item;
         if (currentTitle === suggested) {
           isolationDefaultRef.current.set(item.procedureId, suggested);
@@ -1123,6 +1143,23 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [initiatorSignedName, setInitiatorSignedName] = useState<string | null>(null);
   const initiatorName = initiatorSignedName ?? signerName;
 
+  useEffect(() => {
+    if (mode !== "create" || permitId) return;
+    let cancelled = false;
+    permitTemplatesApi
+      .list()
+      .then((rows) => {
+        if (cancelled) return;
+        setPublishedTemplates(rows.filter((row) => row.status === "published").sort((a, b) => a.name.localeCompare(b.name)));
+      })
+      .catch(() => {
+        if (!cancelled) setPublishedTemplates([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, permitId]);
+
   const recentPermits = [...visiblePermits]
     // Drafts, cancelled and rejected permits make poor templates.
     .filter((p) => !["draft", "cancelled", "rejected", "deferred"].includes(p.status))
@@ -1137,7 +1174,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       const source = await getPermit(sourceId);
       const copy = permitDetailToForm(source);
       // Answers already stored on the earlier permit stay there. This draft starts without them.
-      edit({
+      const next = {
         ...copy,
         plannedStartAt: "",
         plannedEndAt: "",
@@ -1148,11 +1185,71 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         executorSiteVisited: false,
         safetyOfficerSiteVisited: false,
         currentStep: 0,
-      });
-      setCopiedFrom(source.permit.reference ?? source.permit.title);
+      };
+      placeSelectionRef.current = `${next.workLocationId}|${[...next.assetIds].sort().join(",")}`;
+      isolationDefaultRef.current = new Map();
+      setPpeManualOff([]);
+      setPpeManualOn([]);
+      setLocationQuery("");
+      setAssetQuery("");
+      setGasNotice(null);
+      setPrefillOpen(null);
+      edit(next);
+      setPrefillNote(`Copied from ${source.permit.reference ?? source.permit.title}. Check the scope and title, and set the dates.`);
       toast("Draft created from permit successfully");
     } catch (error) {
       const msg = error instanceof ApiError ? error.message : "That permit could not be copied. Fill in the form instead.";
+      setApiError(msg);
+      toast(msg, "error");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  /** Copy a published template onto this unsaved permit. A later place change still refills safety. */
+  const startFromTemplate = async (templateId: string) => {
+    setIsSaving(true);
+    setApiError(null);
+    try {
+      const template = await permitTemplatesApi.get(templateId);
+      let siteId = "";
+      if (template.workLocationId) {
+        try {
+          siteId = (await placeApi.getWorkLocation(template.workLocationId)).siteId;
+        } catch {
+          siteId = "";
+        }
+      }
+      const roles = authProfile?.roles?.length ? authProfile.roles : userRoles;
+      const next = applyCreatePeopleDefaults(formFromPermitTemplate(template, siteId || form.siteId), {
+        userId: authProfile?.id ?? "",
+        roles,
+        safetyOfficerRequired,
+      });
+      if (
+        next.safetyOfficers.some((officer) => officer.workforceUserId.trim()) ||
+        (safetyOfficerRequired && (authProfile?.id ?? "").trim())
+      ) {
+        officerDefaulted.current = true;
+      }
+      const self = emergencyContacts.find((contact) => contact.id === authProfile?.id);
+      if (self) {
+        next.emergencyContactName = self.name;
+        next.emergencyPhone = self.phone;
+        emergencyDefaulted.current = true;
+      }
+      placeSelectionRef.current = `${next.workLocationId}|${[...next.assetIds].sort().join(",")}`;
+      isolationDefaultRef.current = new Map();
+      setPpeManualOff([]);
+      setPpeManualOn([]);
+      setLocationQuery("");
+      setAssetQuery("");
+      setGasNotice(null);
+      setPrefillOpen(null);
+      edit(next);
+      setPrefillNote(`Using ${template.name}. Set the title, the work description, the exact spot, and the dates.`);
+    } catch (error) {
+      const msg = error instanceof ApiError ? error.message : "That template could not be used. Fill in the form instead.";
       setApiError(msg);
       toast(msg, "error");
     } finally {
@@ -1709,32 +1806,80 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         </div>
       ) : null}
 
-      {active === "work" && mode === "create" && !permitId && recentPermits.length > 0 && editable(0) ? (
-        <details className="rounded-xl border border-border bg-card px-4 py-1">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Use a previous permit</summary>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Copies the type, scope, place, crew and site controls. Dates, form answers and signatures start empty.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {recentPermits.map((p) => (
+      {active === "work" && mode === "create" && !permitId && editable(0) && (publishedTemplates.length > 0 || recentPermits.length > 0) ? (
+        <div className="rounded-xl border border-border bg-card px-4 py-2">
+          <div className="flex flex-wrap gap-x-6 gap-y-1">
+            {publishedTemplates.length > 0 ? (
               <button
-                key={p.id}
                 type="button"
-                disabled={isSaving}
-                onClick={() => void startFrom(p.id)}
-                className="flex max-w-full items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-sm hover:bg-muted disabled:opacity-50"
+                aria-expanded={prefillOpen === "template"}
+                onClick={() => setPrefillOpen((open) => (open === "template" ? null : "template"))}
+                className={cn("min-h-11 text-left text-sm font-semibold", prefillOpen === "template" && "text-primary")}
               >
-                <Copy className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="truncate">{p.title}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{formatRelative(p.createdAt)}</span>
+                Use a template
               </button>
-            ))}
+            ) : null}
+            {recentPermits.length > 0 ? (
+              <button
+                type="button"
+                aria-expanded={prefillOpen === "previous"}
+                onClick={() => setPrefillOpen((open) => (open === "previous" ? null : "previous"))}
+                className={cn("min-h-11 text-left text-sm font-semibold", prefillOpen === "previous" && "text-primary")}
+              >
+                Use a previous permit
+              </button>
+            ) : null}
           </div>
-        </details>
+          {prefillOpen === "template" ? (
+            <div className="mt-2 grid max-h-80 gap-2 overflow-y-auto">
+              <p className="text-sm text-muted-foreground">
+                Copies the permit type, place, assets, site safety, operator, safety officers and crew. Title, description, exact spot, dates and signatures stay empty.
+              </p>
+              {publishedTemplates.map((template) => {
+                const typeName = permitTypes.find((type) => type.id === template.permitTypeId)?.name;
+                return (
+                  <button
+                    key={template.id}
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => void startFromTemplate(template.id)}
+                    className="flex w-full min-h-11 items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-sm hover:bg-muted disabled:opacity-50"
+                  >
+                    <Copy className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{template.code ? `${template.name} (${template.code})` : template.name}</span>
+                    {typeName ? <span className="shrink-0 text-xs text-muted-foreground">{typeName}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          {prefillOpen === "previous" ? (
+            <div className="mt-2">
+              <p className="text-sm text-muted-foreground">
+                Copies the type, scope, place, crew and site controls. Dates, form answers and signatures start empty.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {recentPermits.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => void startFrom(p.id)}
+                    className="flex max-w-full items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-sm hover:bg-muted disabled:opacity-50"
+                  >
+                    <Copy className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="truncate">{p.title}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{formatRelative(p.createdAt)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
       ) : null}
-      {copiedFrom ? (
+      {prefillNote ? (
         <p role="status" className="text-sm font-medium text-(--status-success)">
-          Copied from {copiedFrom}. Check the scope and title, and set the dates.
+          {prefillNote}
         </p>
       ) : null}
 
@@ -1792,7 +1937,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             disabled={!editable(0)}
             onChange={(e) => {
               const val = e.target.value;
-              edit({ ...form, title: val });
+              edit((current) => ({ ...current, title: val }));
               if (fieldError("title")) {
                 const err = val.trim() ? validateTitle(val, "Title") : "Title is required";
                 setErrors((prev) => {

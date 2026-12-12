@@ -12,7 +12,7 @@ import {
   listIsolationCertificates,
   type IsolationCertificateListRow,
 } from "@/lib/lototo/certificates";
-import { defaultIsolationTitle } from "@/lib/permit/isolation-title";
+import { defaultIsolationTitle, isGeneratedIsolationTitle } from "@/lib/permit/isolation-title";
 import type { PermitLototoInput } from "@/lib/permit/types";
 import type { WorkforceRecord } from "@/lib/workforce/types";
 import { X } from "lucide-react";
@@ -111,7 +111,12 @@ export function LototoAttachFields({
     if (!creatingNew || !item.procedureId || disabled) return;
     const current = item.isolationTitle?.trim() ?? "";
     const previousDefault = lastDefaultRef.current;
-    const untouched = !current || current === previousDefault;
+    const untouched = isGeneratedIsolationTitle(current, {
+      previous: previousDefault,
+      permitTitle,
+      procedureCode: procedure?.code,
+      procedureTitle: procedure?.title,
+    });
     // Customized names stay put; do not move the "last default" marker to the new suggestion.
     if (!untouched) return;
     if (current === suggested) {

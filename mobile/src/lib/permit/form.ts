@@ -1,3 +1,4 @@
+import type { PermitTemplate } from "@/lib/organisation/templates";
 import type { DraftFields, PermitDetail, PermitFormState } from "./types";
 
 /** Same order and stored step index as the web editor's sections (0 work … 4 forms, 5 Safety Approval, 6 review). */
@@ -56,6 +57,7 @@ export function createEmptyPermitForm(): PermitFormState {
     gasTestingRequired: false,
     gasTesting: [],
     executors: [{ workforceUserId: "", isPrimary: true }],
+    recordedCrew: [],
     safetyOfficers: [],
     safetyApprovalComment: "",
     safetyApprovalSignedName: "",
@@ -141,12 +143,108 @@ export function permitDetailToForm(detail: PermitDetail): PermitFormState {
             isPrimary: e.isPrimary ?? false,
           }))
         : [{ workforceUserId: "", isPrimary: true }],
+    recordedCrew: (detail.recordedCrew ?? [])
+      .filter((row) => row.name?.trim() && row.phone?.trim())
+      .map((row) => ({ name: row.name.trim(), phone: row.phone.trim() })),
     safetyOfficers: (detail.safetyOfficers ?? []).map((row) => ({ workforceUserId: row.workforceUserId })),
     safetyApprovalComment: permit.safetyApprovalComment ?? "",
     safetyApprovalSignedName: permit.safetyApprovalSignedName ?? "",
     formResponses: Object.fromEntries((permit.formResponses ?? []).map((response) => [response.templateId, response.answers])),
     currentStep: fromStoredStep(draft?.currentStep ?? 0),
   };
+}
+
+/** A new permit filled from a published template. Title, description, exact spot, dates and signatures stay empty. */
+export function formFromPermitTemplate(template: PermitTemplate, siteId: string): PermitFormState {
+  const operatorId = template.operatorUserId?.trim() ?? "";
+  const crewUserIds = template.crew.map((row) => row.userId?.trim() ?? "").filter(Boolean);
+  const blank = createEmptyPermitForm();
+  const hazards = template.hazards
+    .filter((row) => row.hazardId?.trim() || row.customName?.trim())
+    .map((row) => ({
+      hazardCategoryId: row.hazardId?.trim() ?? "",
+      ...(row.hazardId?.trim()
+        ? {}
+        : {
+            customKey: row.customKey ?? undefined,
+            customName: row.customName ?? undefined,
+            customDescription: row.customDescription ?? undefined,
+            catalogueRequest: "none" as const,
+          }),
+      extraConsequences: row.extraConsequences ?? [],
+      extraRisks: row.extraRisks ?? [],
+      extraControls: row.extraControls ?? [],
+      omittedConsequences: row.omittedConsequences ?? [],
+      omittedRisks: row.omittedRisks ?? [],
+      omittedControls: row.omittedControls ?? [],
+    }));
+  return {
+    ...blank,
+    permitTypeId: template.permitTypeId ?? "",
+    siteId,
+    workLocationId: template.workLocationId ?? "",
+    assetIds: template.assetIds,
+    gasReady: true,
+    lototoRequired: template.lototo.length > 0,
+    hazards: hazards.length > 0 ? hazards : blank.hazards,
+    ppe:
+      template.ppe.length > 0
+        ? template.ppe.map((row) => ({ ppeCatalogueId: row.ppeId, quantity: row.quantity || 1 }))
+        : blank.ppe,
+    lototo: template.lototo.map((row) => ({
+      procedureId: row.procedureId,
+      certificateId: row.certificateId ?? "",
+      isolationTitle: "",
+      extraPoints: [],
+      stepNa: [],
+      crew: (row.crewUserIds ?? []).filter(Boolean).map((workforceUserId) => ({ workforceUserId })),
+      verifiers: [],
+    })),
+    gasTestingRequired: template.gasTests.some((row) => !row.removedReason?.trim()),
+    gasTesting: template.gasTests.map((row) => ({
+      gasTestingCatalogueId: row.catalogueId ?? undefined,
+      parameter: row.parameter ?? undefined,
+      unit: row.unit ?? undefined,
+      minimum: row.minimum ?? undefined,
+      maximum: row.maximum ?? undefined,
+      removedReason: row.removedReason ?? undefined,
+      sourceName: row.catalogueId ? undefined : "Added for this permit",
+    })),
+    executors: [
+      { workforceUserId: operatorId, isPrimary: true },
+      ...crewUserIds.filter((id) => id !== operatorId).map((workforceUserId) => ({ workforceUserId, isPrimary: false })),
+    ],
+    recordedCrew: template.crew
+      .filter((row) => !row.userId?.trim() && row.name?.trim() && row.phone?.trim())
+      .map((row) => ({ name: row.name!.trim(), phone: row.phone!.trim() })),
+    safetyOfficers: template.safetyOfficerIds.filter(Boolean).map((workforceUserId) => ({ workforceUserId })),
+  };
+}
+
+/** Fill an empty operator or safety officer from the signed-in person when they hold that role. */
+export function applyCreatePeopleDefaults(
+  form: PermitFormState,
+  input: { userId: string; roles: readonly string[]; safetyOfficerRequired: boolean },
+): PermitFormState {
+  const userId = input.userId.trim();
+  if (!userId) return form;
+  let next = form;
+  const hasOperator = next.executors.some((row) => row.isPrimary && row.workforceUserId.trim());
+  if (!hasOperator && input.roles.includes("permit-operator")) {
+    const rest = next.executors.filter((row) => row.workforceUserId.trim() && row.workforceUserId !== userId);
+    next = {
+      ...next,
+      executors: [
+        { workforceUserId: userId, isPrimary: true },
+        ...rest.map((row) => ({ workforceUserId: row.workforceUserId, isPrimary: false })),
+      ],
+    };
+  }
+  const hasOfficer = next.safetyOfficers.some((row) => row.workforceUserId.trim());
+  if (!hasOfficer && input.safetyOfficerRequired && input.roles.includes("safety-officer")) {
+    next = { ...next, safetyOfficers: [{ workforceUserId: userId }] };
+  }
+  return next;
 }
 
 function optionalUuid(value: string): string | undefined {
@@ -219,6 +317,10 @@ export function formToSavePayload(form: PermitFormState, options?: { executorOnl
     gasTestingRequired: form.gasTestingRequired,
     gasTesting: form.gasTesting.filter((item) => (item.gasTestingCatalogueId ?? "").trim() || (item.parameter ?? "").trim()),
     executors: form.executors.filter((e) => (e.workforceUserId ?? "").trim()),
+    recordedCrew: (form.recordedCrew ?? [])
+      .map((row) => ({ name: row.name.trim(), phone: row.phone.trim() }))
+      .filter((row) => row.name && row.phone),
+    safetyOfficers: form.safetyOfficers.filter((row) => row.workforceUserId.trim()),
   };
 
   if (!options?.executorOnly) {
@@ -235,6 +337,7 @@ export function formToSavePayload(form: PermitFormState, options?: { executorOnl
     gasTestingRequired: payload.gasTestingRequired,
     gasTesting: payload.gasTesting,
     executors: payload.executors,
+    recordedCrew: payload.recordedCrew,
   };
 }
 

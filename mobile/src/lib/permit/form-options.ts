@@ -22,6 +22,8 @@ export type PermitFormOptions = {
   ppe: MasterDataRecord[];
   executors: WorkforceRecord[];
   userRoles: string[];
+  /** Signed-in person. Used to default the operator and, when required, the safety officer. */
+  userId: string;
   /** The signed-in person's name. */
   userName: string;
 };
@@ -127,6 +129,7 @@ export async function loadPermitFormOptions(): Promise<PermitFormOptions> {
     ppe,
     executors: mergeExecutors(tenantUsersToExecutors(executorUsers), profile),
     userRoles: profile.roles,
+    userId: profile.id,
     userName: [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.username,
   };
 }

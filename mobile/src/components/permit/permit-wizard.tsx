@@ -8,7 +8,9 @@ import { hazardFitsPermitType } from "@/lib/master-data/hazard-fit";
 import { ApiError } from "@/lib/api";
 import { createPermit, getPermit, isRevisionConflict, savePermitDraft, submitPermit, uploadPermitAttachment } from "@/lib/permit/api";
 import {
+  applyCreatePeopleDefaults,
   createEmptyPermitForm,
+  formFromPermitTemplate,
   formToSavePayload,
   PERMIT_WIZARD_STEPS,
   permitDetailToForm,
@@ -32,7 +34,7 @@ import { getLototoOptions, listIsolationCertificates, listLototoProcedures, type
 import type { LototoProcedureListItem } from "@/lib/lototo/types";
 import { gasDefaults, listGasTesting, type GasDefault, type GasTestingRecord } from "@/lib/master-data/api";
 import { getProfile } from "@/lib/auth/api";
-import { defaultIsolationTitle } from "@/lib/permit/isolation-title";
+import { defaultIsolationTitle, isGeneratedIsolationTitle } from "@/lib/permit/isolation-title";
 import { placeLototoPlan } from "@/lib/permit/place-lototo";
 import { linkedPpeIds, placeHazardPlan, ppeForHazards } from "@/lib/permit/place-hazards";
 import {
@@ -52,7 +54,8 @@ import {
   type SiteSafetyEditMode,
 } from "@/lib/permit/site-safety-edit";
 import { loadAssetDirectory, loadSiteDirectory, loadWorkLocationDirectory } from "@/lib/organisation/offline";
-import type { AssetRecord, PlaceSite, WorkLocationRecord } from "@/lib/place/api";
+import { permitTemplatesApi, type PermitTemplateSummary } from "@/lib/organisation/templates";
+import { getWorkLocation, type AssetRecord, type PlaceSite, type WorkLocationRecord } from "@/lib/place/api";
 import { formatWorkforceOptionLabel, loadPermitFormOptions } from "@/lib/permit/form-options";
 import { mergeAfterConflict, resolveConflict, type FieldConflict } from "@/lib/permit/conflict";
 import { useTheme } from "@/providers/theme-provider";
@@ -255,6 +258,9 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   const [sites, setSites] = useState<PlaceSite[]>([]);
   const [workLocations, setWorkLocations] = useState<WorkLocationRecord[]>([]);
   const [assets, setAssets] = useState<AssetRecord[]>([]);
+  const [publishedTemplates, setPublishedTemplates] = useState<PermitTemplateSummary[]>([]);
+  const [templateListOpen, setTemplateListOpen] = useState(false);
+  const [templateNote, setTemplateNote] = useState<string | null>(null);
   const [gasNotice, setGasNotice] = useState<string | null>(null);
   const [gasLimitError, setGasLimitError] = useState<string | null>(null);
   const [extraGas, setExtraGas] = useState({ parameter: "", unit: "", minimum: "", maximum: "" });
@@ -264,24 +270,28 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
     restoreIndex?: number;
   } | null>(null);
   const [siteSafetyEditModeSetting, setSiteSafetyEditModeSetting] = useState<SiteSafetyEditMode>("none");
+  const [safetyOfficerRequired, setSafetyOfficerRequired] = useState(false);
   const [userRoles, setUserRoles] = useState<string[]>([]);
   const placeSelectionRef = useRef<string | null>(null);
+  /** Place key whose gas list came from a template, so the place fill does not add tests over it. */
+  const templateGasKeyRef = useRef<string | null>(null);
   /** Last auto-applied isolation title per procedure id (for smart refresh). */
   const isolationDefaultRef = useRef<Map<string, string>>(new Map());
+  /** The mandatory safety-officer default is applied once, so clearing it stays cleared. */
+  const officerDefaulted = useRef(false);
 
   useEffect(() => {
     loadPermitFormOptions()
       .then((options) => {
         setFormOptions(options);
-        setForm((current) => {
-          if (current.executors.some((executor) => (executor.workforceUserId ?? "").trim())) {
-            return current;
-          }
-          return {
-            ...current,
-            executors: [{ workforceUserId: options.executors[0]?.id ?? "", isPrimary: true }],
-          };
-        });
+        if (mode !== "create") return;
+        setForm((current) =>
+          applyCreatePeopleDefaults(current, {
+            userId: options.userId,
+            roles: options.userRoles,
+            safetyOfficerRequired: false,
+          }),
+        );
       })
       .catch(() => {
         setMessage("Failed to load form options");
@@ -291,12 +301,30 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
 
   useEffect(() => {
     getLototoOptions()
-      .then((options) => setSiteSafetyEditModeSetting(options.siteSafetyEditMode ?? "none"))
+      .then((options) => {
+        setSiteSafetyEditModeSetting(options.siteSafetyEditMode ?? "none");
+        setSafetyOfficerRequired(options.safetyOfficerRequired === true);
+      })
       .catch(() => setSiteSafetyEditModeSetting("none"));
     getProfile()
       .then((profile) => setUserRoles(profile.roles ?? []))
       .catch(() => setUserRoles([]));
   }, []);
+
+  useEffect(() => {
+    if (mode !== "create" || currentPermitId || officerDefaulted.current || !safetyOfficerRequired) return;
+    const userId = formOptions?.userId?.trim() ?? "";
+    const roles = formOptions?.userRoles?.length ? formOptions.userRoles : userRoles;
+    if (!userId || !roles.includes("safety-officer")) return;
+    officerDefaulted.current = true;
+    setForm((current) =>
+      applyCreatePeopleDefaults(current, {
+        userId,
+        roles: ["safety-officer"],
+        safetyOfficerRequired: true,
+      }),
+    );
+  }, [mode, currentPermitId, safetyOfficerRequired, formOptions?.userId, formOptions?.userRoles, userRoles]);
 
   useEffect(() => {
     loadSiteDirectory()
@@ -309,6 +337,23 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
       })
       .catch(() => setSites([]));
   }, [mode]);
+
+  useEffect(() => {
+    if (mode !== "create" || currentPermitId) return;
+    let cancelled = false;
+    permitTemplatesApi
+      .list()
+      .then((rows) => {
+        if (cancelled) return;
+        setPublishedTemplates(rows.filter((row) => row.status === "published").sort((a, b) => a.name.localeCompare(b.name)));
+      })
+      .catch(() => {
+        if (!cancelled) setPublishedTemplates([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, currentPermitId]);
 
   useEffect(() => {
     if (!form.siteId) {
@@ -471,7 +516,12 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
         });
         const previous = isolationDefaultRef.current.get(item.procedureId) ?? "";
         const currentTitle = item.isolationTitle?.trim() ?? "";
-        const untouched = !currentTitle || currentTitle === previous;
+        const untouched = isGeneratedIsolationTitle(currentTitle, {
+          previous,
+          permitTitle: current.title,
+          procedureCode: procedure.code,
+          procedureTitle: procedure.title,
+        });
         if (!untouched) return item;
         if (currentTitle === suggested) {
           isolationDefaultRef.current.set(item.procedureId, suggested);
@@ -498,6 +548,8 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   }, []);
 
   useEffect(() => {
+    const placeKey = `${form.workLocationId}|${[...form.assetIds].sort().join(",")}`;
+    if (templateGasKeyRef.current && templateGasKeyRef.current !== placeKey) templateGasKeyRef.current = null;
     if (!form.workLocationId) {
       setGasOptions([]);
       return;
@@ -507,6 +559,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
       .then((rows) => {
         if (cancelled) return;
         setGasOptions(rows);
+        if (templateGasKeyRef.current === placeKey) return;
         const tests = rows.map((row) => ({
           gasTestingCatalogueId: row.catalogueId,
           parameter: row.parameter,
@@ -519,6 +572,8 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
           setGasNotice("Gas tests were recalculated from this place and the selected assets. Tests you added are kept.");
         }
         setForm((current) => {
+          const currentKey = `${current.workLocationId}|${[...current.assetIds].sort().join(",")}`;
+          if (currentKey !== placeKey) return current;
           const removedByParameter = new Map(
             current.gasTesting
               .filter((row) => row.gasTestingCatalogueId && row.removedReason?.trim())
@@ -696,6 +751,46 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
     return lists.flatMap((list) => list ?? []).find((row) => row.id === value)?.name ?? String(value);
   };
 
+  const startFromTemplate = async (templateId: string) => {
+    setIsBusy(true);
+    setMessage(null);
+    try {
+      const template = await permitTemplatesApi.get(templateId);
+      let siteId = "";
+      if (template.workLocationId) {
+        try {
+          siteId = (await getWorkLocation(template.workLocationId)).siteId;
+        } catch {
+          siteId = "";
+        }
+      }
+      const roles = formOptions?.userRoles?.length ? formOptions.userRoles : userRoles;
+      const next = applyCreatePeopleDefaults(formFromPermitTemplate(template, siteId || form.siteId), {
+        userId: formOptions?.userId ?? "",
+        roles,
+        safetyOfficerRequired,
+      });
+      if (
+        next.safetyOfficers.some((officer) => officer.workforceUserId.trim()) ||
+        (safetyOfficerRequired && (formOptions?.userId ?? "").trim())
+      ) {
+        officerDefaulted.current = true;
+      }
+      const placeKey = `${next.workLocationId}|${[...next.assetIds].sort().join(",")}`;
+      placeSelectionRef.current = placeKey;
+      templateGasKeyRef.current = placeKey;
+      isolationDefaultRef.current = new Map();
+      setGasNotice(null);
+      setForm(next);
+      setTemplateListOpen(false);
+      setTemplateNote(`Using ${template.name}. Set the title, the work description, the exact spot, and the dates.`);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "That template could not be used. Fill in the form instead.");
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   const handleSaveDraft = async () => {
     if (!form.permitTypeId.trim()) {
       setMessage("Permit type is required");
@@ -788,7 +883,8 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   };
 
   const last = PERMIT_WIZARD_STEPS.length - 1;
-  const needsSafety = form.safetyOfficers.some((row) => row.workforceUserId.trim());
+  const safetyOfficerCount = form.safetyOfficers.filter((row) => row.workforceUserId.trim()).length;
+  const needsSafety = safetyOfficerCount > 0;
   const step = form.currentStep === 4 ? (needsSafety ? 5 : last) : form.currentStep;
   // Steps up to the furthest one reached can be revisited from the step bar; an existing permit opens all of them.
   const [reached, setReached] = useState(mode === "edit" ? last : step);
@@ -930,6 +1026,33 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
 
       {optionsLoading ? <ActivityIndicator color={tokens.colors.primary} style={{ marginTop: tokens.space[6] }} /> : null}
 
+      {step === 0 && !optionsLoading && mode === "create" && !currentPermitId && publishedTemplates.length > 0 ? (
+        <View style={{ gap: tokens.space[2] }}>
+          <Button label="Use a template" variant="outline" onPress={() => setTemplateListOpen((open) => !open)} />
+          {templateListOpen ? (
+            <View style={{ gap: tokens.space[2] }}>
+              <AppText variant="caption">Copies the permit type, place, assets, site safety, operator, safety officers and crew. Title, description, exact spot and dates stay empty.</AppText>
+              {publishedTemplates.map((template) => {
+                const typeName = formOptions?.permitTypes.find((type) => type.id === template.permitTypeId)?.name;
+                return (
+                  <Pressable
+                    key={template.id}
+                    accessibilityRole="button"
+                    disabled={isBusy}
+                    onPress={() => void startFromTemplate(template.id)}
+                    style={{ minHeight: 44, justifyContent: "center", borderWidth: 1, borderColor: tokens.colors.inputBorder, borderRadius: tokens.radii.md, paddingHorizontal: tokens.space[3], paddingVertical: tokens.space[2] }}
+                  >
+                    <AppText variant="body">{template.code ? `${template.name} (${template.code})` : template.name}</AppText>
+                    {typeName ? <AppText variant="caption">{typeName}</AppText> : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {step === 0 && templateNote ? <Banner tone="success">{templateNote}</Banner> : null}
+
       {step === 0 && !optionsLoading ? (
         <>
           <StepCard title="Type of work" description="Choose the one that fits best. It decides the checks that follow.">
@@ -949,7 +1072,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
             />
           </StepCard>
           <StepCard title="The job">
-            <TextField label="Title" required value={form.title} editable={!isReadOnly} onChangeText={(value) => setForm({ ...form, title: value })} placeholder="For example: replace pump seal" />
+            <TextField label="Title" required value={form.title} editable={!isReadOnly} onChangeText={(value) => setForm((current) => ({ ...current, title: value }))} placeholder="For example: replace pump seal" />
             <TextField label="What will be done" multiline value={form.workScope} editable={!isReadOnly} onChangeText={(value) => setForm({ ...form, workScope: value })} placeholder="The steps, tools and anything unusual" />
           </StepCard>
         </>
@@ -1679,6 +1802,24 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
             />
           ))}
           <Button label="Add crew member" variant="outline" size="sm" icon={Plus} disabled={isReadOnly} style={{ alignSelf: "flex-start" }} onPress={() => setForm({ ...form, executors: [...form.executors, { workforceUserId: "", isPrimary: false }] })} />
+          {(form.recordedCrew ?? []).map((row, index) => (
+            <View key={`recorded-${index}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: tokens.space[2] }}>
+              <AppText variant="body">{`${row.name} · ${row.phone}`}</AppText>
+              {isReadOnly ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${row.name}`}
+                  onPress={() => setForm({ ...form, recordedCrew: form.recordedCrew.filter((_, rowIndex) => rowIndex !== index) })}
+                  hitSlop={8}
+                >
+                  <X size={14} color={tokens.colors.mutedForeground} />
+                </Pressable>
+              )}
+            </View>
+          ))}
+          {safetyOfficerCount > 0 ? (
+            <AppText variant="caption">{`${safetyOfficerCount} safety officer${safetyOfficerCount === 1 ? "" : "s"}`}</AppText>
+          ) : null}
         </StepCard>
       ) : null}
 

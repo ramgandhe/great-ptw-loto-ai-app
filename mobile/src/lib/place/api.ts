@@ -41,6 +41,10 @@ export function listWorkLocations(siteId: string) {
   return fetchApi<WorkLocationRecord[]>(`/work-locations?siteId=${encodeURIComponent(siteId)}`);
 }
 
+export function getWorkLocation(id: string) {
+  return fetchApi<WorkLocationRecord>(`/work-locations/${id}`);
+}
+
 /** Assets at this work location and its sub-locations. */
 export function listAssets(siteId: string, workLocationId?: string) {
   const params = new URLSearchParams({ siteId });

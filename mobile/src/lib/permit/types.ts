@@ -121,6 +121,7 @@ export type PermitFormState = {
   gasTestingRequired: boolean;
   gasTesting: PermitGasTestingInput[];
   executors: PermitExecutorInput[];
+  recordedCrew: { name: string; phone: string }[];
   safetyOfficers: { workforceUserId: string }[];
   safetyApprovalComment: string;
   safetyApprovalSignedName: string;
@@ -170,6 +171,7 @@ export type PermitDetail = {
   gasTesting?: PermitGasTestingInput[];
   assets?: Array<{ assetId: string }>;
   executors: Array<{ workforceUserId: string; isPrimary: boolean | null }>;
+  recordedCrew?: Array<{ name: string; phone: string }>;
   safetyOfficers?: Array<{ workforceUserId: string }>;
   attachments: Array<{ id: string; fileName: string; fileSize: number }>;
 };
@@ -242,6 +244,8 @@ export type CreatePermitPayload = {
   gasTestingRequired?: boolean;
   gasTesting?: PermitGasTestingInput[];
   executors?: PermitExecutorInput[];
+  recordedCrew?: { name: string; phone: string }[];
+  safetyOfficers?: { workforceUserId: string }[];
   formResponses?: { templateId: string; answers: FormAnswers }[];
 };
 
