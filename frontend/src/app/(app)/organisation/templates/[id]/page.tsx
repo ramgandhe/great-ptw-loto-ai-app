@@ -206,11 +206,7 @@ export default function PermitTemplateViewPage() {
                 {template.lototo.length === 0
                   ? "None"
                   : template.lototo
-                      .map((row) => {
-                        const title = procedures.find((procedure) => procedure.id === row.procedureId)?.title ?? "Saved procedure";
-                        if (row.certificateId) return `${title} — existing isolation`;
-                        return row.isolationTitle ? `${title} — ${row.isolationTitle}` : title;
-                      })
+                      .map((row) => procedures.find((procedure) => procedure.id === row.procedureId)?.title ?? "Saved procedure")
                       .join(", ")}
               </dd>
             </div>
@@ -230,6 +226,10 @@ export default function PermitTemplateViewPage() {
             <div>
               <dt className="text-muted-foreground">Operator</dt>
               <dd className="mt-1">{template.operatorUserId ? personName(peopleById.get(template.operatorUserId), "Saved person") : "None"}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Receiver as operator</dt>
+              <dd className="mt-1">{template.allowReceiverAsOperator ? "Yes, when the receiver holds the operator role" : "No"}</dd>
             </div>
             <div>
               <dt className="text-muted-foreground">Safety officers</dt>

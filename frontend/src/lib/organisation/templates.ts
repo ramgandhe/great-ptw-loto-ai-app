@@ -36,8 +36,6 @@ export type TemplatePpe = { ppeId: string; quantity: number };
 
 export type TemplateLototo = {
   procedureId: string;
-  certificateId: string | null;
-  isolationTitle: string | null;
   crewUserIds: string[];
 };
 
@@ -52,6 +50,7 @@ export type TemplateGasTest = {
 
 export type PermitTemplate = PermitTemplateSummary & {
   assetIds: string[];
+  allowReceiverAsOperator: boolean;
   operatorUserId: string | null;
   hazards: TemplateHazard[];
   ppe: TemplatePpe[];
@@ -68,6 +67,7 @@ export type PermitTemplateInput = {
   permitTypeId?: string | null;
   workLocationId?: string | null;
   assetIds?: string[];
+  allowReceiverAsOperator?: boolean;
   operatorUserId?: string | null;
   hazards?: TemplateHazard[];
   ppe?: TemplatePpe[];

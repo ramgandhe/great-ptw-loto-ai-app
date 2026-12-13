@@ -55,8 +55,8 @@ function asWorkforce(user: TenantUser): WorkforceRecord {
 function toAttach(row: TemplateLototo): PermitLototoInput {
   return {
     procedureId: row.procedureId,
-    certificateId: row.certificateId ?? "",
-    isolationTitle: row.isolationTitle ?? "",
+    certificateId: "",
+    isolationTitle: "",
     extraPoints: [],
     stepNa: [],
     crew: row.crewUserIds.map((workforceUserId) => ({ workforceUserId })),
@@ -65,11 +65,8 @@ function toAttach(row: TemplateLototo): PermitLototoInput {
 }
 
 function fromAttach(next: PermitLototoInput): TemplateLototo {
-  const certificateId = next.certificateId?.trim() || null;
   return {
     procedureId: next.procedureId,
-    certificateId,
-    isolationTitle: certificateId ? null : next.isolationTitle?.trim() || null,
     crewUserIds: next.crew.map((row) => row.workforceUserId),
   };
 }
@@ -227,7 +224,7 @@ export function PermitTemplateSafety({
   function lototoSummary() {
     if (!value.lototoRequired || value.lototo.length === 0) return "";
     return value.lototo
-      .map((row) => row.isolationTitle || procedures.find((procedure) => procedure.id === row.procedureId)?.title || "LOTOTO procedure")
+      .map((row) => procedures.find((procedure) => procedure.id === row.procedureId)?.title || "LOTOTO procedure")
       .join(", ");
   }
 
@@ -570,7 +567,7 @@ export function PermitTemplateSafety({
                 lototoRequired: true,
                 lototo: lototoPlan.procedureIds
                   .filter((id) => procedures.some((row) => row.id === id))
-                  .map((procedureId) => ({ procedureId, certificateId: null, isolationTitle: null, crewUserIds: operatorUserId ? [operatorUserId] : [] })),
+                  .map((procedureId) => ({ procedureId, crewUserIds: operatorUserId ? [operatorUserId] : [] })),
               })
             }
           >
@@ -595,6 +592,7 @@ export function PermitTemplateSafety({
                 procedures={offeredProcedures}
                 people={operators.map(asWorkforce)}
                 permitTitle={name}
+                hideIsolationSetup
                 disabled={false}
                 takenProcedureIds={value.lototo.map((row) => row.procedureId).filter(Boolean)}
                 onChange={(next) => {
@@ -628,8 +626,6 @@ export function PermitTemplateSafety({
                     ...value.lototo,
                     {
                       procedureId: available.length === 1 ? available[0].id : "",
-                      certificateId: null,
-                      isolationTitle: null,
                       crewUserIds: operatorUserId ? [operatorUserId] : [],
                     },
                   ],

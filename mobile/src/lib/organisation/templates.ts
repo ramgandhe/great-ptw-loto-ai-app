@@ -21,6 +21,7 @@ export type PermitTemplateSummary = {
 
 export type PermitTemplate = PermitTemplateSummary & {
   assetIds: string[];
+  allowReceiverAsOperator: boolean;
   operatorUserId: string | null;
   hazards: Array<{
     hazardId: string | null;
@@ -37,8 +38,6 @@ export type PermitTemplate = PermitTemplateSummary & {
   ppe: Array<{ ppeId: string; quantity: number }>;
   lototo: Array<{
     procedureId: string;
-    certificateId: string | null;
-    isolationTitle: string | null;
     crewUserIds: string[];
   }>;
   gasTests: Array<{

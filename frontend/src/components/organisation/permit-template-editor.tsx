@@ -37,6 +37,7 @@ type Draft = {
   permitTypeId: string;
   workLocationId: string;
   assetIds: string[];
+  allowReceiverAsOperator: boolean;
   operatorUserId: string;
   hazards: TemplateHazard[];
   ppe: TemplatePpe[];
@@ -59,6 +60,7 @@ const EMPTY: Draft = {
   permitTypeId: "",
   workLocationId: "",
   assetIds: [],
+  allowReceiverAsOperator: false,
   operatorUserId: "",
   hazards: [],
   ppe: [],
@@ -77,6 +79,7 @@ function personName(user: TenantUser) {
 function peopleSummary(form: Draft, operators: TenantUser[]) {
   const operator = operators.find((user) => user.id === form.operatorUserId);
   return [
+    form.allowReceiverAsOperator ? "Receiver may be the operator" : "",
     form.operatorUserId ? (operator ? personName(operator) : "Operator") : "",
     form.safetyOfficerIds.length ? `${form.safetyOfficerIds.length} safety ${form.safetyOfficerIds.length === 1 ? "officer" : "officers"}` : "",
     form.crew.length ? `${form.crew.length} crew` : "",
@@ -164,6 +167,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
             permitTypeId: template.permitTypeId ?? "",
             workLocationId: template.workLocationId ?? "",
             assetIds: template.assetIds ?? [],
+            allowReceiverAsOperator: template.allowReceiverAsOperator === true,
             operatorUserId: template.operatorUserId ?? "",
             hazards: template.hazards,
             ppe: template.ppe,
@@ -229,8 +233,6 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
           .filter((id) => procedures.some((row) => row.id === id))
           .map((procedureId) => ({
             procedureId,
-            certificateId: null,
-            isolationTitle: null,
             crewUserIds: form.operatorUserId ? [form.operatorUserId] : [],
           }))
       : [];
@@ -275,6 +277,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
       permitTypeId: form.permitTypeId || null,
       workLocationId: form.workLocationId || null,
       assetIds: form.assetIds,
+      allowReceiverAsOperator: form.allowReceiverAsOperator,
       operatorUserId: form.operatorUserId || null,
       hazards: form.hazards,
       ppe: form.ppe,
@@ -294,6 +297,10 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
   async function save(publish: boolean) {
     if (!form.name.trim()) {
       setError("Name is required");
+      return;
+    }
+    if (!form.workLocationId) {
+      setError("Work location is required");
       return;
     }
     setSaving(true);
@@ -435,6 +442,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
               <span className="font-medium">Work location</span>
               <select
                 value={form.workLocationId}
+                required
                 className={FIELD_CLASS}
                 onChange={(event) => {
                   const workLocationId = event.target.value;
@@ -446,7 +454,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
                   }));
                 }}
               >
-                <option value="">None</option>
+                <option value="">Choose a work location</option>
                 {activeLocations.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.pathText || row.name}
@@ -500,6 +508,15 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
             open={openSection === "people"}
             onToggle={() => setOpenSection((current) => (current === "people" ? null : "people"))}
           >
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={form.allowReceiverAsOperator}
+                onChange={(event) => setForm((prev) => ({ ...prev, allowReceiverAsOperator: event.target.checked }))}
+              />
+              Allow the receiver to be the operator for this template
+            </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">Operator</span>
               <select
@@ -521,6 +538,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
                   </option>
                 ))}
               </select>
+              <span className="text-xs font-normal text-muted-foreground">Used when the receiver does not take the operator job.</span>
             </label>
             <OfficerList
               options={officers.map((user) => ({ id: user.id, name: personName(user) }))}
@@ -598,7 +616,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Publish needs a name, one permit type, and at least one hazard, LOTOTO procedure, PPE item and gas test. Location, asset, operator, safety officers and crew can be empty.
+            A name and a work location are required to save. Publish also needs one permit type, and at least one hazard, LOTOTO procedure, PPE item and gas test. Assets, operator, safety officers and crew can be empty.
           </p>
         </form>
       )}

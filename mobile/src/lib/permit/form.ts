@@ -193,7 +193,7 @@ export function formFromPermitTemplate(template: PermitTemplate, siteId: string)
         : blank.ppe,
     lototo: template.lototo.map((row) => ({
       procedureId: row.procedureId,
-      certificateId: row.certificateId ?? "",
+      certificateId: "",
       isolationTitle: "",
       extraPoints: [],
       stepNa: [],
@@ -221,17 +221,22 @@ export function formFromPermitTemplate(template: PermitTemplate, siteId: string)
   };
 }
 
-/** Fill an empty operator or safety officer from the signed-in person when they hold that role. */
+/** The signed-in person fills an empty operator, or takes the job when the template allows it, and fills a mandatory safety officer. */
 export function applyCreatePeopleDefaults(
   form: PermitFormState,
-  input: { userId: string; roles: readonly string[]; safetyOfficerRequired: boolean },
+  input: { userId: string; roles: readonly string[]; safetyOfficerRequired: boolean; allowReceiverAsOperator?: boolean },
 ): PermitFormState {
   const userId = input.userId.trim();
   if (!userId) return form;
   let next = form;
+  const receiverIsOperator = input.roles.includes("permit-operator");
   const hasOperator = next.executors.some((row) => row.isPrimary && row.workforceUserId.trim());
-  if (!hasOperator && input.roles.includes("permit-operator")) {
-    const rest = next.executors.filter((row) => row.workforceUserId.trim() && row.workforceUserId !== userId);
+  if (receiverIsOperator && (input.allowReceiverAsOperator || !hasOperator)) {
+    const rest = next.executors.filter((row) => {
+      const id = row.workforceUserId.trim();
+      if (!id || id === userId) return false;
+      return !(input.allowReceiverAsOperator && row.isPrimary);
+    });
     next = {
       ...next,
       executors: [

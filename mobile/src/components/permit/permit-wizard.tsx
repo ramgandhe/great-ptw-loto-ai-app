@@ -769,6 +769,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
         userId: formOptions?.userId ?? "",
         roles,
         safetyOfficerRequired,
+        allowReceiverAsOperator: template.allowReceiverAsOperator === true,
       });
       if (
         next.safetyOfficers.some((officer) => officer.workforceUserId.trim()) ||

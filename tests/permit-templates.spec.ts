@@ -36,7 +36,7 @@ describe('Permit template setup', () => {
     await pool.end();
   });
 
-  it('saves a draft with only a name, and publishes only when the required set is filled', async () => {
+  it('requires a work location to save, and publishes only when the required set is filled', async () => {
     if (!canConnect) return;
     const tenantId = randomUUID();
     const user: AuthenticatedUser = { id: randomUUID(), username: 'owner', tenantId, roles: ['tenant-owner'] };
@@ -49,10 +49,22 @@ describe('Permit template setup', () => {
       .values({ tenantId, name: 'Oxygen', parameter: 'O2', unit: '%', minimum: 19.5, maximum: 23.5 })
       .returning();
 
+    const place = await insertAssetTarget(db, { tenantId, createdBy: user.id, name: 'Pump bay' });
+
     try {
-      const draft = await service.create({ name: 'Pump hot work' }, user);
-      expect(draft).toMatchObject({ name: 'Pump hot work', code: 'PUMP-HOT-WORK', status: 'draft', permitTypeId: null, hazards: [] });
+      await expect(service.create({ name: 'Pump hot work' }, user)).rejects.toBeInstanceOf(BadRequestException);
+      const draft = await service.create({ name: 'Pump hot work', workLocationId: place.workLocationId }, user);
+      expect(draft).toMatchObject({
+        name: 'Pump hot work',
+        code: 'PUMP-HOT-WORK',
+        status: 'draft',
+        permitTypeId: null,
+        workLocationId: place.workLocationId,
+        allowReceiverAsOperator: false,
+        hazards: [],
+      });
       await expect(service.publish(draft.id, user)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.update(draft.id, { workLocationId: null }, user)).rejects.toBeInstanceOf(BadRequestException);
 
       const filled = await service.update(
         draft.id,
@@ -69,7 +81,9 @@ describe('Permit template setup', () => {
         expect.objectContaining({ hazardId: hazard.id, customName: null }),
       ]);
       expect(filled.ppe).toEqual([{ ppeId: ppe.id, quantity: 1 }]);
-      expect(filled.lototo).toEqual([expect.objectContaining({ procedureId: procedure.id, certificateId: null })]);
+      expect(filled.lototo).toEqual([expect.objectContaining({ procedureId: procedure.id })]);
+      expect(filled.lototo[0]).not.toHaveProperty('certificateId');
+      expect(filled.lototo[0]).not.toHaveProperty('isolationTitle');
       expect(filled.gasTests).toEqual([
         expect.objectContaining({ catalogueId: gas.id, parameter: 'O2', removedReason: null }),
       ]);
@@ -79,8 +93,14 @@ describe('Permit template setup', () => {
       const published = await service.publish(draft.id, user);
       expect(published.status).toBe('published');
 
-      const edited = await service.update(draft.id, { name: 'Pump hot work revised' }, user);
-      expect(edited).toMatchObject({ status: 'draft', code: 'PUMP-HOT-WORK', name: 'Pump hot work revised' });
+      const edited = await service.update(draft.id, { name: 'Pump hot work revised', allowReceiverAsOperator: true }, user);
+      expect(edited).toMatchObject({
+        status: 'draft',
+        code: 'PUMP-HOT-WORK',
+        name: 'Pump hot work revised',
+        workLocationId: place.workLocationId,
+        allowReceiverAsOperator: true,
+      });
 
       await service.publish(draft.id, user);
       const inactive = await service.deactivate(draft.id, user);
@@ -92,6 +112,9 @@ describe('Permit template setup', () => {
       await expect(service.get(draft.id, user)).rejects.toThrow('Record not found');
     } finally {
       await db.delete(schema.permitTemplates).where(eq(schema.permitTemplates.tenantId, tenantId));
+      await db.delete(schema.assets).where(eq(schema.assets.tenantId, tenantId));
+      await db.delete(schema.workLocations).where(eq(schema.workLocations.tenantId, tenantId));
+      await db.delete(schema.sites).where(eq(schema.sites.tenantId, tenantId));
       await db.delete(schema.lototoProcedures).where(eq(schema.lototoProcedures.tenantId, tenantId));
       await db.delete(schema.gasTestingCatalogue).where(eq(schema.gasTestingCatalogue.tenantId, tenantId));
       await db.delete(schema.ppeCatalogue).where(eq(schema.ppeCatalogue.tenantId, tenantId));
@@ -138,6 +161,7 @@ describe('Permit template setup', () => {
 
       const cleared = await service.update(saved.id, { assetIds: [] }, user);
       expect(cleared.assetIds).toEqual([]);
+      expect(cleared.workLocationId).toBe(here.workLocationId);
     } finally {
       await db.delete(schema.permitTemplates).where(eq(schema.permitTemplates.tenantId, tenantId));
       await db.delete(schema.assets).where(eq(schema.assets.tenantId, tenantId));

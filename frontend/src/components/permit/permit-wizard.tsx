@@ -1225,6 +1225,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         userId: authProfile?.id ?? "",
         roles,
         safetyOfficerRequired,
+        allowReceiverAsOperator: template.allowReceiverAsOperator === true,
       });
       if (
         next.safetyOfficers.some((officer) => officer.workforceUserId.trim()) ||

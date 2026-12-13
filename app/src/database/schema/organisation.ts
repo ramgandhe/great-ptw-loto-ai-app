@@ -199,6 +199,8 @@ export const permitTemplates = pgTable(
     status: varchar('status', { length: 32 }).notNull().default('draft'),
     permitTypeId: uuid('permit_type_id'),
     workLocationId: uuid('work_location_id'),
+    /** When true, a receiver who holds the operator role becomes the primary operator. */
+    allowReceiverAsOperator: boolean('allow_receiver_as_operator').notNull().default(false),
     /** Keycloak user id of the one optional operator. Not a tenant_users primary key. */
     operatorUserId: varchar('operator_user_id', { length: 128 }),
   },
@@ -268,9 +270,6 @@ export const permitTemplateLototo = pgTable(
     ...auditColumns,
     templateId: uuid('template_id').notNull(),
     procedureId: uuid('procedure_id').notNull(),
-    /** A live isolation to share. Empty means a new isolation when a permit uses this template. */
-    certificateId: uuid('certificate_id'),
-    isolationTitle: varchar('isolation_title', { length: 255 }),
     crewUserIds: jsonb('crew_user_ids').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     sortOrder: integer('sort_order').notNull().default(0),
   },

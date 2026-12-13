@@ -1002,6 +1002,20 @@
       "when": 1799700000000,
       "tag": "0139_permit_template_assets",
       "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1799800000000,
+      "tag": "0140_permit_template_receiver_operator",
+      "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1799900000000,
+      "tag": "0141_permit_template_lototo_procedure",
+      "breakpoints": true
     }
   ]
 }

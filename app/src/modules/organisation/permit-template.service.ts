@@ -8,7 +8,6 @@ import {
   assets,
   gasTestingCatalogue,
   hazardCategories,
-  isolationCertificates,
   lototoProcedures,
   permitTemplateAssets,
   permitTemplateCrew,
@@ -51,7 +50,7 @@ type HazardInput = {
 };
 
 type PpeInput = { ppeId: string; quantity: number };
-type LototoInput = { procedureId: string; certificateId: string | null; isolationTitle: string | null; crewUserIds: string[] };
+type LototoInput = { procedureId: string; crewUserIds: string[] };
 type GasInput = {
   catalogueId: string | null;
   parameter: string | null;
@@ -68,6 +67,7 @@ type TemplateFields = {
   permitTypeId?: string | null;
   workLocationId?: string | null;
   assetIds?: string[];
+  allowReceiverAsOperator?: boolean;
   operatorUserId?: string | null;
   hazards?: TemplateHazardDto[];
   ppe?: TemplatePpeDto[];
@@ -82,6 +82,7 @@ function lines(values: string[] | undefined): string[] {
 }
 
 const PUBLISH_GAPS = [
+  ['work location', (row: { workLocationId: string | null }) => !row.workLocationId],
   ['permit type', (row: { permitTypeId: string | null }) => !row.permitTypeId],
   ['hazard', (row: { hazards: HazardInput[] }) => row.hazards.length === 0],
   ['LOTOTO procedure', (row: { lototo: LototoInput[] }) => row.lototo.length === 0],
@@ -144,6 +145,7 @@ export class PermitTemplateService {
             status: 'draft',
             permitTypeId: fields.permitTypeId,
             workLocationId: fields.workLocationId,
+            allowReceiverAsOperator: fields.allowReceiverAsOperator,
             operatorUserId: fields.operatorUserId,
             createdBy: user.id,
             updatedBy: user.id,
@@ -171,6 +173,7 @@ export class PermitTemplateService {
         permitTypeId: dto.permitTypeId !== undefined ? dto.permitTypeId : current.permitTypeId,
         workLocationId: dto.workLocationId !== undefined ? dto.workLocationId : current.workLocationId,
         assetIds,
+        allowReceiverAsOperator: dto.allowReceiverAsOperator !== undefined ? dto.allowReceiverAsOperator : current.allowReceiverAsOperator,
         operatorUserId: dto.operatorUserId !== undefined ? dto.operatorUserId : current.operatorUserId,
         hazards: dto.hazards,
         ppe: dto.ppe,
@@ -201,6 +204,7 @@ export class PermitTemplateService {
             status: 'draft',
             permitTypeId: fields.permitTypeId,
             workLocationId: fields.workLocationId,
+            allowReceiverAsOperator: fields.allowReceiverAsOperator,
             operatorUserId: fields.operatorUserId,
             updatedBy: user.id,
             updatedAt: new Date(),
@@ -266,6 +270,7 @@ export class PermitTemplateService {
     if (!name) throw new BadRequestException('Name is required');
     const permitTypeId = await this.optionalOwned(permitTypes, input.permitTypeId, tenantId, 'Permit type');
     const workLocationId = await this.optionalOwned(workLocations, input.workLocationId, tenantId, 'Work location');
+    if (!workLocationId) throw new BadRequestException('Work location is required');
     const assetIds = uniqueIds(input.assetIds);
     if (assetIds.length) {
       const rows = await this.db
@@ -273,7 +278,7 @@ export class PermitTemplateService {
         .from(assets)
         .where(and(eq(assets.tenantId, tenantId), inArray(assets.id, assetIds)));
       if (rows.length !== assetIds.length) throw new BadRequestException('Asset was not found');
-      if (!workLocationId || rows.some((row) => row.workLocationId !== workLocationId)) {
+      if (rows.some((row) => row.workLocationId !== workLocationId)) {
         throw new BadRequestException('Those assets are not at the selected work location');
       }
     }
@@ -325,6 +330,7 @@ export class PermitTemplateService {
       permitTypeId,
       workLocationId,
       assetIds,
+      allowReceiverAsOperator: input.allowReceiverAsOperator === true,
       operatorUserId,
       hazards: await this.normalizeHazards(input.hazards, tenantId),
       ppe: await this.normalizePpe(input.ppe, tenantId),
@@ -387,20 +393,8 @@ export class PermitTemplateService {
       const procedureId = row.procedureId.trim();
       if (!procedureId || seen.has(procedureId)) continue;
       seen.add(procedureId);
-      const certificateId = row.certificateId?.trim() || null;
-      if (certificateId) {
-        const [certificate] = await this.db
-          .select({ id: isolationCertificates.id, procedureId: isolationCertificates.procedureId })
-          .from(isolationCertificates)
-          .where(and(eq(isolationCertificates.id, certificateId), eq(isolationCertificates.tenantId, tenantId)));
-        if (!certificate || (certificate.procedureId && certificate.procedureId !== procedureId)) {
-          throw new BadRequestException('That isolation does not belong to this procedure');
-        }
-      }
       lototo.push({
         procedureId,
-        certificateId,
-        isolationTitle: certificateId ? null : row.isolationTitle?.trim() || null,
         crewUserIds: uniqueIds(row.crewUserIds),
       });
     }
@@ -619,8 +613,6 @@ export class PermitTemplateService {
     return this.db
       .select({
         procedureId: permitTemplateLototo.procedureId,
-        certificateId: permitTemplateLototo.certificateId,
-        isolationTitle: permitTemplateLototo.isolationTitle,
         crewUserIds: permitTemplateLototo.crewUserIds,
       })
       .from(permitTemplateLototo)

@@ -56,6 +56,7 @@ export function LototoAttachFields({
   procedures,
   people,
   permitTitle,
+  hideIsolationSetup = false,
   disabled,
   /** Locks procedure pick, existing-vs-new, and remove; isolation name/crew stay editable unless disabled. */
   procedureLocked = false,
@@ -69,6 +70,8 @@ export function LototoAttachFields({
   procedures: LototoProcedureListItem[];
   people: WorkforceRecord[];
   permitTitle: string;
+  /** A template names the procedure only. The permit chooses a new or existing isolation. */
+  hideIsolationSetup?: boolean;
   disabled: boolean;
   procedureLocked?: boolean;
   takenProcedureIds?: string[];
@@ -79,6 +82,7 @@ export function LototoAttachFields({
   const lastDefaultRef = useRef<string>("");
 
   useEffect(() => {
+    if (hideIsolationSetup) return;
     let cancelled = false;
     void listIsolationCertificates()
       .then((rows) => {
@@ -90,7 +94,7 @@ export function LototoAttachFields({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [hideIsolationSetup]);
 
   const taken = new Set(takenProcedureIds.filter((id) => id && id !== item.procedureId));
   const selectableProcedures = procedures.filter((row) => !taken.has(row.id));
@@ -108,7 +112,7 @@ export function LototoAttachFields({
   });
 
   useEffect(() => {
-    if (!creatingNew || !item.procedureId || disabled) return;
+    if (hideIsolationSetup || !creatingNew || !item.procedureId || disabled) return;
     const current = item.isolationTitle?.trim() ?? "";
     const previousDefault = lastDefaultRef.current;
     const untouched = isGeneratedIsolationTitle(current, {
@@ -127,7 +131,7 @@ export function LototoAttachFields({
     onChange({ ...item, isolationTitle: suggested });
     // Intentionally sync when permit title / procedure / create-new mode changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [creatingNew, item.procedureId, permitTitle, procedure?.code, procedure?.title, disabled]);
+  }, [hideIsolationSetup, creatingNew, item.procedureId, permitTitle, procedure?.code, procedure?.title, disabled]);
 
   const matches = certificates.filter(
     (row) => row.certificate.procedureId === item.procedureId && row.certificate.status !== "closed",
@@ -177,7 +181,7 @@ export function LototoAttachFields({
         </Button>
       </div>
 
-      {item.procedureId ? (
+      {item.procedureId && !hideIsolationSetup ? (
         <FormField label="Existing isolation" htmlFor={`lototo-certificate-${index}`}>
           <AppSelect
             id={`lototo-certificate-${index}`}
@@ -214,7 +218,7 @@ export function LototoAttachFields({
         </FormField>
       ) : null}
 
-      {creatingNew ? (
+      {creatingNew && !hideIsolationSetup ? (
         <FormField label="Isolation name" htmlFor={`lototo-title-${index}`} required>
           <input
             id={`lototo-title-${index}`}

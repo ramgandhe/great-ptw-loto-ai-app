@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsInt,
   IsNumber,
   IsOptional,
@@ -109,15 +110,6 @@ export class TemplateLototoDto {
   procedureId!: string;
 
   @IsOptional()
-  @IsUUID('4')
-  certificateId?: string | null;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  isolationTitle?: string | null;
-
-  @IsOptional()
   @IsArray()
   @ArrayMaxSize(50)
   @IsString({ each: true })
@@ -178,6 +170,10 @@ export class PermitTemplateFieldsDto {
   @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   assetIds?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  allowReceiverAsOperator?: boolean;
 
   @IsOptional()
   @IsString()
