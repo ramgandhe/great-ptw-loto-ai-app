@@ -1,7 +1,6 @@
 export const PLATFORM_FEATURE_KEYS = [
   "permitProcess",
   "workforce",
-  "workforceUsersRoles",
   "workforceCompetencies",
   "workforceCertifications",
   "workforceAgencies",
@@ -23,7 +22,6 @@ export type EffectiveFeatureAccess = OwnerAdminFeatureAccess;
 export const FEATURE_LABELS: Record<OwnerAdminFeatureKey, string> = {
   permitProcess: "Permit process",
   workforce: "Workforce",
-  workforceUsersRoles: "Users and roles",
   workforceCompetencies: "Competencies",
   workforceCertifications: "Certifications",
   workforceAgencies: "Agencies",
@@ -37,7 +35,6 @@ export const FEATURE_LABELS: Record<OwnerAdminFeatureKey, string> = {
 };
 
 export const WORKFORCE_SECTION_KEYS: PlatformFeatureKey[] = [
-  "workforceUsersRoles",
   "workforceCompetencies",
   "workforceCertifications",
   "workforceAgencies",
@@ -56,7 +53,6 @@ export const ORG_FEATURE_KEYS: OwnerAdminFeatureKey[] = [
 export const DEFAULT_EFFECTIVE_FEATURE_ACCESS: EffectiveFeatureAccess = {
   permitProcess: false,
   workforce: true,
-  workforceUsersRoles: false,
   workforceCompetencies: false,
   workforceCertifications: false,
   workforceAgencies: true,

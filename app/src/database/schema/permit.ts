@@ -99,6 +99,10 @@ export const permits = pgTable(
     approverSiteVisited: boolean('approver_site_visited').notNull().default(false),
     /** Permit templates filled in on this permit: see PermitFormResponse in modules/permit/permit-forms.ts. */
     formResponses: jsonb('form_responses').$type<unknown[]>().notNull().default([]),
+    /** Set once, when this permit is started from a published permit template. */
+    sourcePermitTemplateId: uuid('source_permit_template_id'),
+    /** Safety officers copied from that template. They stay even if the template later changes. */
+    templateSafetyOfficerIds: jsonb('template_safety_officer_ids').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     /** Bumped by every draft save and by submit; saves and submits must send the revision they loaded. */
     draftRevision: integer('draft_revision').notNull().default(0),
     /** Who currently owns the draft: receiver, operator, safety_officer, ready_for_review. */

@@ -1016,6 +1016,13 @@
       "when": 1799900000000,
       "tag": "0141_permit_template_lototo_procedure",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1800000000000,
+      "tag": "0142_permit_source_template",
+      "breakpoints": true
     }
   ]
 }

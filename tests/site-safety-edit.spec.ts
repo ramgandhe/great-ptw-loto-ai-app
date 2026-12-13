@@ -1,5 +1,7 @@
 import {
   assertSiteSafetyEditAllowed,
+  assertTemplateCopyUnchanged,
+  assertTemplateSafetyOfficersKept,
   normalizeSiteSafetyEditMode,
   type SiteSafetyBaseline,
   type SiteSafetyState,
@@ -94,32 +96,47 @@ describe('site-safety-edit', () => {
     ).toThrow(/configured gas/i);
   });
 
-  it('locks isolation pick changes on configured LOTOTO procedures', () => {
+  it('allows changing the existing isolation on a configured LOTOTO procedure', () => {
     expect(() =>
       assertSiteSafetyEditAllowed(
         'partial',
-        state({
-          lototo: [{ procedureId: 'proc1', certificateId: 'cert-2' }],
-          previousLototo: [{ procedureId: 'proc1', certificateId: '' }],
-        }),
-        baseline,
-      ),
-    ).toThrow(/isolation selection/i);
-  });
-
-  it('allows isolation pick changes on newly added LOTOTO procedures in partial', () => {
-    expect(() =>
-      assertSiteSafetyEditAllowed(
-        'partial',
-        state({
-          lototo: [
-            { procedureId: 'proc1' },
-            { procedureId: 'proc2', certificateId: 'cert-new' },
-          ],
-          previousLototo: [{ procedureId: 'proc1' }, { procedureId: 'proc2', certificateId: '' }],
-        }),
+        state({ lototo: [{ procedureId: 'proc1', certificateId: 'cert-2' }] }),
         baseline,
       ),
     ).not.toThrow();
+    expect(() =>
+      assertSiteSafetyEditAllowed(
+        'full',
+        state({ lototo: [{ procedureId: 'proc1', certificateId: 'cert-2' }] }),
+        baseline,
+      ),
+    ).not.toThrow();
+  });
+});
+
+const copy = {
+  permitTypeId: 'type-1',
+  workLocationId: 'loc-1',
+  assetIds: ['b', 'a'],
+  lototoRequired: true,
+  gasTestingRequired: true,
+  hazards: [{ hazardCategoryId: 'h1' }],
+  ppe: [{ ppeCatalogueId: 'p1', quantity: 1 }],
+  gasTesting: [{ gasTestingCatalogueId: 'g1', minimum: 0, maximum: 10 }],
+  lototo: [{ procedureId: 'proc1', crew: [{ workforceUserId: 'u1' }] }],
+};
+
+describe('template copy lock', () => {
+  it('treats the same copy as unchanged, including asset order', () => {
+    expect(() => assertTemplateCopyUnchanged(copy, { ...copy, assetIds: ['a', 'b'] })).not.toThrow();
+  });
+
+  it('rejects a change to a copied field', () => {
+    expect(() => assertTemplateCopyUnchanged(copy, { ...copy, permitTypeId: 'type-2' })).toThrow(/template/);
+  });
+
+  it('keeps template safety officers and allows an added one to be dropped', () => {
+    expect(() => assertTemplateSafetyOfficersKept(['so-1'], ['so-1', 'so-2'])).not.toThrow();
+    expect(() => assertTemplateSafetyOfficersKept(['so-1'], ['so-2'])).toThrow(/template/);
   });
 });

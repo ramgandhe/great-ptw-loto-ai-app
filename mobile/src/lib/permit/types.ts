@@ -41,6 +41,8 @@ export type PermitRecord = {
   safetyApprovalSignedName?: string | null;
   /** Send back on every save and submit; the server refuses an older one with PERMIT_REVISION_CONFLICT. */
   draftRevision: number;
+  sourcePermitTemplateId?: string | null;
+  templateSafetyOfficerIds?: string[];
   /** Filled-in forms and check sheets, each with the form as it was when filled in. */
   formResponses?: StoredFormResponse[];
   createdAt: string;
@@ -246,6 +248,7 @@ export type CreatePermitPayload = {
   executors?: PermitExecutorInput[];
   recordedCrew?: { name: string; phone: string }[];
   safetyOfficers?: { workforceUserId: string }[];
+  permitTemplateId?: string;
   formResponses?: { templateId: string; answers: FormAnswers }[];
 };
 

@@ -35,6 +35,7 @@ export const ISSUER_ONLY_FIELDS = [
   'isMultiDay',
   'viewers',
   'receiverSiteVisited',
+  'permitTemplateId',
 ] as const satisfies readonly (keyof UpdatePermitDto)[];
 
 export const EXECUTOR_FIELDS = [
@@ -103,6 +104,20 @@ export function assertPermitSegregationOfDuties(params: {
 
 const LOTOTO_ATTACH_FIELDS = ['lototoRequired', 'lototo'] as const;
 
+/** Copied from a template. Kept on the receiver's first save, including when someone else is the operator. */
+const TEMPLATE_COPY_FIELDS = [
+  'permitTemplateId',
+  'assetIds',
+  'hazards',
+  'ppe',
+  'lototoRequired',
+  'lototo',
+  'gasTestingRequired',
+  'gasTesting',
+  'safetyOfficers',
+  'recordedCrew',
+] as const;
+
 function isPrivilegedPermitEditor(user: AuthenticatedUser): boolean {
   return isTenantPrivileged(user.roles) || user.roles.includes('platform-admin');
 }
@@ -120,6 +135,9 @@ export function sanitizeCreatePermitDto<T extends { lototoRequired?: boolean; lo
   dto: T,
 ): T {
   if (isPrivilegedPermitEditor(user)) {
+    return dto;
+  }
+  if ('permitTemplateId' in dto && dto.permitTemplateId) {
     return dto;
   }
   return { ...dto, lototoRequired: false, lototo: undefined };
@@ -173,7 +191,12 @@ export function draftPeople(
   };
 }
 
-function fieldsForSamePerson(holder: DraftHolder, people: DraftPeople, userId: string): Set<string> | null {
+function fieldsForSamePerson(
+  holder: DraftHolder,
+  people: DraftPeople,
+  userId: string,
+  keepTemplateCopy: boolean,
+): Set<string> | null {
   if (personForHolder(holder, people) !== userId) {
     return null;
   }
@@ -186,6 +209,11 @@ function fieldsForSamePerson(holder: DraftHolder, people: DraftPeople, userId: s
     if (!stages.includes('operator')) {
       for (const field of LOTOTO_ATTACH_FIELDS) {
         allowed.delete(field);
+      }
+    }
+    if (keepTemplateCopy) {
+      for (const field of TEMPLATE_COPY_FIELDS) {
+        allowed.add(field);
       }
     }
   }
@@ -206,6 +234,10 @@ function fieldsForSamePerson(holder: DraftHolder, people: DraftPeople, userId: s
   return allowed;
 }
 
+function bindingTemplate(detail: PermitDetail | undefined, dto: UpdatePermitDto): boolean {
+  return !detail?.permit.sourcePermitTemplateId && Boolean(dto.permitTemplateId);
+}
+
 export function sanitizeDraftUpdateDto(
   user: AuthenticatedUser,
   dto: UpdatePermitDto,
@@ -217,7 +249,7 @@ export function sanitizeDraftUpdateDto(
 
   const holder = parseDraftHolder(detail?.permit.draftHolder);
   if (detail) {
-    const allowed = fieldsForSamePerson(holder, draftPeople(detail, dto), user.id);
+    const allowed = fieldsForSamePerson(holder, draftPeople(detail, dto), user.id, bindingTemplate(detail, dto));
     if (allowed) {
       return pickFields(dto, allowed);
     }
@@ -271,7 +303,7 @@ export function assertDraftUpdateAllowed(
   }
 
   const holder = parseDraftHolder(detail.permit.draftHolder);
-  const coveredFields = fieldsForSamePerson(holder, draftPeople(detail, dto), user.id);
+  const coveredFields = fieldsForSamePerson(holder, draftPeople(detail, dto), user.id, bindingTemplate(detail, dto));
   if (coveredFields) {
     const touched = (Object.keys(dto) as (keyof UpdatePermitDto)[]).filter((field) => dto[field] !== undefined);
     const blocked = touched.filter((field) => !coveredFields.has(field));

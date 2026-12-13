@@ -29,6 +29,10 @@ import {
 import { PermitRelationsDto } from './permit-relations.dto';
 
 export class CreatePermitDto extends PermitRelationsDto {
+  @IsOptional()
+  @IsUUID()
+  permitTemplateId?: string;
+
   @IsUUID()
   permitTypeId!: string;
 

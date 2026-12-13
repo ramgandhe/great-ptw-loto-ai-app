@@ -82,7 +82,8 @@ export function canToggleLototoProcedure(
   return true;
 }
 
-export function canChangeLototoIsolationPick(
+/** The procedure on a row stays locked. Choosing an existing isolation does not. */
+export function canChangeLototoProcedureChoice(
   mode: SiteSafetyEditMode,
   procedureId: string,
   baselineProcedureIds: Set<string>,

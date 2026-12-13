@@ -41,6 +41,10 @@ import { PermitAssigneeDto } from './permit-relations.dto';
 export class UpdatePermitDto {
   @IsOptional()
   @IsUUID()
+  permitTemplateId?: string;
+
+  @IsOptional()
+  @IsUUID()
   permitTypeId?: string;
 
   @IsOptional()

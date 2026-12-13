@@ -52,11 +52,6 @@ export type SiteSafetyState = {
     certificateId?: string | null;
     extraPoints?: unknown[] | null;
   }>;
-  /** Prior draft LOTOTO rows — used to lock existing-vs-new isolation pick. */
-  previousLototo?: Array<{
-    procedureId: string;
-    certificateId?: string | null;
-  }>;
 };
 
 function lines(values?: string[] | null): string[] {
@@ -166,25 +161,6 @@ export function assertSiteSafetyEditAllowed(
     }
   }
 
-  if (state.previousLototo) {
-    const previousByProcedure = new Map(
-      state.previousLototo.map((row) => [row.procedureId, row.certificateId?.trim() || '']),
-    );
-    for (const row of state.lototo) {
-      if (!row.procedureId) continue;
-      const lockPick = mode === 'full' || baselineLototo.has(row.procedureId);
-      if (!lockPick) continue;
-      if (!previousByProcedure.has(row.procedureId)) continue;
-      const previousCertificate = previousByProcedure.get(row.procedureId) ?? '';
-      const nextCertificate = row.certificateId?.trim() || '';
-      if (previousCertificate !== nextCertificate) {
-        throw new ForbiddenException(
-          'Site Safety restriction: isolation selection cannot be changed for locked LOTOTO procedures',
-        );
-      }
-    }
-  }
-
   if (mode === 'partial') {
     return;
   }
@@ -229,6 +205,110 @@ export function assertSiteSafetyEditAllowed(
         throw new ForbiddenException('Site Safety restriction: only configured LOTOTO procedures are allowed');
       }
     }
+  }
+}
+
+export const TEMPLATE_COPY_LOCK = 'This permit was started from a template. That part stays as the template set it.';
+
+type TemplateHazard = {
+  hazardCategoryId?: string | null;
+  customKey?: string | null;
+  customName?: string | null;
+  customDescription?: string | null;
+  omittedRisks?: string[] | null;
+  omittedConsequences?: string[] | null;
+  omittedControls?: string[] | null;
+  extraRisks?: string[] | null;
+  extraConsequences?: string[] | null;
+  extraControls?: string[] | null;
+};
+
+type TemplateCopy = {
+  permitTypeId: string | null;
+  workLocationId: string | null;
+  assetIds: string[];
+  lototoRequired: boolean;
+  gasTestingRequired: boolean;
+  hazards: TemplateHazard[];
+  ppe: Array<{ ppeCatalogueId: string; quantity?: number | null }>;
+  gasTesting: Array<{
+    gasTestingCatalogueId?: string | null;
+    parameter?: string | null;
+    unit?: string | null;
+    minimum?: number | null;
+    maximum?: number | null;
+    removedReason?: string | null;
+  }>;
+  lototo: Array<{
+    procedureId: string;
+    extraPoints?: unknown[] | null;
+    stepNa?: unknown[] | null;
+    crew?: Array<{ workforceUserId?: string | null }> | null;
+    verifiers?: Array<{ workforceUserId?: string | null }> | null;
+  }>;
+};
+
+function textList(values?: string[] | null): string[] {
+  return lines(values).sort();
+}
+
+/** Stable text for the template copy. Isolation choice and isolation name are left out. */
+export function templateCopySignature(copy: TemplateCopy): string {
+  return JSON.stringify({
+    permitTypeId: copy.permitTypeId,
+    workLocationId: copy.workLocationId ?? null,
+    assetIds: [...copy.assetIds].sort(),
+    lototoRequired: copy.lototoRequired,
+    gasTestingRequired: copy.gasTestingRequired,
+    hazards: copy.hazards
+      .map((row) => ({
+        hazardCategoryId: row.hazardCategoryId ?? null,
+        customKey: row.customKey ?? null,
+        customName: row.customName?.trim() || null,
+        customDescription: row.customDescription?.trim() || null,
+        omittedRisks: textList(row.omittedRisks),
+        omittedConsequences: textList(row.omittedConsequences),
+        omittedControls: textList(row.omittedControls),
+        extraRisks: textList(row.extraRisks),
+        extraConsequences: textList(row.extraConsequences),
+        extraControls: textList(row.extraControls),
+      }))
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    ppe: copy.ppe
+      .map((row) => ({ ppeCatalogueId: row.ppeCatalogueId, quantity: row.quantity ?? 1 }))
+      .sort((a, b) => a.ppeCatalogueId.localeCompare(b.ppeCatalogueId)),
+    gasTesting: copy.gasTesting
+      .map((row) => ({
+        gasTestingCatalogueId: row.gasTestingCatalogueId ?? null,
+        parameter: row.parameter ?? null,
+        unit: row.unit ?? null,
+        minimum: row.minimum ?? null,
+        maximum: row.maximum ?? null,
+        removedReason: row.removedReason?.trim() || null,
+      }))
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    lototo: copy.lototo
+      .map((row) => ({
+        procedureId: row.procedureId,
+        extraPoints: row.extraPoints ?? [],
+        stepNa: row.stepNa ?? [],
+        crew: (row.crew ?? []).map((member) => member.workforceUserId ?? '').filter(Boolean).sort(),
+        verifiers: (row.verifiers ?? []).map((member) => member.workforceUserId ?? '').filter(Boolean).sort(),
+      }))
+      .sort((a, b) => a.procedureId.localeCompare(b.procedureId)),
+  });
+}
+
+export function assertTemplateCopyUnchanged(saved: TemplateCopy, next: TemplateCopy): void {
+  if (templateCopySignature(saved) !== templateCopySignature(next)) {
+    throw new ForbiddenException(TEMPLATE_COPY_LOCK);
+  }
+}
+
+export function assertTemplateSafetyOfficersKept(lockedIds: string[], nextIds: string[]): void {
+  const next = new Set(nextIds.map((id) => id.trim()).filter(Boolean));
+  if (lockedIds.some((id) => id.trim() && !next.has(id.trim()))) {
+    throw new ForbiddenException(TEMPLATE_COPY_LOCK);
   }
 }
 

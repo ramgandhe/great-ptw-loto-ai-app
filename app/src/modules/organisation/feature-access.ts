@@ -2,7 +2,6 @@
 export const PLATFORM_FEATURE_KEYS = [
   'permitProcess',
   'workforce',
-  'workforceUsersRoles',
   'workforceCompetencies',
   'workforceCertifications',
   'workforceAgencies',
@@ -30,7 +29,6 @@ export type EffectiveFeatureAccess = OwnerAdminFeatureAccess;
 export const DEFAULT_PLATFORM_FEATURE_ACCESS: PlatformFeatureAccess = {
   permitProcess: false,
   workforce: true,
-  workforceUsersRoles: false,
   workforceCompetencies: false,
   workforceCertifications: false,
   workforceAgencies: true,
@@ -45,7 +43,6 @@ export const DEFAULT_PLATFORM_FEATURE_ACCESS: PlatformFeatureAccess = {
 export const DEFAULT_OWNER_ADMIN_FEATURE_ACCESS: OwnerAdminFeatureAccess = {
   permitProcess: true,
   workforce: true,
-  workforceUsersRoles: true,
   workforceCompetencies: true,
   workforceCertifications: true,
   workforceAgencies: true,
@@ -64,7 +61,6 @@ export const ALL_ENABLED_FEATURE_ACCESS: EffectiveFeatureAccess = {
 };
 
 const WORKFORCE_SECTION_KEYS: PlatformFeatureKey[] = [
-  'workforceUsersRoles',
   'workforceCompetencies',
   'workforceCertifications',
   'workforceAgencies',

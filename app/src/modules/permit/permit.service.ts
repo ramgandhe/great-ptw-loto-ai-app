@@ -35,6 +35,9 @@ import {
   permitViewers,
   permitSafetyOfficers,
   permits,
+  permitTemplates,
+  permitTemplateAssets,
+  permitTemplateSafetyOfficers,
   organisations,
   lototoProcedureLockoutPoints,
   lototoProcedures,
@@ -75,6 +78,9 @@ import { placeLototoPlan } from '../place/place-lototo-plan';
 import { loadLototoOptions } from '../lototo/lototo-options';
 import {
   assertSiteSafetyEditAllowed,
+  assertTemplateCopyUnchanged,
+  assertTemplateSafetyOfficersKept,
+  TEMPLATE_COPY_LOCK,
   isSiteSafetyEditExempt,
   type SiteSafetyBaseline,
   type SiteSafetyState,
@@ -306,6 +312,18 @@ export class PermitService {
       }
 
       // Site Safety Partial/Full is enforced at handoff/submit, not on create/draft save.
+
+      if (dto.permitTemplateId) {
+        const bound = await this.loadDetail(tx, permit.id, tenantId);
+        const templateBind = await this.lockSourceTemplate(tx, tenantId, dto.permitTemplateId, dto, bound);
+        await tx
+          .update(permits)
+          .set({
+            sourcePermitTemplateId: templateBind.templateId,
+            templateSafetyOfficerIds: templateBind.officerIds,
+          })
+          .where(eq(permits.id, permit.id));
+      }
 
       await this.insertRelations(
         tx,
@@ -650,7 +668,13 @@ export class PermitService {
       if (!nextPermitTypeId) {
         throw new BadRequestException('permit type is required');
       }
-      // Site Safety Partial/Full edit locks are UI-only on draft; completeness runs at handoff/submit.
+      // Site Safety Partial/Full place locks are checked at handoff/submit. A template copy is locked on save.
+      const templateBind = !existing.permit.sourcePermitTemplateId && dto.permitTemplateId
+        ? await this.lockSourceTemplate(tx, tenantId, dto.permitTemplateId, dto, existing)
+        : null;
+      if (existing.permit.sourcePermitTemplateId) {
+        await this.assertTemplateLockedFields(tx, user, tenantId, existing, dto);
+      }
       assertExpectedRevision(existing, expectedRevision);
       const nextStart =
         dto.plannedStartAt !== undefined ? dto.plannedStartAt : existing.permit.plannedStartAt;
@@ -670,6 +694,9 @@ export class PermitService {
         updatedBy: user.id,
         updatedAt: new Date(),
         draftRevision: revision,
+        ...(templateBind
+          ? { sourcePermitTemplateId: templateBind.templateId, templateSafetyOfficerIds: templateBind.officerIds }
+          : {}),
       };
       if (dto.permitTypeId !== undefined) permitUpdates.permitTypeId = dto.permitTypeId;
       if (dto.title !== undefined) permitUpdates.title = dto.title;
@@ -1454,6 +1481,122 @@ export class PermitService {
    * Enforced on forward handoff when leaving the operator stage, and on submit — not on draft save.
    * Does not rewrite the draft; rejects when the merged state is below baseline (or has Full extras).
    */
+  /** Remember a published template and the safety officers it named at that moment. */
+  private async lockSourceTemplate(
+    db: Pick<Database, 'select'>,
+    tenantId: string,
+    templateId: string,
+    dto: UpdatePermitDto,
+    existing: PermitDetail,
+  ): Promise<{ templateId: string; officerIds: string[] }> {
+    const [template] = await db
+      .select({
+        id: permitTemplates.id,
+        status: permitTemplates.status,
+        permitTypeId: permitTemplates.permitTypeId,
+        workLocationId: permitTemplates.workLocationId,
+      })
+      .from(permitTemplates)
+      .where(and(eq(permitTemplates.id, templateId), eq(permitTemplates.tenantId, tenantId)));
+    if (!template || template.status !== 'published') {
+      throw new BadRequestException('Permit template was not found');
+    }
+    const permitTypeId = dto.permitTypeId ?? existing.permit.permitTypeId;
+    const workLocationId = dto.workLocationId !== undefined ? dto.workLocationId : existing.permit.workLocationId;
+    if (permitTypeId !== template.permitTypeId || (workLocationId ?? null) !== (template.workLocationId ?? null)) {
+      throw new ForbiddenException(TEMPLATE_COPY_LOCK);
+    }
+    const templateAssets = await db
+      .select({ assetId: permitTemplateAssets.assetId })
+      .from(permitTemplateAssets)
+      .where(eq(permitTemplateAssets.templateId, templateId));
+    const nextAssets = [...(dto.assetIds ?? existing.assets.map((row) => row.assetId))].sort();
+    const savedAssets = templateAssets.map((row) => row.assetId).sort();
+    if (nextAssets.join(',') !== savedAssets.join(',')) {
+      throw new ForbiddenException(TEMPLATE_COPY_LOCK);
+    }
+    const officers = await db
+      .select({ userId: permitTemplateSafetyOfficers.userId })
+      .from(permitTemplateSafetyOfficers)
+      .where(eq(permitTemplateSafetyOfficers.templateId, templateId));
+    return { templateId: template.id, officerIds: officers.map((row) => row.userId) };
+  }
+
+  /** With restriction on, the copied template fields cannot change. Isolation choice and name can. */
+  private async assertTemplateLockedFields(
+    db: Pick<Database, 'select'>,
+    user: AuthenticatedUser,
+    tenantId: string,
+    existing: PermitDetail,
+    dto: UpdatePermitDto,
+  ): Promise<void> {
+    if (isSiteSafetyEditExempt(user)) return;
+    const options = await loadLototoOptions(db, tenantId);
+    if (options.siteSafetyEditMode === 'none') return;
+    const saved = this.templateCopyOf(existing, {});
+    const next = this.templateCopyOf(existing, dto);
+    assertTemplateCopyUnchanged(saved, next);
+    if (dto.safetyOfficers !== undefined) {
+      assertTemplateSafetyOfficersKept(
+        existing.permit.templateSafetyOfficerIds ?? [],
+        dto.safetyOfficers.map((row) => row.workforceUserId),
+      );
+    }
+  }
+
+  private templateCopyOf(existing: PermitDetail, dto: UpdatePermitDto) {
+    return {
+      permitTypeId: dto.permitTypeId !== undefined ? dto.permitTypeId : existing.permit.permitTypeId,
+      workLocationId: dto.workLocationId !== undefined ? dto.workLocationId ?? null : existing.permit.workLocationId ?? null,
+      assetIds: dto.assetIds !== undefined ? dto.assetIds : existing.assets.map((row) => row.assetId),
+      lototoRequired: dto.lototoRequired !== undefined ? dto.lototoRequired : existing.permit.lototoRequired,
+      gasTestingRequired: dto.gasTestingRequired !== undefined ? dto.gasTestingRequired : existing.permit.gasTestingRequired,
+      hazards: (dto.hazards !== undefined ? dto.hazards : existing.hazards).map((row) => ({
+        hazardCategoryId: row.hazardCategoryId,
+        customKey: row.customKey,
+        customName: row.customName,
+        customDescription: row.customDescription,
+        omittedRisks: row.omittedRisks,
+        omittedConsequences: row.omittedConsequences,
+        omittedControls: row.omittedControls,
+        extraRisks: row.extraRisks,
+        extraConsequences: row.extraConsequences,
+        extraControls: row.extraControls,
+      })),
+      ppe: (dto.ppe !== undefined ? dto.ppe : existing.ppe).map((row) => ({
+        ppeCatalogueId: row.ppeCatalogueId,
+        quantity: row.quantity,
+      })),
+      gasTesting: (dto.gasTesting !== undefined ? dto.gasTesting : existing.gasTesting).map((row) => ({
+        gasTestingCatalogueId: row.gasTestingCatalogueId,
+        parameter: row.parameter,
+        unit: row.unit,
+        minimum: row.minimum,
+        maximum: row.maximum,
+        removedReason: row.removedReason,
+      })),
+      lototo: (dto.lototo !== undefined ? dto.lototo : existing.lototo).map((row) => ({
+        procedureId: row.procedureId,
+        extraPoints: (row.extraPoints ?? []).map((point) => ({
+          pointCode: point.pointCode ?? '',
+          energyType: point.energyType ?? '',
+          magnitude: point.magnitude ?? '',
+          locationText: point.locationText ?? '',
+          action: point.action ?? '',
+          device: point.device ?? '',
+          verificationMethod: point.verificationMethod ?? '',
+        })),
+        stepNa: (row.stepNa ?? []).map((step) => ({
+          basePointId: step.basePointId ?? '',
+          extraPointCode: step.extraPointCode ?? '',
+          reason: step.reason ?? '',
+        })),
+        crew: row.crew,
+        verifiers: row.verifiers,
+      })),
+    };
+  }
+
   private async assertSiteSafetyRestriction(
     db: Pick<Database, 'select'>,
     user: AuthenticatedUser,
@@ -1462,6 +1605,7 @@ export class PermitService {
     dto: UpdatePermitDto,
   ): Promise<void> {
     if (isSiteSafetyEditExempt(user)) return;
+    if (existing.permit.sourcePermitTemplateId) return;
     const options = await loadLototoOptions(db, tenantId);
     if (options.siteSafetyEditMode === 'none') return;
 
@@ -1539,10 +1683,6 @@ export class PermitService {
       lototoRequired:
         dto.lototoRequired !== undefined ? dto.lototoRequired : existing.permit.lototoRequired,
       lototo,
-      previousLototo: existing.lototo.map((row) => ({
-        procedureId: row.procedureId,
-        certificateId: row.certificateId,
-      })),
     };
   }
 

@@ -58,8 +58,10 @@ export function LototoAttachFields({
   permitTitle,
   hideIsolationSetup = false,
   disabled,
-  /** Locks procedure pick, existing-vs-new, and remove; isolation name/crew stay editable unless disabled. */
+  /** Locks the procedure pick and remove. The existing isolation choice stays editable unless disabled. */
   procedureLocked = false,
+  /** Locks isolation crew, extra points and step notes. Isolation choice and name stay editable. */
+  detailsLocked = false,
   /** Procedure ids already on other LOTOTO rows; excluded from the picker (current row kept). */
   takenProcedureIds = [],
   onChange,
@@ -74,6 +76,7 @@ export function LototoAttachFields({
   hideIsolationSetup?: boolean;
   disabled: boolean;
   procedureLocked?: boolean;
+  detailsLocked?: boolean;
   takenProcedureIds?: string[];
   onChange: (next: PermitLototoInput) => void;
   onRemove: () => void;
@@ -187,7 +190,7 @@ export function LototoAttachFields({
             id={`lototo-certificate-${index}`}
             className={fieldClassName}
             value={item.certificateId ?? ""}
-            disabled={disabled || procedureLocked}
+            disabled={disabled}
             onChange={(event) => {
               const certificateId = event.target.value;
               if (certificateId) {
@@ -243,7 +246,7 @@ export function LototoAttachFields({
             type="button"
             variant="outline"
             size="sm"
-            disabled={disabled}
+            disabled={disabled || detailsLocked}
             onClick={() => onChange({ ...item, crew: [...item.crew, { workforceUserId: "" }] })}
           >
             Add crew
@@ -255,7 +258,7 @@ export function LototoAttachFields({
               <PersonSelect
                 id={`crew-${index}-${crewIndex}`}
                 value={row.workforceUserId}
-                disabled={disabled}
+                disabled={disabled || detailsLocked}
                 options={people}
                 placeholder="Select crew"
                 onChange={(workforceUserId) => {
@@ -269,7 +272,7 @@ export function LototoAttachFields({
               type="button"
               variant="ghost"
               size="icon"
-              disabled={disabled}
+              disabled={disabled || detailsLocked}
               aria-label="Remove crew member"
               onClick={() => onChange({ ...item, crew: item.crew.filter((_, i) => i !== crewIndex) })}
               className="shrink-0 text-muted-foreground hover:text-destructive"

@@ -9,7 +9,6 @@ export class PatchFeatureAccessDto {
   // Flat optional booleans also accepted for simple clients.
   @IsOptional() @IsBoolean() permitProcess?: boolean;
   @IsOptional() @IsBoolean() workforce?: boolean;
-  @IsOptional() @IsBoolean() workforceUsersRoles?: boolean;
   @IsOptional() @IsBoolean() workforceCompetencies?: boolean;
   @IsOptional() @IsBoolean() workforceCertifications?: boolean;
   @IsOptional() @IsBoolean() workforceAgencies?: boolean;
@@ -27,7 +26,6 @@ export function flattenFeatureAccessPatch(dto: PatchFeatureAccessDto): Record<st
   const keys = [
     'permitProcess',
     'workforce',
-    'workforceUsersRoles',
     'workforceCompetencies',
     'workforceCertifications',
     'workforceAgencies',
