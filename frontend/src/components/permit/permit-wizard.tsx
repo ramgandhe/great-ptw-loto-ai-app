@@ -42,8 +42,7 @@ import {
 } from "@/lib/organisation/api";
 import { placeApi, type AssetRecord, type WorkLocationRecord } from "@/lib/place/api";
 import { permitTemplatesApi, type PermitTemplateSummary } from "@/lib/organisation/templates";
-import { listEmergencyContacts, listTenantUsers, type EmergencyContact } from "@/lib/workforce/api";
-import type { TenantUser } from "@/lib/workforce/types";
+import { listEmergencyContacts, type EmergencyContact } from "@/lib/workforce/api";
 import type { MachineryRecord, OrgRecord } from "@/lib/organisation/types";
 import { listLototoProcedures } from "@/lib/lototo/api";
 import type { LototoProcedureListItem } from "@/lib/lototo/types";
@@ -381,8 +380,7 @@ const SITE_SAFETY_STEPS = [
   { id: "ppe", label: "PPE" },
   { id: "lototo", label: "LOTOTO" },
   { id: "gas", label: "Gas testing" },
-  { id: "verification", label: "Verification" },
-  { id: "notes", label: "Notes" },
+  { id: "visit", label: "Visit and notes" },
 ] as const;
 type SiteSafetyStep = (typeof SITE_SAFETY_STEPS)[number]["id"];
 
@@ -447,8 +445,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [sites, setSites] = useState<OrgRecord[]>([]);
   const [workLocations, setWorkLocations] = useState<WorkLocationRecord[]>([]);
   const [siteAssets, setSiteAssets] = useState<AssetRecord[]>([]);
-  const [approverText, setApproverText] = useState("");
-  const [people, setPeople] = useState<TenantUser[]>([]);
   const [locationQuery, setLocationQuery] = useState("");
   const [assetQuery, setAssetQuery] = useState("");
   const [siteSafetyStep, setSiteSafetyStep] = useState<SiteSafetyStep>("hazards");
@@ -680,7 +676,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       setSites(active);
       setForm((current) => current.siteId || active.length !== 1 ? current : { ...current, siteId: active[0]!.id });
     }).catch(() => setSites([]));
-    listTenantUsers().then(setPeople).catch(() => setPeople([]));
     listEmergencyContacts().then(setEmergencyContacts).catch(() => setEmergencyContacts([]));
   }, []);
 
@@ -702,24 +697,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     }
     placeApi.listWorkLocations(form.siteId).then(setWorkLocations).catch(() => setWorkLocations([]));
   }, [form.siteId]);
-
-  useEffect(() => {
-    if (!form.workLocationId) {
-      setApproverText("");
-      return;
-    }
-    placeApi.getWorkLocation(form.workLocationId).then((detail) => {
-      if (detail.approvers.userIds.length === 0) {
-        setApproverText("No approver is set on this location or above it. Any permit approver may approve.");
-        return;
-      }
-      const names = detail.approvers.userIds.map((id) => {
-        const user = people.find((person) => person.id === id);
-        return user ? (user.name || [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || "Approver") : "Approver";
-      });
-      setApproverText(detail.approvers.inheritedFrom ? `${names.join(", ")} (from a parent location)` : names.join(", "));
-    }).catch(() => setApproverText(""));
-  }, [form.workLocationId, people]);
 
   useEffect(() => {
     if (!form.siteId || !form.workLocationId) {
@@ -1310,7 +1287,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
     safety: validateStep(prefilled, 5),
     review: [],
   };
-  const handoffAtEndOfSiteAssessment = active !== "site" || siteSafetyStep === "notes";
+  const handoffAtEndOfSiteAssessment = active !== "site" || siteSafetyStep === SITE_SAFETY_STEPS[SITE_SAFETY_STEPS.length - 1].id;
   const coveredReady =
     (!coveredStages.includes("receiver") || missing.work.length + missing.place.length === 0) &&
     (!coveredStages.includes("operator") || missing.site.length + missing.crew.length === 0) &&
@@ -2269,10 +2246,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               gasReady: false,
             }))}
           />
-          <div className="md:col-span-2 grid gap-1.5 text-sm">
-            <span className="font-medium">Approvers</span>
-            <p className="text-muted-foreground">{form.workLocationId ? approverText || "Loading approvers…" : "Choose a work location to see who can approve."}</p>
-          </div>
           <FormField
             label="Primary Operator"
             htmlFor="primary-executor"
@@ -3254,41 +3227,40 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         </div>
         ) : null}
 
-        {siteSafetyStep === "verification" ? (
-          <div>
-            <label className={safetyParameterClassName}>
-              <input
-                type="checkbox"
-                className="size-4 shrink-0 accent-primary"
+        {siteSafetyStep === "visit" ? (
+          <div className="grid gap-4">
+            <div>
+              <label className={safetyParameterClassName}>
+                <input
+                  type="checkbox"
+                  className="size-4 shrink-0 accent-primary"
+                  disabled={!siteEditable}
+                  checked={form.executorSiteVisited}
+                  onChange={(e) => edit({ ...form, executorSiteVisited: e.target.checked })}
+                />
+                Site visited and verified
+              </label>
+              <VerificationEvidenceCapture
+                visible={Boolean(form.executorSiteVisited)}
+                label="Operator site visit evidence"
+                file={form.executorSiteVisitedEvidence ?? null}
+                onFileChange={(file) => edit({ ...form, executorSiteVisitedEvidence: file })}
                 disabled={!siteEditable}
-                checked={form.executorSiteVisited}
-                onChange={(e) => edit({ ...form, executorSiteVisited: e.target.checked })}
               />
-              Site visited and verified
+            </div>
+            <label className="grid gap-1.5 text-sm">
+              <span className="font-medium">Additional job notes <span className="font-normal text-muted-foreground">(optional)</span></span>
+              <textarea
+                rows={3}
+                maxLength={4000}
+                disabled={!siteEditable}
+                value={form.siteNotes}
+                placeholder="Anything specific about this job"
+                className={fieldClassName}
+                onChange={(event) => edit({ ...form, siteNotes: event.target.value })}
+              />
             </label>
-            <VerificationEvidenceCapture
-              visible={Boolean(form.executorSiteVisited)}
-              label="Operator site visit evidence"
-              file={form.executorSiteVisitedEvidence ?? null}
-              onFileChange={(file) => edit({ ...form, executorSiteVisitedEvidence: file })}
-              disabled={!siteEditable}
-            />
           </div>
-        ) : null}
-
-        {siteSafetyStep === "notes" ? (
-        <label className="grid gap-1.5 text-sm">
-          <span className="font-medium">Additional job notes <span className="font-normal text-muted-foreground">(optional)</span></span>
-          <textarea
-            rows={3}
-            maxLength={4000}
-            disabled={!siteEditable}
-            value={form.siteNotes}
-            placeholder="Anything specific about this job"
-            className={fieldClassName}
-            onChange={(event) => edit({ ...form, siteNotes: event.target.value })}
-          />
-        </label>
         ) : null}
       </EditorSection>
       ) : null}

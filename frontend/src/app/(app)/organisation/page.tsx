@@ -28,12 +28,15 @@ const SITE_LINKS: HubLink[] = [
 
 const CATALOGUE_LINKS: HubLink[] = [
   { href: "/organisation/permit-types", label: "Permit types", description: "Types, fields and colours", icon: Tags },
-  { href: "/organisation/templates", label: "Permit templates", description: "Saved setups for a type of work", icon: FileStack },
   { href: "/organisation/hazards", label: "Hazards", description: "Categories, risks, consequences and controls", icon: DOMAIN_ICONS.hazard },
   { href: "/organisation/ppe", label: "PPE", description: "Protective equipment requirements", icon: DOMAIN_ICONS.ppe },
   { href: "/lototo/procedures", label: "LOTOTO procedures", description: "Reusable methods for an asset or a work location", icon: ListChecks },
   { href: "/organisation/gas-testing", label: "Gas testing", description: "Parameters and the limits a place can narrow", icon: DOMAIN_ICONS.gas },
   { href: "/organisation/checklists", label: "Safety checklists", description: "Reusable checklist items", icon: ClipboardCheck },
+];
+
+const TEMPLATE_LINKS: HubLink[] = [
+  { href: "/organisation/templates", label: "Permit templates", description: "Saved setups for a type of work", icon: FileStack },
 ];
 
 const PEOPLE_LINKS: HubLink[] = [
@@ -74,6 +77,11 @@ export default function OrganisationDashboardPage() {
       title: "Permits and safety catalogues",
       description: "What people pick when they raise a permit.",
       links: CATALOGUE_LINKS.filter((link) => linkAllowed(link.href, features)),
+    },
+    {
+      title: "Permit templates",
+      description: "A ready permit for one location, built from the catalogues above.",
+      links: TEMPLATE_LINKS.filter((link) => linkAllowed(link.href, features)),
     },
     {
       title: "People and workflow",
