@@ -787,10 +787,7 @@ export class ExecutionService {
       lototoRequired: Boolean(detail.permit.lototoRequired),
       gasTestingRequired: Boolean(detail.permit.gasTestingRequired),
       lototoIsolated,
-      requiredHazardKeys: requiredHazardControlKeys(
-        detail.hazards.filter((row): row is typeof row & { hazardCategoryId: string } => Boolean(row.hazardCategoryId)),
-        catalogues,
-      ),
+      requiredHazardKeys: requiredHazardControlKeys(detail.hazards, catalogues),
       requiredPpeIds: detail.ppe.map((row) => row.ppeCatalogueId),
       gasItems: detail.gasTesting
         .filter((row) => !row.removedReason?.trim())

@@ -35,7 +35,8 @@ export function catalogueLinesForPermit(
 
 export function requiredHazardControlKeys(
   hazards: Array<{
-    hazardCategoryId: string;
+    hazardCategoryId?: string | null;
+    customKey?: string | null;
     extraControls?: string[] | null;
     omittedControls?: string[] | null;
   }>,
@@ -43,7 +44,9 @@ export function requiredHazardControlKeys(
 ): string[] {
   const keys: string[] = [];
   for (const hazard of hazards) {
-    const cat = catalogues.get(hazard.hazardCategoryId);
+    const id = hazard.hazardCategoryId?.trim() || hazard.customKey?.trim();
+    if (!id) continue;
+    const cat = hazard.hazardCategoryId ? catalogues.get(hazard.hazardCategoryId) : undefined;
     const controls = [
       ...catalogueLinesForPermit(cat?.controls, hazard.omittedControls),
       ...(hazard.extraControls ?? []),
@@ -51,10 +54,10 @@ export function requiredHazardControlKeys(
       .map((line) => line.trim())
       .filter(Boolean);
     if (controls.length === 0) {
-      keys.push(hazardControlKey(hazard.hazardCategoryId));
+      keys.push(hazardControlKey(id));
     } else {
       for (const control of controls) {
-        keys.push(hazardControlKey(hazard.hazardCategoryId, control));
+        keys.push(hazardControlKey(id, control));
       }
     }
   }

@@ -63,6 +63,18 @@ describe('execution start steps', () => {
     ).toThrow(/PPE/);
   });
 
+  it('requires every control on a custom hazard, and the hazard itself when it has none', () => {
+    expect(
+      requiredHazardControlKeys(
+        [{ customKey: 'custom-1', extraControls: ['control1'] }],
+        new Map(),
+      ),
+    ).toEqual([hazardControlKey('custom-1', 'control1')]);
+    expect(
+      requiredHazardControlKeys([{ customKey: 'custom-2', extraControls: [] }], new Map()),
+    ).toEqual([hazardControlKey('custom-2')]);
+  });
+
   it('rejects gas readings outside the safe range', () => {
     expect(() =>
       assertExecutionStartReady({

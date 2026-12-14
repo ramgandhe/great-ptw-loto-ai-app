@@ -10,7 +10,7 @@ import { IncidentStatusBadge } from "@/components/incidents/incident-status-badg
 import { InvestigationWorkflow } from "@/components/incidents/investigation-workflow";
 import { fieldClassName } from "@/components/permit/form-field";
 import { Button } from "@/components/ui/button";
-import { FileUploadField } from "@/components/ui/file-upload-field";
+import { EvidenceChooser } from "@/components/common/evidence-chooser";
 import { StatusChip } from "@/components/ui/status-chip";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
@@ -315,7 +315,10 @@ export default function IncidentDetailPage() {
         )}
         {!closed && hasAnyRole(roles, INCIDENT_REPORT_ROLES) ? (
           <div className="grid gap-2 rounded-xl border border-border bg-card p-4">
-            <FileUploadField id="incident-evidence" label="Add evidence" value={file} onChange={setFile} disabled={uploading} />
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">Add evidence</span>
+              <EvidenceChooser inputId="incident-evidence" file={file} onFileChange={setFile} disabled={uploading} />
+            </div>
             {uploadError ? <p role="alert" className="text-sm text-destructive">{uploadError}</p> : null}
             <Button onClick={() => void handleUpload()} disabled={!file || uploading} className="justify-self-start">
               {uploading ? "Uploading…" : "Upload evidence"}

@@ -1,8 +1,8 @@
-import * as ImagePicker from "expo-image-picker";
 import { useEffect, useState } from "react";
 import { Alert, View } from "react-native";
 import { ActionBar, AppText, Banner, Button, Card, CheckRow, Chip, ChipRow, PageHeader, PermitStatusChip, RefChip, Screen, ScreenState, SectionTitle, TextField } from "@/components/ui";
-import { Camera, CloudOff, Images, ListChecks, Pause, Play, Save } from "@/components/ui/icons";
+import { CloudOff, Images, ListChecks, Pause, Play, Save } from "@/components/ui/icons";
+import { EvidenceActions, type EvidenceFile } from "@/components/evidence/evidence-actions";
 import { router, useLocalSearchParams } from "expo-router";
 import { ApiError } from "@/lib/api";
 import { getDayCycle } from "@/lib/multi-day/api";
@@ -296,29 +296,7 @@ export default function ExecutePermitScreen() {
     }
   }
 
-  async function handleCameraCapture() {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      setError("Allow camera access in the phone's settings to take evidence photos.");
-      return;
-    }
-
-    const result = await ImagePicker.launchCameraAsync({
-      quality: 0.8,
-      allowsEditing: false,
-    });
-
-    if (result.canceled || !result.assets[0]) {
-      return;
-    }
-
-    const asset = result.assets[0];
-    const file = {
-      uri: asset.uri,
-      name: asset.fileName ?? `evidence-${Date.now()}.jpg`,
-      type: asset.mimeType ?? "image/jpeg",
-    };
-
+  async function handleEvidence(file: EvidenceFile) {
     setSubmitting(true);
     setError(null);
     try {
@@ -507,7 +485,7 @@ export default function ExecutePermitScreen() {
             <SectionTitle title="Evidence" />
             <Card>
               <AppText variant="caption">A photo of the work, the area or the isolation. It is attached to this permit.</AppText>
-              <Button label="Take photo" variant="outline" icon={Camera} disabled={submitting || workWriteBlocked} onPress={() => void handleCameraCapture()} style={{ alignSelf: "flex-start" }} />
+              <EvidenceActions disabled={submitting || workWriteBlocked} onPick={(file) => void handleEvidence(file)} />
             </Card>
           </View>
 

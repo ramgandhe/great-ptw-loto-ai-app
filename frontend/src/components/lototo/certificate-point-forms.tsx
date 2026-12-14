@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EvidenceChooser } from "@/components/common/evidence-chooser";
 import { ErrorNote } from "@/components/safety/record-list";
 import { Button } from "@/components/ui/button";
 import type { IsolationCertificatePoint } from "@/lib/lototo/certificates";
@@ -35,16 +36,10 @@ export function EvidenceField({
   onChange: (file: File | null) => void;
 }) {
   return (
-    <label className="grid gap-1 text-sm">
+    <div className="flex items-center justify-between gap-3 text-sm">
       <span className="font-medium">Evidence photo{required ? "" : " (optional)"}</span>
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        required={required}
-        onChange={(event) => onChange(event.target.files?.[0] ?? null)}
-      />
-      {file ? <span className="text-xs text-muted-foreground">{file.name}</span> : null}
-    </label>
+      <EvidenceChooser file={file} onFileChange={onChange} />
+    </div>
   );
 }
 
@@ -102,6 +97,7 @@ export function SimpleCompleteForm({
   const [lockNumber, setLockNumber] = useState("");
   const [tagNumber, setTagNumber] = useState("");
   const [evidence, setEvidence] = useState<File | null>(null);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
 
   return (
     <form
@@ -109,6 +105,11 @@ export function SimpleCompleteForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!confirmed) return;
+        if (requireEvidence && !evidence) {
+          setEvidenceError("An evidence photo is required.");
+          return;
+        }
+        setEvidenceError(null);
         onComplete({
           confirmed,
           comment: comment.trim() || undefined,
@@ -137,6 +138,7 @@ export function SimpleCompleteForm({
         <input className={FIELD} value={tagNumber} onChange={(event) => setTagNumber(event.target.value)} />
       </label>
       <EvidenceField required={requireEvidence} file={evidence} onChange={setEvidence} />
+      {evidenceError ? <p role="alert" className="text-sm text-destructive">{evidenceError}</p> : null}
       <div>
         <Button type="submit" disabled={busy || !confirmed}>
           {busy ? "Saving…" : submitLabel}

@@ -245,9 +245,16 @@ export default function PermitExecutionPage() {
         if (evidences.hazards) {
           for (const [key, file] of Object.entries(evidences.hazards)) {
             if (file) {
-              await uploadEvidence(permitId, file, { comment: `Hazard control ${key} evidence` });
+              const row = form.hazards.find((hazard) => hazard.hazardCategoryId === key || hazard.customKey === key);
+              const name = row?.hazardCategoryId
+                ? hazards.get(row.hazardCategoryId)?.name || row.customName?.trim() || "Hazard"
+                : row?.customName?.trim() || "Hazard";
+              await uploadEvidence(permitId, file, { comment: `${name} evidence` });
             }
           }
+        }
+        if (evidences.hazardSection) {
+          await uploadEvidence(permitId, evidences.hazardSection, { comment: "Location safety evidence" });
         }
         if (evidences.ppes) {
           for (const [ppeId, file] of Object.entries(evidences.ppes)) {
@@ -256,11 +263,19 @@ export default function PermitExecutionPage() {
             }
           }
         }
+        if (evidences.ppeSection) {
+          await uploadEvidence(permitId, evidences.ppeSection, { comment: "Worker readiness evidence" });
+        }
         if (evidences.lototo) {
           await uploadEvidence(permitId, evidences.lototo, { comment: "LOTOTO verification evidence" });
         }
-        if (evidences.gasMeter) {
-          await uploadEvidence(permitId, evidences.gasMeter, { comment: "Gas test meter photo" });
+        if (evidences.gasTests) {
+          for (const [key, file] of Object.entries(evidences.gasTests)) {
+            if (file) {
+              const row = detail?.gasTesting.find((item) => (item.gasTestingCatalogueId ?? item.id) === key);
+              await uploadEvidence(permitId, file, { comment: `${row?.parameter || "Gas test"} meter photo` });
+            }
+          }
         }
       }
 

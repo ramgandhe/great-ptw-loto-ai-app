@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
+import { EvidenceActions, type EvidenceFile } from "@/components/evidence/evidence-actions";
 import {
   ActionBar,
   AppText,
@@ -49,21 +49,6 @@ const STATUS_LABELS: Record<string, string> = {
   closed: "Closed",
 };
 
-async function capturePhoto() {
-  const permission = await ImagePicker.requestCameraPermissionsAsync();
-  if (!permission.granted) {
-    throw new ApiError("Allow camera access to take an evidence photo.");
-  }
-  const result = await ImagePicker.launchCameraAsync({ quality: 0.7, allowsEditing: false });
-  if (result.canceled || !result.assets[0]) return null;
-  const asset = result.assets[0];
-  return {
-    uri: asset.uri,
-    name: asset.fileName || `evidence-${Date.now()}.jpg`,
-    type: asset.mimeType || "image/jpeg",
-  };
-}
-
 export default function LototoCertificateScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { tokens } = useTheme();
@@ -94,6 +79,7 @@ export default function LototoCertificateScreen() {
   const [didNotRun, setDidNotRun] = useState(false);
   const [simpleConfirmed, setSimpleConfirmed] = useState(false);
   const [simpleComment, setSimpleComment] = useState("");
+  const [pointEvidence, setPointEvidence] = useState<EvidenceFile | null>(null);
 
   function resetProofFields() {
     setMeterProved(false);
@@ -286,9 +272,9 @@ export default function LototoCertificateScreen() {
                 void run(async () => {
                   if (!simpleConfirmed) throw new ApiError("Confirm this point is done before saving.");
                   if (requireEvidence) {
-                    const photo = await capturePhoto();
-                    if (!photo) throw new ApiError("An evidence photo is required.");
-                    await uploadCertificateEvidence(certificate.id, current.id, "apply", photo);
+                    if (!pointEvidence) throw new ApiError("An evidence photo is required.");
+                    await uploadCertificateEvidence(certificate.id, current.id, "apply", pointEvidence);
+                    setPointEvidence(null);
                   }
                   await completeSimpleCertificatePoint(certificate.id, current.id, {
                     confirmed: true,
@@ -315,9 +301,9 @@ export default function LototoCertificateScreen() {
               onPress={() =>
                 void run(async () => {
                   if (requireEvidence) {
-                    const photo = await capturePhoto();
-                    if (!photo) throw new ApiError("An evidence photo is required.");
-                    await uploadCertificateEvidence(certificate.id, current.id, "apply", photo);
+                    if (!pointEvidence) throw new ApiError("An evidence photo is required.");
+                    await uploadCertificateEvidence(certificate.id, current.id, "apply", pointEvidence);
+                    setPointEvidence(null);
                   }
                   await applyCertificatePoint(certificate.id, current.id, {
                     positionConfirmed: positionConfirmed.trim() || current.isolatedPosition || "Isolated",
@@ -341,9 +327,9 @@ export default function LototoCertificateScreen() {
                 void run(async () => {
                   const payload = buildProofPayload(current.proof);
                   if (requireEvidence) {
-                    const photo = await capturePhoto();
-                    if (!photo) throw new ApiError("An evidence photo is required.");
-                    await uploadCertificateEvidence(certificate.id, current.id, "proof", photo);
+                    if (!pointEvidence) throw new ApiError("An evidence photo is required.");
+                    await uploadCertificateEvidence(certificate.id, current.id, "proof", pointEvidence);
+                    setPointEvidence(null);
                   }
                   await recordCertificateProof(certificate.id, current.id, { result: "pass", ...payload });
                   resetProofFields();
@@ -381,9 +367,9 @@ export default function LototoCertificateScreen() {
                     throw new ApiError("Confirm this point is restored before saving.");
                   }
                   if (requireEvidence) {
-                    const photo = await capturePhoto();
-                    if (!photo) throw new ApiError("An evidence photo is required.");
-                    await uploadCertificateEvidence(certificate.id, nextRestore.id, "restore", photo);
+                    if (!pointEvidence) throw new ApiError("An evidence photo is required.");
+                    await uploadCertificateEvidence(certificate.id, nextRestore.id, "restore", pointEvidence);
+                    setPointEvidence(null);
                   }
                   await restoreCertificatePoint(
                     certificate.id,
@@ -539,7 +525,14 @@ export default function LototoCertificateScreen() {
               />
               <TextField label="Lock number (optional)" value={lockNumber} onChangeText={setLockNumber} />
               <TextField label="Tag number (optional)" value={tagNumber} onChangeText={setTagNumber} />
-              {requireEvidence ? <AppText variant="caption">An evidence photo will be taken when you complete.</AppText> : null}
+              {requireEvidence ? (
+                <EvidenceActions
+                  disabled={busy}
+                  fileName={pointEvidence?.name}
+                  onPick={setPointEvidence}
+                  onClear={() => setPointEvidence(null)}
+                />
+              ) : null}
             </Card>
           ) : !current.appliedAt ? (
             <Card>
@@ -555,7 +548,14 @@ export default function LototoCertificateScreen() {
                 <TextField label="Lock number" value={lockNumber} onChangeText={setLockNumber} />
               )}
               <TextField label="Tag number" value={tagNumber} onChangeText={setTagNumber} />
-              {requireEvidence ? <AppText variant="caption">An evidence photo will be taken when you apply.</AppText> : null}
+              {requireEvidence ? (
+                <EvidenceActions
+                  disabled={busy}
+                  fileName={pointEvidence?.name}
+                  onPick={setPointEvidence}
+                  onClear={() => setPointEvidence(null)}
+                />
+              ) : null}
             </Card>
           ) : (
             <Card>
@@ -592,7 +592,14 @@ export default function LototoCertificateScreen() {
               ) : (
                 <CheckRow label="Proof confirmed" value={confirmed} onChange={setConfirmed} />
               )}
-              {requireEvidence ? <AppText variant="caption">An evidence photo will be taken when you pass.</AppText> : null}
+              {requireEvidence ? (
+                <EvidenceActions
+                  disabled={busy}
+                  fileName={pointEvidence?.name}
+                  onPick={setPointEvidence}
+                  onClear={() => setPointEvidence(null)}
+                />
+              ) : null}
             </Card>
           )}
         </View>
@@ -606,7 +613,16 @@ export default function LototoCertificateScreen() {
             <Card>
               <CheckRow label="This point is restored" value={simpleConfirmed} onChange={setSimpleConfirmed} />
               <TextField label="Note (optional)" value={simpleComment} onChangeText={setSimpleComment} />
-              {requireEvidence ? <AppText variant="caption">An evidence photo will be taken when you restore.</AppText> : null}
+            </Card>
+          ) : null}
+          {requireEvidence ? (
+            <Card>
+              <EvidenceActions
+                disabled={busy}
+                fileName={pointEvidence?.name}
+                onPick={setPointEvidence}
+                onClear={() => setPointEvidence(null)}
+              />
             </Card>
           ) : null}
         </View>

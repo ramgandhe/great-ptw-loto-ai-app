@@ -18,6 +18,7 @@ import type {
   PermitLototoSequenceStep,
   PermitLototoVerificationRun,
 } from "@/lib/permit/types";
+import { EvidenceChooser } from "@/components/common/evidence-chooser";
 import { Button } from "@/components/ui/button";
 import { fieldClassName } from "@/components/permit/form-field";
 
@@ -239,11 +240,10 @@ function SequenceStepRow({
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          />
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-muted-foreground">Photo (optional)</span>
+            <EvidenceChooser file={file} onFileChange={setFile} />
+          </div>
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">Tick previous steps first</p>
@@ -343,14 +343,10 @@ function FinalConfirm({
         value={note}
         onChange={(event) => setNote(event.target.value)}
       />
-      <label className="grid gap-1 text-sm">
+      <div className="flex items-center justify-between gap-3 text-sm">
         <span className="text-muted-foreground">Photo (optional)</span>
-        <input
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-        />
-      </label>
+        <EvidenceChooser file={file} onFileChange={setFile} />
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"

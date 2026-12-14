@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { FileUploadField } from "@/components/ui/file-upload-field";
+import { EvidenceChooser } from "@/components/common/evidence-chooser";
 
 type EvidenceUploadProps = {
   disabled?: boolean;
@@ -54,15 +54,15 @@ export function EvidenceUpload({
 
   return (
     <form className="grid gap-4 rounded-lg border border-border bg-card p-4" onSubmit={handleSubmit}>
-      <FileUploadField
-        id="evidence-file"
-        label="Evidence file"
-        hint="Photos or PDF documents"
-        accept="image/*,application/pdf"
-        disabled={disabled || isUploading}
-        value={selectedFile}
-        onChange={handleFileChange}
-      />
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm font-medium">Evidence file</span>
+        <EvidenceChooser
+          inputId="evidence-file"
+          file={selectedFile}
+          onFileChange={handleFileChange}
+          disabled={disabled || isUploading}
+        />
+      </div>
 
       <div>
         <label htmlFor="evidence-comment" className="text-sm font-medium">

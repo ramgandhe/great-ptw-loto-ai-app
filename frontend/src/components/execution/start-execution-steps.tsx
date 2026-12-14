@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { VerificationEvidenceCapture } from "@/components/common/verification-evidence-capture";
+import { EvidenceChooser } from "@/components/common/evidence-chooser";
 import { PermitLototoExecution } from "@/components/permit/lototo-execution";
 import { certificateStatusLabel } from "@/lib/lototo/certificates";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
@@ -14,7 +14,6 @@ import type { HazardRecord } from "@/lib/master-data/api";
 import type { PermitFormState } from "@/lib/permit/types";
 import { hazardControlKey, type ExecutionStartState } from "@/lib/execution/start";
 import { permitControlLines } from "@/lib/permit/form";
-import { uploadEvidence } from "@/lib/execution/api";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
 
@@ -38,9 +37,11 @@ function gasReadingKey(row: { id: string; gasTestingCatalogueId: string | null }
 export interface StartExecutionEvidences {
   toolbox?: File | null;
   hazards?: Record<string, File | null>;
+  hazardSection?: File | null;
   ppes?: Record<string, File | null>;
+  ppeSection?: File | null;
   lototo?: File | null;
-  gasMeter?: File | null;
+  gasTests?: Record<string, File | null>;
 }
 
 export function StartExecutionSteps({
@@ -75,32 +76,47 @@ export function StartExecutionSteps({
   const [step, setStep] = useState(0);
   const [toolboxEvidence, setToolboxEvidence] = useState<File | null>(null);
   const [hazardEvidences, setHazardEvidences] = useState<Record<string, File | null>>({});
+  const [hazardSectionEvidence, setHazardSectionEvidence] = useState<File | null>(null);
   const [ppeEvidences, setPpeEvidences] = useState<Record<string, File | null>>({});
-  const [gasMeterPhoto, setGasMeterPhoto] = useState<File | null>(null);
+  const [ppeSectionEvidence, setPpeSectionEvidence] = useState<File | null>(null);
+  const [gasEvidences, setGasEvidences] = useState<Record<string, File | null>>({});
   const [lototoEvidence, setLototoEvidence] = useState<File | null>(null);
   const { roles } = useAuthProfile();
   const canOpenIsolation = hasAnyRole(roles, NAV_LOTOTO_ROLES);
   const lototoRequired = Boolean(detail.permit.lototoRequired);
   const gasRequired = Boolean(detail.permit.gasTestingRequired);
 
-  const locationItems = useMemo(() => {
-    return form.hazards
-      .filter((row) => row.hazardCategoryId)
-      .flatMap((row) => {
-        const catalogue = hazards.get(row.hazardCategoryId);
-        const controls = permitControlLines(catalogue?.controls, row.extraControls, row.omittedControls);
-        if (controls.length === 0) {
-          return [{ key: hazardControlKey(row.hazardCategoryId), label: catalogue?.name ?? "Hazard" }];
-        }
-        return controls.map((control) => ({
-          key: hazardControlKey(row.hazardCategoryId, control),
-          label: `${catalogue?.name ?? "Hazard"} — ${control}`,
-        }));
-      });
+  const locationHazards = useMemo(() => {
+    return form.hazards.flatMap((row) => {
+      const id = row.hazardCategoryId?.trim() || row.customKey?.trim() || "";
+      if (!id) return [];
+      const catalogue = row.hazardCategoryId ? hazards.get(row.hazardCategoryId) : undefined;
+      const name = row.hazardCategoryId
+        ? catalogue?.name || row.customName?.trim() || "Hazard"
+        : row.customName?.trim() || "Hazard";
+      const controls = permitControlLines(catalogue?.controls, row.extraControls, row.omittedControls);
+      const keys =
+        controls.length === 0
+          ? [hazardControlKey(id)]
+          : controls.map((control) => hazardControlKey(id, control));
+      return [
+        {
+          id,
+          name,
+          keys,
+          controls: controls.map((control) => ({
+            key: hazardControlKey(id, control),
+            label: control,
+          })),
+        },
+      ];
+    });
   }, [form.hazards, hazards]);
 
   const ppeItems = form.ppe.filter((row) => row.ppeCatalogueId);
-  const locationDone = locationItems.every((item) => start.hazardControls.includes(item.key));
+  const locationDone = locationHazards.every((hazard) =>
+    hazard.keys.every((key) => start.hazardControls.includes(key)),
+  );
   const ppeDone = ppeItems.every((item) => start.ppeIds.includes(item.ppeCatalogueId));
   const certificates = detail.isolationCertificates ?? [];
   const certificatesDone = certificates.length > 0 && certificates.every((certificate) => certificate.status === "isolated_verified");
@@ -159,54 +175,82 @@ export function StartExecutionSteps({
       </div>
 
       {step === 0 ? (
-        <div className="grid gap-2">
-          <label className="flex items-start gap-2 text-sm">
+        <div className="flex items-start justify-between gap-3">
+          <label className="flex min-w-0 items-start gap-2 text-sm">
             <input
               type="checkbox"
               checked={start.toolboxTalk}
               onChange={(event) => onChange({ ...start, toolboxTalk: event.target.checked })}
             />
-            Toolbox talk completed with the crew
+            <span>Toolbox talk completed with the crew</span>
           </label>
-          <VerificationEvidenceCapture
-            visible={start.toolboxTalk}
-            label="Toolbox talk evidence (sign-in sheet or crew photo)"
-            file={toolboxEvidence}
-            onFileChange={setToolboxEvidence}
-          />
+          <EvidenceChooser inputId="toolbox-evidence" file={toolboxEvidence} onFileChange={setToolboxEvidence} />
         </div>
       ) : null}
 
       {step === 1 ? (
-        locationItems.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No assigned hazard controls. Continue.</p>
+        locationHazards.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No hazards on this permit. Continue.</p>
         ) : (
-          <div className="grid gap-3">
-            {locationItems.map((item) => {
-              const checked = start.hazardControls.includes(item.key);
+          <div className="grid gap-4">
+            {locationHazards.map((hazard) => {
+              const checked = hazard.keys.every((key) => start.hazardControls.includes(key));
               return (
-                <div key={item.key} className="grid gap-1">
-                  <label className="flex items-start gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={(event) =>
-                        onChange({ ...start, hazardControls: toggle(start.hazardControls, item.key, event.target.checked) })
+                <div key={hazard.id} className="grid gap-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <label className="flex min-w-0 items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(event) =>
+                          onChange({
+                            ...start,
+                            hazardControls: event.target.checked
+                              ? [...new Set([...start.hazardControls, ...hazard.keys])]
+                              : start.hazardControls.filter((key) => !hazard.keys.includes(key)),
+                          })
+                        }
+                      />
+                      <span>{hazard.name}</span>
+                    </label>
+                    <EvidenceChooser
+                      inputId={`hazard-evidence-${hazard.id}`}
+                      file={hazardEvidences[hazard.id] ?? null}
+                      onFileChange={(file) =>
+                        setHazardEvidences((prev) => ({ ...prev, [hazard.id]: file }))
                       }
                     />
-                    {item.label}
-                  </label>
-                  <VerificationEvidenceCapture
-                    visible={checked}
-                    label={`Evidence for ${item.label}`}
-                    file={hazardEvidences[item.key] ?? null}
-                    onFileChange={(file) =>
-                      setHazardEvidences((prev) => ({ ...prev, [item.key]: file }))
-                    }
-                  />
+                  </div>
+                  {hazard.controls.length > 0 ? (
+                    <div className="grid gap-2 pl-6">
+                      {hazard.controls.map((control) => (
+                        <label key={control.key} className="flex items-start gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={start.hazardControls.includes(control.key)}
+                            onChange={(event) =>
+                              onChange({
+                                ...start,
+                                hazardControls: toggle(start.hazardControls, control.key, event.target.checked),
+                              })
+                            }
+                          />
+                          {control.label}
+                        </label>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
+            <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+              <span className="text-sm">Evidence for all hazards</span>
+              <EvidenceChooser
+                inputId="location-section-evidence"
+                file={hazardSectionEvidence}
+                onFileChange={setHazardSectionEvidence}
+              />
+            </div>
           </div>
         )
       ) : null}
@@ -220,8 +264,8 @@ export function StartExecutionSteps({
               const checked = start.ppeIds.includes(item.ppeCatalogueId);
               const ppeName = ppeNames.get(item.ppeCatalogueId) ?? "PPE";
               return (
-                <div key={item.ppeCatalogueId} className="grid gap-1">
-                  <label className="flex items-start gap-2 text-sm">
+                <div key={item.ppeCatalogueId} className="flex items-start justify-between gap-3">
+                  <label className="flex min-w-0 items-start gap-2 text-sm">
                     <input
                       type="checkbox"
                       checked={checked}
@@ -229,12 +273,13 @@ export function StartExecutionSteps({
                         onChange({ ...start, ppeIds: toggle(start.ppeIds, item.ppeCatalogueId, event.target.checked) })
                       }
                     />
-                    {ppeName}
-                    {item.quantity && item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                    <span>
+                      {ppeName}
+                      {item.quantity && item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                    </span>
                   </label>
-                  <VerificationEvidenceCapture
-                    visible={checked}
-                    label={`Readiness evidence for ${ppeName}`}
+                  <EvidenceChooser
+                    inputId={`ppe-evidence-${item.ppeCatalogueId}`}
                     file={ppeEvidences[item.ppeCatalogueId] ?? null}
                     onFileChange={(file) =>
                       setPpeEvidences((prev) => ({ ...prev, [item.ppeCatalogueId]: file }))
@@ -243,6 +288,14 @@ export function StartExecutionSteps({
                 </div>
               );
             })}
+            <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+              <span className="text-sm">Evidence for all PPE</span>
+              <EvidenceChooser
+                inputId="ppe-section-evidence"
+                file={ppeSectionEvidence}
+                onFileChange={setPpeSectionEvidence}
+              />
+            </div>
           </div>
         )
       ) : null}
@@ -271,15 +324,10 @@ export function StartExecutionSteps({
                   ? "Every isolation is proved. Work can start."
                   : "Work starts when every isolation is Isolated."}
               </p>
-              {lototoDone ? (
-                <VerificationEvidenceCapture
-                  visible={true}
-                  label="LOTOTO verification evidence"
-                  hint="Optional — offer photo if certificate has none linked"
-                  file={lototoEvidence}
-                  onFileChange={setLototoEvidence}
-                />
-              ) : null}
+              <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+                <span className="text-sm">LOTOTO verification evidence</span>
+                <EvidenceChooser inputId="lototo-evidence" file={lototoEvidence} onFileChange={setLototoEvidence} />
+              </div>
             </div>
           ) : (
           <div className="grid gap-2">
@@ -287,14 +335,10 @@ export function StartExecutionSteps({
               permitId={permitId}
               onBoardChange={(board) => onChange({ ...start, lototoVerified: board.isolated })}
             />
-            {start.lototoVerified ? (
-              <VerificationEvidenceCapture
-                visible={true}
-                label="LOTOTO verification evidence"
-                file={lototoEvidence}
-                onFileChange={setLototoEvidence}
-              />
-            ) : null}
+            <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+              <span className="text-sm">LOTOTO verification evidence</span>
+              <EvidenceChooser inputId="lototo-board-evidence" file={lototoEvidence} onFileChange={setLototoEvidence} />
+            </div>
           </div>
           )
         ) : (
@@ -315,16 +359,21 @@ export function StartExecutionSteps({
                   row.minimum != null && row.maximum != null
                     ? `${row.minimum}–${row.maximum}${row.unit ? ` ${row.unit}` : ""}`
                     : "";
+                const name = `${row.parameter || "Gas test"}${row.unit ? ` (${row.unit})` : ""}${range ? `, ${range}` : ""}`;
                 return (
-                  <label key={key} className="grid gap-1 text-sm">
-                    <span>
-                      {row.parameter || "Gas test"}
-                      {row.unit ? ` (${row.unit})` : ""}
-                      {range ? `, ${range}` : ""}
-                    </span>
+                  <div key={key} className="grid gap-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="min-w-0 text-sm">{name}</span>
+                      <EvidenceChooser
+                        inputId={`gas-evidence-${key}`}
+                        file={gasEvidences[key] ?? null}
+                        onFileChange={(file) => setGasEvidences((prev) => ({ ...prev, [key]: file }))}
+                      />
+                    </div>
                     <input
                       type="number"
                       step="any"
+                      aria-label={name}
                       value={reading?.value ?? ""}
                       onChange={(event) => {
                         const value = event.target.value === "" ? Number.NaN : Number(event.target.value);
@@ -338,16 +387,9 @@ export function StartExecutionSteps({
                       }}
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     />
-                  </label>
+                  </div>
                 );
               })}
-              <VerificationEvidenceCapture
-                visible={gasEntered && !gasUnfavourable}
-                label="Gas test meter photo"
-                hint="Optional — photo of gas detector screen or calibration reading"
-                file={gasMeterPhoto}
-                onFileChange={setGasMeterPhoto}
-              />
               {gasUnfavourable ? (
                 <div role="status" className="grid gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-3 text-sm">
                   <p>Conditions are not favourable. Work cannot start until the readings are inside the range.</p>
@@ -407,9 +449,11 @@ export function StartExecutionSteps({
               void onBeginWork({
                 toolbox: toolboxEvidence,
                 hazards: hazardEvidences,
+                hazardSection: hazardSectionEvidence,
                 ppes: ppeEvidences,
+                ppeSection: ppeSectionEvidence,
                 lototo: lototoEvidence,
-                gasMeter: gasMeterPhoto,
+                gasTests: gasEvidences,
               })
             }
             disabled={isSubmitting || !canAdvance}

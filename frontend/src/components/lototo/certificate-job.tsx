@@ -210,12 +210,18 @@ function RestoreForm({
   const [evidence, setEvidence] = useState<File | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [comment, setComment] = useState("");
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
   return (
     <form
       className="grid gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (simple && !confirmed) return;
+        if (requireEvidence && !evidence) {
+          setEvidenceError("An evidence photo is required.");
+          return;
+        }
+        setEvidenceError(null);
         onRestore({
           evidence,
           confirmed: simple ? confirmed : undefined,
@@ -233,6 +239,7 @@ function RestoreForm({
         </>
       ) : null}
       <EvidenceField required={requireEvidence} file={evidence} onChange={setEvidence} />
+      {evidenceError ? <p role="alert" className="text-sm text-destructive">{evidenceError}</p> : null}
       <div>
         <Button type="submit" disabled={busy || (simple && !confirmed)}>
           {busy ? "Saving…" : "Restore this point"}
@@ -257,6 +264,7 @@ function ApplyForm({
   const [lockNumber, setLockNumber] = useState("");
   const [tagNumber, setTagNumber] = useState("");
   const [evidence, setEvidence] = useState<File | null>(null);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
   const tagOnly = point.method === "tag_only";
 
   return (
@@ -264,6 +272,11 @@ function ApplyForm({
       className="grid gap-3"
       onSubmit={(event) => {
         event.preventDefault();
+        if (requireEvidence && !evidence) {
+          setEvidenceError("An evidence photo is required.");
+          return;
+        }
+        setEvidenceError(null);
         onApply({
           positionConfirmed: positionConfirmed.trim(),
           lockNumber: lockNumber.trim(),
@@ -289,6 +302,7 @@ function ApplyForm({
         <input className={FIELD} value={tagNumber} onChange={(event) => setTagNumber(event.target.value)} required />
       </label>
       <EvidenceField required={requireEvidence} file={evidence} onChange={setEvidence} />
+      {evidenceError ? <p role="alert" className="text-sm text-destructive">{evidenceError}</p> : null}
       <div>
         <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Apply this point"}</Button>
       </div>
