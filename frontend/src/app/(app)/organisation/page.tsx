@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { HubPage, type HubGroup, type HubLink } from "@/components/layout/hub-page";
 import { TenantName } from "@/components/organisation/tenant-name";
-import { SetupProgressCard } from "@/components/organisation/setup-progress-card";
+import { SetupProgressCard, SetupProgressProvider } from "@/components/organisation/setup-progress-card";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
 import { hasAnyRole } from "@/lib/auth/rbac";
 import { APP_SETTINGS_ROLES } from "@/lib/auth/roles";
@@ -93,13 +93,15 @@ export default function OrganisationDashboardPage() {
   ].filter((group) => group.links.length > 0);
 
   return (
-    <HubPage
-      title="Organisation"
-      intro={<TenantName className="font-medium" />}
-      groups={groups}
-      footer={<SetupProgressCard when="complete" />}
-    >
-      <SetupProgressCard when="incomplete" />
-    </HubPage>
+    <SetupProgressProvider>
+      <HubPage
+        title="Organisation"
+        intro={<TenantName className="font-medium" />}
+        groups={groups}
+        footer={<SetupProgressCard when="complete" />}
+      >
+        <SetupProgressCard when="incomplete" />
+      </HubPage>
+    </SetupProgressProvider>
   );
 }

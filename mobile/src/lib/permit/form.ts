@@ -119,7 +119,10 @@ export function permitDetailToForm(detail: PermitDetail): PermitFormState {
             isolationTitle: item.isolationTitle ?? "",
             extraPoints: [],
             stepNa: [],
-            crew: [],
+            crew: (item.crew ?? [])
+              .map((member) => member.workforceUserId?.trim() ?? "")
+              .filter(Boolean)
+              .map((workforceUserId) => ({ workforceUserId })),
             verifiers: [],
           }))
         : [],
@@ -218,6 +221,30 @@ export function formFromPermitTemplate(template: PermitTemplate, siteId: string)
       .filter((row) => !row.userId?.trim() && row.name?.trim() && row.phone?.trim())
       .map((row) => ({ name: row.name!.trim(), phone: row.phone!.trim() })),
     safetyOfficers: template.safetyOfficerIds.filter(Boolean).map((workforceUserId) => ({ workforceUserId })),
+  };
+}
+
+/** Assigned operator first, then each procedure's existing crew, with each person once. */
+export function lototoCrewWithOperator(form: PermitFormState): PermitFormState {
+  const operatorId = form.executors.find((row) => row.isPrimary)?.workforceUserId.trim() ?? "";
+  if (!operatorId) return form;
+  return {
+    ...form,
+    lototo: form.lototo.map((item) => {
+      const seen = new Set<string>();
+      const crew: Array<{ workforceUserId: string }> = [];
+      const existing = (item.crew ?? []).map((row) => {
+        if (!row || typeof row !== "object" || !("workforceUserId" in row)) return "";
+        const id = (row as { workforceUserId?: string | null }).workforceUserId;
+        return typeof id === "string" ? id.trim() : "";
+      });
+      for (const id of [operatorId, ...existing]) {
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        crew.push({ workforceUserId: id });
+      }
+      return { ...item, crew };
+    }),
   };
 }
 

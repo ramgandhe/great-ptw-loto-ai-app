@@ -67,6 +67,7 @@ import {
   applyCreatePeopleDefaults,
   createEmptyPermitForm,
   formFromPermitTemplate,
+  lototoCrewWithOperator,
   formToSavePayload,
   editorSectionsFor,
   ERROR_FIELDS,
@@ -1209,12 +1210,14 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
         }
       }
       const roles = authProfile?.roles?.length ? authProfile.roles : userRoles;
-      const next = applyCreatePeopleDefaults(formFromPermitTemplate(template, siteId || form.siteId), {
-        userId: authProfile?.id ?? "",
-        roles,
-        safetyOfficerRequired,
-        allowReceiverAsOperator: template.allowReceiverAsOperator === true,
-      });
+      const next = lototoCrewWithOperator(
+        applyCreatePeopleDefaults(formFromPermitTemplate(template, siteId || form.siteId), {
+          userId: authProfile?.id ?? "",
+          roles,
+          safetyOfficerRequired,
+          allowReceiverAsOperator: template.allowReceiverAsOperator === true,
+        }),
+      );
       if (
         next.safetyOfficers.some((officer) => officer.workforceUserId.trim()) ||
         (safetyOfficerRequired && (authProfile?.id ?? "").trim())
@@ -2687,10 +2690,10 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               name: item.code ? `${item.name} (${item.code})` : item.name,
             }))}
             selected={ppeRows.map((p) => p.ppeCatalogueId)}
-            disabled={!siteDetailsEditable || masterDataLoading}
+            disabled={!siteEditable || masterDataLoading}
             selectionStyle="row"
             optionDisabled={(ppeCatalogueId, selected) =>
-              !canTogglePpe(siteSafetyMode, ppeCatalogueId, selected, baselinePpeIds)
+              templateLocked || !canTogglePpe(siteSafetyMode, ppeCatalogueId, selected, baselinePpeIds)
             }
             quantityFor={(ppeCatalogueId) => ppeRows.find((p) => p.ppeCatalogueId === ppeCatalogueId)?.quantity}
             onQuantityChange={(ppeCatalogueId, quantity) =>
@@ -2705,7 +2708,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               void (async () => {
                 const rows = form.ppe.filter((row) => row.ppeCatalogueId);
                 const on = rows.some((row) => row.ppeCatalogueId === ppeCatalogueId);
-                if (!canTogglePpe(siteSafetyMode, ppeCatalogueId, on, baselinePpeIds)) return;
+                if (templateLocked || !canTogglePpe(siteSafetyMode, ppeCatalogueId, on, baselinePpeIds)) return;
                 const linked = linkedPpeIds(
                   form.hazards.map((row) => row.hazardCategoryId).filter(Boolean),
                   hazards,
@@ -2839,7 +2842,6 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     people={executorOptions}
                     permitTitle={form.title}
                     disabled={!siteEditable || Boolean(item.frozenAt)}
-                    detailsLocked={templateLocked}
                     procedureLocked={
                       templateLocked ||
                       (Boolean(item.procedureId) &&

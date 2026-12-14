@@ -13,6 +13,7 @@ import {
   areaOf,
   configurationGaps,
   measureSteps,
+  setupStepsFor,
   stepStatus,
   type SetupAreaKey,
   type SetupStep,
@@ -26,6 +27,7 @@ import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuthProfile } from "@/lib/auth/auth-profile-context";
+import { useFeatureAccess } from "@/lib/organisation/feature-access-context";
 import { ORGANISATION_WRITE_ROLES } from "@/lib/auth/roles";
 import { hasAnyRole } from "@/lib/auth/rbac";
 import OrganisationProfilePage from "../profile/page";
@@ -98,8 +100,10 @@ function StatusBadge({ step, measures }: { step: SetupStep; measures: Measures }
 
 function SetupPage() {
   const params = useSearchParams();
+  const { features } = useFeatureAccess();
+  const visibleSteps = setupStepsFor(features);
   // Old links used ?step=<key>; they open that list's area, scrolled to it.
-  const legacyStep = SETUP_STEPS.find((s) => s.key === params.get("step"))?.key;
+  const legacyStep = visibleSteps.find((s) => s.key === params.get("step"))?.key;
   const areaKey = (SETUP_AREAS.find((a) => a.key === params.get("area"))?.key ?? (legacyStep ? areaOf(legacyStep) : null)) as SetupAreaKey | null;
   const [org, setOrg] = useState<Organisation | null>(null);
   const [measures, setMeasures] = useState<Measures>({});
@@ -152,9 +156,9 @@ function SetupPage() {
   }, [legacyStep, areaKey]);
 
   return areaKey ? (
-    <AreaView areaKey={areaKey} measures={measures} onChanged={(keys) => void measure(keys)} />
+    <AreaView areaKey={areaKey} measures={measures} visibleSteps={visibleSteps} onChanged={(keys) => void measure(keys)} />
   ) : (
-    <Overview org={org} measures={measures} loaded={loaded} onRetry={(keys) => void measure(keys)} />
+    <Overview org={org} measures={measures} loaded={loaded} visibleSteps={visibleSteps} onRetry={(keys) => void measure(keys)} />
   );
 }
 
@@ -162,14 +166,16 @@ function Overview({
   org,
   measures,
   loaded,
+  visibleSteps,
   onRetry,
 }: {
   org: Organisation | null;
   measures: Measures;
   loaded: boolean;
+  visibleSteps: SetupStep[];
   onRetry: (keys: SetupStepKey[]) => void;
 }) {
-  const { missing, unknown } = configurationGaps(measures);
+  const { missing, unknown } = configurationGaps(measures, visibleSteps);
   const nextArea = SETUP_AREAS.find((area) => missing.some((step) => area.steps.includes(step.key)));
   const ready = missing.length === 0 && unknown.length === 0;
   const { roles } = useAuthProfile();
@@ -256,7 +262,7 @@ function Overview({
               <div className="flex items-center gap-2 text-(--status-success)">
                 <Check className="size-4 shrink-0" aria-hidden />
                 <p>
-                  The required configuration is in place. Setup is complete and permits can be raised and approved. Optional configurations (e.g., equipment assets, contractors, competencies, gas limits) can be added anytime.
+                  The required configuration is in place. Setup is complete and permits can be raised and approved. Optional configurations (e.g., equipment assets, safety checklists, contractors, competencies, gas limits) can be added anytime.
                 </p>
               </div>
             ) : null}
@@ -266,7 +272,7 @@ function Overview({
 
       <ul className="grid gap-3 sm:grid-cols-2">
         {SETUP_AREAS.map((area) => {
-          const steps = SETUP_STEPS.filter((step) => area.steps.includes(step.key));
+          const steps = visibleSteps.filter((step) => area.steps.includes(step.key));
           const gaps = missing.filter((step) => area.steps.includes(step.key)).length;
           const done = steps.filter((step) => measures[step.key] !== undefined && stepStatus(step, measures[step.key], []) === "complete").length;
           return (
@@ -299,9 +305,19 @@ function Overview({
   );
 }
 
-function AreaView({ areaKey, measures, onChanged }: { areaKey: SetupAreaKey; measures: Measures; onChanged: (keys: SetupStepKey[]) => void }) {
+function AreaView({
+  areaKey,
+  measures,
+  visibleSteps,
+  onChanged,
+}: {
+  areaKey: SetupAreaKey;
+  measures: Measures;
+  visibleSteps: SetupStep[];
+  onChanged: (keys: SetupStepKey[]) => void;
+}) {
   const area = SETUP_AREAS.find((a) => a.key === areaKey)!;
-  const steps = SETUP_STEPS.filter((step) => area.steps.includes(step.key));
+  const steps = visibleSteps.filter((step) => area.steps.includes(step.key));
   const [defaults] = useState<Partial<Record<OrganisationEntityResource, Record<string, string>>>>({});
   const [version, setVersion] = useState(0);
   const parentContext = {

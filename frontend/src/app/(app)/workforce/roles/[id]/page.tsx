@@ -27,6 +27,19 @@ function displayName(user: TenantUser) {
   return user.name || [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username;
 }
 
+function placeList(names: string[], all: boolean, allLabel: string, emptyLabel: string) {
+  if (all) return allLabel;
+  if (names.length === 0) return emptyLabel;
+  if (names.length === 1) return names[0];
+  return (
+    <ul className="grid gap-1">
+      {names.map((name, index) => (
+        <li key={`${name}-${index}`}>{name}</li>
+      ))}
+    </ul>
+  );
+}
+
 export default function WorkforceUserViewPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -188,17 +201,11 @@ export default function WorkforceUserViewPage() {
               </div>
               <div>
                 <dt className="text-muted-foreground">Work locations</dt>
-                <dd className="mt-1">
-                  {userSeesAllWorkLocations(user.roles)
-                    ? "All areas"
-                    : workLocationNames.length > 0
-                      ? workLocationNames.join(", ")
-                      : "No areas"}
-                </dd>
+                <dd className="mt-1">{placeList(workLocationNames, userSeesAllWorkLocations(user.roles), "All areas", "No areas")}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Sites</dt>
-                <dd className="mt-1">{userSeesAllWorkLocations(user.roles) ? "All sites" : sites.join(", ") || "No sites"}</dd>
+                <dd className="mt-1">{placeList(sites, userSeesAllWorkLocations(user.roles), "All sites", "No sites")}</dd>
               </div>
             </dl>
             {manageable ? (

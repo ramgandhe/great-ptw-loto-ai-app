@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, CheckCircle2, Eye, ListChecks, X } from "lucide-react";
-import { configurationGaps, measureSteps, type SetupStepKey } from "@/lib/organisation/setup";
+import { configurationGaps, measureSteps, setupStepsFor, type SetupStepKey } from "@/lib/organisation/setup";
+import { useFeatureAccess } from "@/lib/organisation/feature-access-context";
 import { organisationsApi } from "@/lib/organisation/api";
 import { ApiError } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
@@ -15,14 +16,31 @@ import { hasAnyRole } from "@/lib/auth/rbac";
 
 /**
  * Organisation hub entry to setup: which required lists are still empty, and which could not be checked.
- * Incomplete setup stays above the hub links (`when="incomplete"`). Completed setup sits below them (`when="complete"`).
+ * Incomplete setup stays above the hub links (`when="incomplete"`).
+ * A finished setup, and a setup someone has marked complete, sit below them (`when="complete"`).
  */
+const SetupDismissContext = createContext<{
+  dismissed: boolean | null;
+  setDismissed: (value: boolean | null) => void;
+} | null>(null);
+
+/** Both hub copies of the card share dismiss, so reopening moves the prompt back to the top. */
+export function SetupProgressProvider({ children }: { children: ReactNode }) {
+  const [dismissed, setDismissed] = useState<boolean | null>(null);
+  return <SetupDismissContext.Provider value={{ dismissed, setDismissed }}>{children}</SetupDismissContext.Provider>;
+}
+
 export function SetupProgressCard({ when }: { when: "incomplete" | "complete" }) {
   const [measures, setMeasures] = useState<Partial<Record<SetupStepKey, number>> | null>(null);
   const [org, setOrg] = useState<Organisation | null>(null);
   const [dismissedLocally, setDismissedLocally] = useState<boolean | null>(null);
+  const sharedDismiss = useContext(SetupDismissContext);
+  const dismissedNow = sharedDismiss ? sharedDismiss.dismissed : dismissedLocally;
+  const setDismissedNow = sharedDismiss ? sharedDismiss.setDismissed : setDismissedLocally;
   const { roles } = useAuthProfile();
+  const { features } = useFeatureAccess();
   const canManageOrg = hasAnyRole(roles, ORGANISATION_WRITE_ROLES);
+  const steps = setupStepsFor(features);
 
   useEffect(() => {
     void measureSteps().then(setMeasures);
@@ -33,18 +51,18 @@ export function SetupProgressCard({ when }: { when: "incomplete" | "complete" })
   }, []);
 
   if (!measures || !org) return null;
-  const { missing, unknown } = configurationGaps(measures);
+  const { missing, unknown } = configurationGaps(measures, steps);
   const ready = missing.length === 0 && unknown.length === 0;
-  if (when === "incomplete" && ready) return null;
-  if (when === "complete" && !ready) return null;
-
-  // Hide only when dismissed is explicitly true (either locally or in org.setupProgress).
-  // Do not automatically hide based on ready or completed; keep the completed card visible
-  // with a Completed badge until an administrator explicitly dismisses it.
-  const isDismissed = dismissedLocally !== null ? dismissedLocally : Boolean(org.setupProgress?.dismissed);
+  const isDismissed = dismissedNow !== null ? dismissedNow : Boolean(org.setupProgress?.dismissed);
+  if (isDismissed) {
+    if (when === "incomplete") return null;
+  } else {
+    if (when === "incomplete" && ready) return null;
+    if (when === "complete" && !ready) return null;
+  }
 
   const handleDismiss = async () => {
-    setDismissedLocally(true);
+    setDismissedNow(true);
     try {
       await organisationsApi.update(org.id, {
         setupProgress: {
@@ -54,13 +72,13 @@ export function SetupProgressCard({ when }: { when: "incomplete" | "complete" })
         },
       });
     } catch (err) {
-      setDismissedLocally(false);
+      setDismissedNow(false);
       toast(err instanceof ApiError ? err.message : "Failed to dismiss setup card.", "error");
     }
   };
 
   const handleReopen = async () => {
-    setDismissedLocally(false);
+    setDismissedNow(false);
     try {
       await organisationsApi.update(org.id, {
         setupProgress: {
@@ -69,7 +87,7 @@ export function SetupProgressCard({ when }: { when: "incomplete" | "complete" })
         },
       });
     } catch (err) {
-      setDismissedLocally(true);
+      setDismissedNow(true);
       toast(err instanceof ApiError ? err.message : "Failed to show setup checklist.", "error");
     }
   };

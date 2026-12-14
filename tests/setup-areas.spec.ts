@@ -1,4 +1,4 @@
-import { SETUP_AREAS, SETUP_STEPS, areaOf, configurationGaps } from '../frontend/src/lib/organisation/setup';
+import { SETUP_AREAS, SETUP_STEPS, areaOf, configurationGaps, setupStepsFor } from '../frontend/src/lib/organisation/setup';
 
 describe('organisation setup areas (S3)', () => {
   it('puts every setup step in exactly one area', () => {
@@ -22,5 +22,15 @@ describe('organisation setup areas (S3)', () => {
   it('treats a profile without name as a gap', () => {
     const measures = Object.fromEntries(SETUP_STEPS.map((step) => [step.key, 1]));
     expect(configurationGaps({ ...measures, profile: 0 }).missing.map((step) => step.key)).toEqual(['profile']);
+  });
+
+  it('leaves an empty safety checklist list optional, and drops the step when the switch is off', () => {
+    const measures = Object.fromEntries(SETUP_STEPS.map((step) => [step.key, 1]));
+    expect(configurationGaps({ ...measures, checklists: 0 }).missing.map((step) => step.key)).toEqual([]);
+    const hidden = setupStepsFor({ orgSafetyChecklists: false });
+    expect(hidden.some((step) => step.key === 'checklists')).toBe(false);
+    const gaps = configurationGaps({ ...measures, checklists: undefined }, hidden);
+    expect(gaps.missing.map((step) => step.key)).not.toContain('checklists');
+    expect(gaps.unknown.map((step) => step.key)).not.toContain('checklists');
   });
 });

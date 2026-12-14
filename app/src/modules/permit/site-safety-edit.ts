@@ -252,7 +252,7 @@ function textList(values?: string[] | null): string[] {
   return lines(values).sort();
 }
 
-/** Stable text for the template copy. Isolation choice and isolation name are left out. */
+/** Stable text for the template copy. Isolation choice, isolation name, PPE quantity and isolation crew are left out. */
 export function templateCopySignature(copy: TemplateCopy): string {
   return JSON.stringify({
     permitTypeId: copy.permitTypeId,
@@ -274,9 +274,7 @@ export function templateCopySignature(copy: TemplateCopy): string {
         extraControls: textList(row.extraControls),
       }))
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
-    ppe: copy.ppe
-      .map((row) => ({ ppeCatalogueId: row.ppeCatalogueId, quantity: row.quantity ?? 1 }))
-      .sort((a, b) => a.ppeCatalogueId.localeCompare(b.ppeCatalogueId)),
+    ppe: copy.ppe.map((row) => row.ppeCatalogueId).sort(),
     gasTesting: copy.gasTesting
       .map((row) => ({
         gasTestingCatalogueId: row.gasTestingCatalogueId ?? null,
@@ -292,7 +290,6 @@ export function templateCopySignature(copy: TemplateCopy): string {
         procedureId: row.procedureId,
         extraPoints: row.extraPoints ?? [],
         stepNa: row.stepNa ?? [],
-        crew: (row.crew ?? []).map((member) => member.workforceUserId ?? '').filter(Boolean).sort(),
         verifiers: (row.verifiers ?? []).map((member) => member.workforceUserId ?? '').filter(Boolean).sort(),
       }))
       .sort((a, b) => a.procedureId.localeCompare(b.procedureId)),

@@ -169,6 +169,7 @@ export type PermitDetail = {
     procedureId: string;
     certificateId?: string | null;
     isolationTitle?: string | null;
+    crew?: Array<{ workforceUserId?: string | null }>;
   }>;
   gasTesting?: PermitGasTestingInput[];
   assets?: Array<{ assetId: string }>;

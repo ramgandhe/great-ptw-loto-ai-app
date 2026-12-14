@@ -156,6 +156,7 @@ export const SETUP_STEPS: SetupStep[] = [
     summary: "Checks to complete before work starts.",
     why: "Checklists attached to a permit must be ticked off before the permit can move on.",
     tips: ["One checklist per kind of work, e.g. “Hot work pre-start”.", "Mark the items that must never be skipped as mandatory."],
+    optional: true,
     href: "/organisation/checklists",
     measure: async () => (await checklistsApi.list()).filter((bundle) => bundle.checklist.status !== "archived").length,
   },
@@ -298,16 +299,25 @@ export function areaOf(step: SetupStepKey): SetupAreaKey {
   return SETUP_AREAS.find((area) => area.steps.includes(step))!.key;
 }
 
+/** Safety checklists stay in setup only while the platform switch is on. An empty list is never required. */
+export function setupStepsFor(features: { orgSafetyChecklists?: boolean } = {}): SetupStep[] {
+  if (features.orgSafetyChecklists === false) return SETUP_STEPS.filter((step) => step.key !== "checklists");
+  return SETUP_STEPS;
+}
+
 /**
  * The configuration checklist: required steps with nothing recorded, and steps that could not be
  * checked (their request failed). An empty list is not permission to work; submission and approval
  * still apply their own checks.
  */
-export function configurationGaps(measures: Partial<Record<SetupStepKey, number>>) {
-  const required = SETUP_STEPS.filter((step) => !step.optional);
+export function configurationGaps(
+  measures: Partial<Record<SetupStepKey, number>>,
+  steps: readonly SetupStep[] = SETUP_STEPS,
+) {
+  const required = steps.filter((step) => !step.optional);
   return {
     missing: required.filter((step) => measures[step.key] !== undefined && stepStatus(step, measures[step.key], []) !== "complete"),
-    unknown: SETUP_STEPS.filter((step) => measures[step.key] === undefined),
+    unknown: steps.filter((step) => measures[step.key] === undefined),
   };
 }
 

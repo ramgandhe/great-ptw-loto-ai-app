@@ -251,6 +251,25 @@ export function formFromPermitTemplate(template: PermitTemplate, siteId: string)
   };
 }
 
+/** Assigned operator first, then each procedure's existing crew, with each person once. */
+export function lototoCrewWithOperator(form: PermitFormState): PermitFormState {
+  const operatorId = form.executors.find((row) => row.isPrimary)?.workforceUserId.trim() ?? "";
+  if (!operatorId) return form;
+  return {
+    ...form,
+    lototo: form.lototo.map((item) => {
+      const seen = new Set<string>();
+      const crew: PermitLototoInput["crew"] = [];
+      for (const id of [operatorId, ...item.crew.map((row) => row.workforceUserId.trim())]) {
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        crew.push({ workforceUserId: id });
+      }
+      return { ...item, crew };
+    }),
+  };
+}
+
 /** The signed-in person fills an empty operator, or takes the job when the template allows it, and fills a mandatory safety officer. */
 export function applyCreatePeopleDefaults(
   form: PermitFormState,

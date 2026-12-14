@@ -11,6 +11,7 @@ import {
   applyCreatePeopleDefaults,
   createEmptyPermitForm,
   formFromPermitTemplate,
+  lototoCrewWithOperator,
   formToSavePayload,
   PERMIT_WIZARD_STEPS,
   permitDetailToForm,
@@ -769,12 +770,14 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
         }
       }
       const roles = formOptions?.userRoles?.length ? formOptions.userRoles : userRoles;
-      const next = applyCreatePeopleDefaults(formFromPermitTemplate(template, siteId || form.siteId), {
-        userId: formOptions?.userId ?? "",
-        roles,
-        safetyOfficerRequired,
-        allowReceiverAsOperator: template.allowReceiverAsOperator === true,
-      });
+      const next = lototoCrewWithOperator(
+        applyCreatePeopleDefaults(formFromPermitTemplate(template, siteId || form.siteId), {
+          userId: formOptions?.userId ?? "",
+          roles,
+          safetyOfficerRequired,
+          allowReceiverAsOperator: template.allowReceiverAsOperator === true,
+        }),
+      );
       if (
         next.safetyOfficers.some((officer) => officer.workforceUserId.trim()) ||
         (safetyOfficerRequired && (formOptions?.userId ?? "").trim())

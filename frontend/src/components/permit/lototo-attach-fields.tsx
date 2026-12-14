@@ -60,8 +60,6 @@ export function LototoAttachFields({
   disabled,
   /** Locks the procedure pick and remove. The existing isolation choice stays editable unless disabled. */
   procedureLocked = false,
-  /** Locks isolation crew, extra points and step notes. Isolation choice and name stay editable. */
-  detailsLocked = false,
   /** Procedure ids already on other LOTOTO rows; excluded from the picker (current row kept). */
   takenProcedureIds = [],
   onChange,
@@ -76,7 +74,6 @@ export function LototoAttachFields({
   hideIsolationSetup?: boolean;
   disabled: boolean;
   procedureLocked?: boolean;
-  detailsLocked?: boolean;
   takenProcedureIds?: string[];
   onChange: (next: PermitLototoInput) => void;
   onRemove: () => void;
@@ -246,7 +243,7 @@ export function LototoAttachFields({
             type="button"
             variant="outline"
             size="sm"
-            disabled={disabled || detailsLocked}
+            disabled={disabled}
             onClick={() => onChange({ ...item, crew: [...item.crew, { workforceUserId: "" }] })}
           >
             Add crew
@@ -258,7 +255,7 @@ export function LototoAttachFields({
               <PersonSelect
                 id={`crew-${index}-${crewIndex}`}
                 value={row.workforceUserId}
-                disabled={disabled || detailsLocked}
+                disabled={disabled}
                 options={people}
                 placeholder="Select crew"
                 onChange={(workforceUserId) => {
@@ -272,7 +269,7 @@ export function LototoAttachFields({
               type="button"
               variant="ghost"
               size="icon"
-              disabled={disabled || detailsLocked}
+              disabled={disabled}
               aria-label="Remove crew member"
               onClick={() => onChange({ ...item, crew: item.crew.filter((_, i) => i !== crewIndex) })}
               className="shrink-0 text-muted-foreground hover:text-destructive"

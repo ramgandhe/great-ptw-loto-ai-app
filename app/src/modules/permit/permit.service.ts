@@ -1522,7 +1522,7 @@ export class PermitService {
     return { templateId: template.id, officerIds: officers.map((row) => row.userId) };
   }
 
-  /** With restriction on, the copied template fields cannot change. Isolation choice and name can. */
+  /** With restriction on, the copied template fields cannot change. Isolation choice, isolation name, PPE quantity and isolation crew can. */
   private async assertTemplateLockedFields(
     db: Pick<Database, 'select'>,
     user: AuthenticatedUser,

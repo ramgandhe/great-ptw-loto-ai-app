@@ -81,13 +81,13 @@ export function ChipPicker({
               <div
                 key={option.id}
                 className={cn(
-                  "relative flex min-h-11 items-center gap-3 border-b border-border px-2 py-2 text-sm transition-colors has-disabled:cursor-not-allowed has-disabled:opacity-60",
+                  "relative flex min-h-11 items-center gap-3 border-b border-border px-2 py-2 text-sm transition-colors",
                   rowStyle && "rounded-md border border-transparent px-3",
                   rowStyle && on && "border-primary/30 bg-primary/5 font-medium",
                   !rowStyle && on && "bg-primary/5 font-medium",
                 )}
               >
-                <label htmlFor={checkboxId} className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-3">
+                <label htmlFor={checkboxId} className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-3 has-disabled:cursor-not-allowed has-disabled:opacity-60">
                   <input
                     id={checkboxId}
                     type="checkbox"

@@ -135,6 +135,26 @@ describe('template copy lock', () => {
     expect(() => assertTemplateCopyUnchanged(copy, { ...copy, permitTypeId: 'type-2' })).toThrow(/template/);
   });
 
+  it('allows a PPE quantity change and an isolation crew change', () => {
+    expect(() =>
+      assertTemplateCopyUnchanged(copy, {
+        ...copy,
+        ppe: [{ ppeCatalogueId: 'p1', quantity: 4 }],
+        lototo: [{ procedureId: 'proc1', crew: [{ workforceUserId: 'u2' }, { workforceUserId: 'u3' }] }],
+      }),
+    ).not.toThrow();
+  });
+
+  it('rejects a PPE line change and an extra isolation point', () => {
+    expect(() => assertTemplateCopyUnchanged(copy, { ...copy, ppe: [] })).toThrow(/template/);
+    expect(() =>
+      assertTemplateCopyUnchanged(copy, {
+        ...copy,
+        lototo: [{ procedureId: 'proc1', extraPoints: [{ pointCode: 'EP-1' }], crew: [] }],
+      }),
+    ).toThrow(/template/);
+  });
+
   it('keeps template safety officers and allows an added one to be dropped', () => {
     expect(() => assertTemplateSafetyOfficersKept(['so-1'], ['so-1', 'so-2'])).not.toThrow();
     expect(() => assertTemplateSafetyOfficersKept(['so-1'], ['so-2'])).toThrow(/template/);
