@@ -120,6 +120,12 @@ describe('PermitValidationService', () => {
     expect(() => service.validateForSubmit(baseRecord())).not.toThrow();
   });
 
+  it('accepts a permit with no PPE', () => {
+    const record = baseRecord();
+    record.ppe = [];
+    expect(() => service.validateForSubmit(record)).not.toThrow();
+  });
+
   it('rejects submission without a site', () => {
     const record = baseRecord();
     record.permit.siteId = null;

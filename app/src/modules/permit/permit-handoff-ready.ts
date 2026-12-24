@@ -49,7 +49,7 @@ export function collectHandoffLeavingErrors(
   to: DraftHolder,
   people: DraftPeople,
 ): string[] {
-  const { permit, executors, hazards, ppe, lototo, gasTesting } = detail;
+  const { permit, executors, hazards, lototo, gasTesting } = detail;
   const leaving = handoffLeavingStages(from, to, people);
   const errors: string[] = [];
 
@@ -68,7 +68,6 @@ export function collectHandoffLeavingErrors(
       errors.push('work location is required');
     }
     if (hazards.length === 0) errors.push('at least one hazard is required');
-    if (ppe.length === 0) errors.push('at least one PPE item is required');
     if (permit.lototoRequired) {
       if (lototo.length === 0) {
         errors.push('at least one LOTOTO procedure is required');

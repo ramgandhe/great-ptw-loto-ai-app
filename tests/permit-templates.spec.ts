@@ -36,7 +36,7 @@ describe('Permit template setup', () => {
     await pool.end();
   });
 
-  it('requires a work location to save, and publishes only when the required set is filled', async () => {
+  it('requires a work location to save, and publishes with a permit type and a hazard', async () => {
     if (!canConnect) return;
     const tenantId = randomUUID();
     const user: AuthenticatedUser = { id: randomUUID(), username: 'owner', tenantId, roles: ['tenant-owner'] };
@@ -66,6 +66,10 @@ describe('Permit template setup', () => {
       await expect(service.publish(draft.id, user)).rejects.toBeInstanceOf(BadRequestException);
       await expect(service.update(draft.id, { workLocationId: null }, user)).rejects.toBeInstanceOf(BadRequestException);
 
+      const typed = await service.update(draft.id, { permitTypeId: permitType.id }, user);
+      expect(typed.permitTypeId).toBe(permitType.id);
+      await expect(service.publish(draft.id, user)).rejects.toBeInstanceOf(BadRequestException);
+
       const filled = await service.update(
         draft.id,
         {
@@ -89,6 +93,12 @@ describe('Permit template setup', () => {
       ]);
       expect(filled.status).toBe('draft');
       expect(filled.code).toBe('PUMP-HOT-WORK');
+
+      const bare = await service.update(draft.id, { ppe: [], lototo: [], gasTests: [] }, user);
+      expect(bare.hazards).toEqual([expect.objectContaining({ hazardId: hazard.id })]);
+      expect(bare.ppe).toEqual([]);
+      expect(bare.lototo).toEqual([]);
+      expect(bare.gasTests).toEqual([]);
 
       const published = await service.publish(draft.id, user);
       expect(published.status).toBe('published');

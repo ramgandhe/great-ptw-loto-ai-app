@@ -22,7 +22,7 @@ export function PageHeader({
 }: {
   title: React.ReactNode;
   description?: React.ReactNode;
-  back?: { href: string; label: string };
+  back?: { href: string; label: string; onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void };
   actions?: React.ReactNode;
   /** Filters and view controls: they stick with the title. */
   children?: React.ReactNode;
@@ -101,7 +101,7 @@ export function AnalyticsBackLink({ className }: { className?: string }) {
  * "← Back to …": returns to the page the user came from inside the app (with its filters),
  * otherwise to the page's parent (`href`). Coloured so it is found at a glance.
  */
-export function BackLink({ href, label }: { href: string; label: string }) {
+export function BackLink({ href, label, onClick }: { href: string; label: string; onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void }) {
   const pathname = usePathname();
   const previous = usePreviousPage(pathname);
   const isAnalyticsBack = label === "Analytics" || href.split("?")[0] === "/analytics";
@@ -123,6 +123,7 @@ export function BackLink({ href, label }: { href: string; label: string }) {
   return (
     <Link
       href={target}
+      onClick={onClick}
       className="group mb-1.5 inline-flex items-center gap-1.5 rounded-full py-0.5 pr-2 text-sm font-semibold text-[color-mix(in_oklab,var(--accent-primary)_85%,var(--foreground))] outline-none transition-colors hover:text-(--accent-primary) focus-visible:ring-3 focus-visible:ring-ring/50 print:hidden"
     >
       <span className="grid size-5 place-items-center rounded-full bg-[color-mix(in_oklab,var(--accent-primary)_14%,transparent)] transition-transform duration-150 group-hover:-translate-x-0.5">

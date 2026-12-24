@@ -108,7 +108,7 @@ import {
 } from "@/lib/workforce/api";
 import type { WorkforceRecord } from "@/lib/workforce/types";
 import { ensureEndAfterStart } from "@/lib/datetime";
-import { Check, ChevronLeft, ChevronRight, CircleAlert, Copy, Pencil, PenLine, Plus, Search, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, Pencil, PenLine, Search, X } from "lucide-react";
 import { formatRelative } from "@/lib/format";
 import { useWorkQueue } from "@/lib/work-queue-context";
 import { cn } from "@/lib/utils";
@@ -452,6 +452,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const [assetQuery, setAssetQuery] = useState("");
   const [siteSafetyStep, setSiteSafetyStep] = useState<SiteSafetyStep>("hazards");
   const [hazards, setHazards] = useState<HazardRecord[]>([]);
+  const [openHazardKeys, setOpenHazardKeys] = useState<string[]>([]);
   const [ppeItems, setPpeItems] = useState<MasterDataRecord[]>([]);
   const [machineryLototo, setMachineryLototo] = useState<LototoProcedureListItem[]>([]);
   const [extraGas, setExtraGas] = useState({ parameter: "", unit: "", minimum: "", maximum: "" });
@@ -1631,6 +1632,9 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
   const hasActionableHoldNotice = Boolean(
     returnReason.trim() || handoffNotice || (gasNotice && gasNotice.length > 0),
   );
+  function toggleHazardDetails(key: string) {
+    setOpenHazardKeys((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]));
+  }
   const hazardRows = form.hazards.filter((h) => h.hazardCategoryId);
   const customHazardCount = form.hazards.filter((row) => !row.hazardCategoryId && row.customName?.trim()).length;
   const permitSafetyControls = hazardRows.flatMap((hazard) => {
@@ -2487,132 +2491,191 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             const hazardDetailsLocked =
               !siteDetailsEditable ||
               isConfiguredHazardLocked(siteSafetyMode, hazard.hazardCategoryId, baselineHazardIds);
+            const detailsOpen = openHazardKeys.includes(hazard.hazardCategoryId);
             return (
               <div key={hazard.hazardCategoryId} className="grid gap-3 rounded-xl border border-border p-4">
-                <div>
-                  <p className="text-sm font-medium">
-                    {name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {catalogue?.category || "Uncategorised"}
-                    {catalogue?.severity ? ` · ${catalogue.severity}` : ""}
-                  </p>
-                  {catalogue?.description ? <p className="mt-1 whitespace-pre-wrap text-sm">{catalogue.description}</p> : null}
-                  {originLabel(hazardPlan.origin.get(hazard.hazardCategoryId)) ? (
-                    <p className="mt-1 text-xs text-muted-foreground">{originLabel(hazardPlan.origin.get(hazard.hazardCategoryId))}</p>
-                  ) : null}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">
+                      {name}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {catalogue?.category || "Uncategorised"}
+                      {catalogue?.severity ? ` · ${catalogue.severity}` : ""}
+                    </p>
+                    {catalogue?.description ? <p className="mt-1 whitespace-pre-wrap text-sm">{catalogue.description}</p> : null}
+                    {originLabel(hazardPlan.origin.get(hazard.hazardCategoryId)) ? (
+                      <p className="mt-1 text-xs text-muted-foreground">{originLabel(hazardPlan.origin.get(hazard.hazardCategoryId))}</p>
+                    ) : null}
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" aria-expanded={detailsOpen} onClick={() => toggleHazardDetails(hazard.hazardCategoryId)}>
+                    <ChevronDown className={`size-4 transition-transform ${detailsOpen ? "rotate-180" : ""}`} aria-hidden />
+                    {detailsOpen ? "Hide" : "View"}
+                  </Button>
                 </div>
-                <ConfiguredList
-                  title="Risks"
-                  empty="No risks configured for this hazard."
-                  items={catalogue?.risks ?? []}
-                  omitted={hazard.omittedRisks ?? []}
-                  extras={hazard.extraRisks ?? []}
-                  disabled={hazardDetailsLocked}
-                  onOmit={(omittedRisks) =>
-                    edit((current) => ({
-                      ...current,
-                      hazards: current.hazards.map((h) =>
-                        h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, omittedRisks } : h,
-                      ),
-                    }))
-                  }
-                  onExtrasChange={(extraRisks) =>
-                    edit((current) => ({
-                      ...current,
-                      hazards: current.hazards.map((h) =>
-                        h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, extraRisks } : h,
-                      ),
-                    }))
-                  }
-                />
-                <ConfiguredList
-                  title="Consequences"
-                  empty="No consequences configured for this hazard."
-                  items={catalogue?.consequences ?? []}
-                  omitted={hazard.omittedConsequences ?? []}
-                  extras={hazard.extraConsequences ?? []}
-                  disabled={hazardDetailsLocked}
-                  onOmit={(omittedConsequences) =>
-                    edit((current) => ({
-                      ...current,
-                      hazards: current.hazards.map((h) =>
-                        h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, omittedConsequences } : h,
-                      ),
-                    }))
-                  }
-                  onExtrasChange={(extraConsequences) =>
-                    edit((current) => ({
-                      ...current,
-                      hazards: current.hazards.map((h) =>
-                        h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, extraConsequences } : h,
-                      ),
-                    }))
-                  }
-                />
-                <ConfiguredList
-                  title="Safety / controls"
-                  empty="No controls configured for this hazard."
-                  items={catalogue?.controls ?? []}
-                  omitted={hazard.omittedControls ?? []}
-                  extras={hazard.extraControls ?? []}
-                  disabled={hazardDetailsLocked}
-                  onOmit={(omittedControls) =>
-                    edit((current) => ({
-                      ...current,
-                      hazards: current.hazards.map((h) =>
-                        h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, omittedControls } : h,
-                      ),
-                    }))
-                  }
-                  onExtrasChange={(extraControls) =>
-                    edit((current) => ({
-                      ...current,
-                      hazards: current.hazards.map((h) =>
-                        h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, extraControls } : h,
-                      ),
-                    }))
-                  }
-                />
+                {detailsOpen ? (
+                  <>
+                    <ConfiguredList
+                      title="Risks"
+                      empty="No risks configured for this hazard."
+                      items={catalogue?.risks ?? []}
+                      omitted={hazard.omittedRisks ?? []}
+                      extras={hazard.extraRisks ?? []}
+                      disabled={hazardDetailsLocked}
+                      onOmit={(omittedRisks) =>
+                        edit((current) => ({
+                          ...current,
+                          hazards: current.hazards.map((h) =>
+                            h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, omittedRisks } : h,
+                          ),
+                        }))
+                      }
+                      onExtrasChange={(extraRisks) =>
+                        edit((current) => ({
+                          ...current,
+                          hazards: current.hazards.map((h) =>
+                            h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, extraRisks } : h,
+                          ),
+                        }))
+                      }
+                    />
+                    <ConfiguredList
+                      title="Consequences"
+                      empty="No consequences configured for this hazard."
+                      items={catalogue?.consequences ?? []}
+                      omitted={hazard.omittedConsequences ?? []}
+                      extras={hazard.extraConsequences ?? []}
+                      disabled={hazardDetailsLocked}
+                      onOmit={(omittedConsequences) =>
+                        edit((current) => ({
+                          ...current,
+                          hazards: current.hazards.map((h) =>
+                            h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, omittedConsequences } : h,
+                          ),
+                        }))
+                      }
+                      onExtrasChange={(extraConsequences) =>
+                        edit((current) => ({
+                          ...current,
+                          hazards: current.hazards.map((h) =>
+                            h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, extraConsequences } : h,
+                          ),
+                        }))
+                      }
+                    />
+                    <ConfiguredList
+                      title="Safety / controls"
+                      empty="No controls configured for this hazard."
+                      items={catalogue?.controls ?? []}
+                      omitted={hazard.omittedControls ?? []}
+                      extras={hazard.extraControls ?? []}
+                      disabled={hazardDetailsLocked}
+                      onOmit={(omittedControls) =>
+                        edit((current) => ({
+                          ...current,
+                          hazards: current.hazards.map((h) =>
+                            h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, omittedControls } : h,
+                          ),
+                        }))
+                      }
+                      onExtrasChange={(extraControls) =>
+                        edit((current) => ({
+                          ...current,
+                          hazards: current.hazards.map((h) =>
+                            h.hazardCategoryId === hazard.hazardCategoryId ? { ...h, extraControls } : h,
+                          ),
+                        }))
+                      }
+                    />
+                  </>
+                ) : null}
               </div>
             );
           })}
-          {form.hazards.filter((hazard) => hazard.customName?.trim()).map((hazard) => (
-            <div key={hazard.customKey} className="grid gap-3 rounded-xl border border-border p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-medium">{hazard.customName}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Added for this permit
-                    {hazard.catalogueRequest === "pending" ? " · Sent for the organisation hazard list" : ""}
-                    {hazard.catalogueRequest === "approved" ? " · On the organisation hazard list" : ""}
-                    {hazard.catalogueRequest === "rejected" ? " · Stays on this permit only" : ""}
-                  </p>
+          {form.hazards.filter((hazard) => hazard.customName?.trim()).map((hazard) => {
+            const detailsOpen = openHazardKeys.includes(hazard.customKey ?? "");
+            return (
+              <div key={hazard.customKey} className="grid gap-3 rounded-xl border border-border p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">{hazard.customName}</p>
+                    <p className="text-xs text-muted-foreground">Uncategorised</p>
+                    {hazard.customDescription?.trim() ? <p className="mt-1 whitespace-pre-wrap text-sm">{hazard.customDescription}</p> : null}
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Added for this permit
+                      {hazard.catalogueRequest === "pending" ? " · Sent for the organisation hazard list" : ""}
+                      {hazard.catalogueRequest === "approved" ? " · On the organisation hazard list" : ""}
+                      {hazard.catalogueRequest === "rejected" ? " · Stays on this permit only" : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="ghost" size="sm" aria-expanded={detailsOpen} onClick={() => toggleHazardDetails(hazard.customKey ?? "")}>
+                      <ChevronDown className={`size-4 transition-transform ${detailsOpen ? "rotate-180" : ""}`} aria-hidden />
+                      {detailsOpen ? "Hide" : "View"}
+                    </Button>
+                    {siteDetailsEditable && canAddCustomHazard(siteSafetyMode) ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          edit((current) => ({
+                            ...current,
+                            hazards: current.hazards.filter((row) => row.customKey !== hazard.customKey),
+                          }))
+                        }
+                      >
+                        Remove
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
-                {siteDetailsEditable && canAddCustomHazard(siteSafetyMode) ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      edit((current) => ({
-                        ...current,
-                        hazards: current.hazards.filter((row) => row.customKey !== hazard.customKey),
-                      }))
-                    }
-                  >
-                    Remove
-                  </Button>
+                {detailsOpen ? (
+                  <>
+                    <ConfiguredList
+                      title="Risks"
+                      empty="No risks configured for this hazard."
+                      items={[]}
+                      extras={hazard.extraRisks}
+                      disabled={!siteDetailsEditable}
+                      onExtrasChange={(extraRisks) =>
+                        edit((current) => ({
+                          ...current,
+                          hazards: current.hazards.map((row) => (row.customKey === hazard.customKey ? { ...row, extraRisks } : row)),
+                        }))
+                      }
+                    />
+                    <ConfiguredList
+                      title="Consequences"
+                      empty="No consequences configured for this hazard."
+                      items={[]}
+                      extras={hazard.extraConsequences}
+                      disabled={!siteDetailsEditable}
+                      onExtrasChange={(extraConsequences) =>
+                        edit((current) => ({
+                          ...current,
+                          hazards: current.hazards.map((row) => (row.customKey === hazard.customKey ? { ...row, extraConsequences } : row)),
+                        }))
+                      }
+                    />
+                    <ConfiguredList
+                      title="Safety / controls"
+                      empty="No controls configured for this hazard."
+                      items={[]}
+                      extras={hazard.extraControls}
+                      disabled={!siteDetailsEditable}
+                      onExtrasChange={(extraControls) =>
+                        edit((current) => ({
+                          ...current,
+                          hazards: current.hazards.map((row) => (row.customKey === hazard.customKey ? { ...row, extraControls } : row)),
+                        }))
+                      }
+                    />
+                  </>
                 ) : null}
               </div>
-              {hazard.customDescription?.trim() ? <p className="text-sm text-muted-foreground">{hazard.customDescription}</p> : null}
-              <p className="text-sm"><span className="font-medium">Risks. </span>{hazard.extraRisks.filter(Boolean).join(", ")}</p>
-              {hazard.extraConsequences.some((line) => line.trim()) ? (
-                <p className="text-sm"><span className="font-medium">Consequences. </span>{hazard.extraConsequences.filter(Boolean).join(", ")}</p>
-              ) : null}
-              <p className="text-sm"><span className="font-medium">Controls. </span>{hazard.extraControls.filter(Boolean).join(", ")}</p>
-            </div>
-          ))}
+            );
+          })}
           {siteDetailsEditable && canAddCustomHazard(siteSafetyMode) ? (
             customHazardOpen ? (
               <div className="grid gap-3 rounded-xl border border-border p-4">
@@ -2913,7 +2976,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     })
                   }
                 >
-                  Add LOTOTO procedure
+                  Apply LOTOTO procedure Isolation
                 </Button>
               </div>
             )}

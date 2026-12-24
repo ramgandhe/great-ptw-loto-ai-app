@@ -12,6 +12,7 @@ export type HazardRecord = MasterDataRecord & {
   category?: string | null;
   description?: string | null;
   severity?: string;
+  risks?: string[];
   consequences?: string[];
   controls?: string[];
   permitTypeCodes?: string[];

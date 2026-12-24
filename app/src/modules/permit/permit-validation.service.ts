@@ -40,7 +40,7 @@ export class PermitValidationService {
     safetyOfficerRequired = false,
   ): void {
     const errors: string[] = [...formErrors];
-    const { permit, hazards, ppe, lototo, gasTesting, executors } = record;
+    const { permit, hazards, lototo, gasTesting, executors } = record;
 
     if (!permit.permitTypeId) {
       errors.push('permitTypeId is required');
@@ -79,10 +79,6 @@ export class PermitValidationService {
 
     if (hazards.length === 0) {
       errors.push('at least one hazard is required');
-    }
-
-    if (ppe.length === 0) {
-      errors.push('at least one PPE item is required');
     }
 
     if (permit.lototoRequired) {

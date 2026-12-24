@@ -185,42 +185,68 @@ export default function PermitTemplateViewPage() {
             <div>
               <dt className="text-muted-foreground">Hazards</dt>
               <dd className="mt-1">
-                {template.hazards.length === 0
-                  ? "None"
-                  : template.hazards
-                      .map((row) => row.customName || hazards.find((hazard) => hazard.id === row.hazardId)?.name || "Saved hazard")
-                      .join(", ")}
+                {template.hazards.length === 0 ? (
+                  "None"
+                ) : (
+                  <ul className="grid gap-1">
+                    {template.hazards.map((row) => (
+                      <li key={row.hazardId ?? row.customKey ?? row.customName}>
+                        {row.customName || hazards.find((hazard) => hazard.id === row.hazardId)?.name || "Saved hazard"}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </dd>
             </div>
             <div>
               <dt className="text-muted-foreground">PPE</dt>
               <dd className="mt-1">
-                {template.ppe.length === 0
-                  ? "None"
-                  : template.ppe.map((row) => `${ppe.find((item) => item.id === row.ppeId)?.name ?? "Saved PPE"} × ${row.quantity}`).join(", ")}
+                {template.ppe.length === 0 ? (
+                  "None"
+                ) : (
+                  <ul className="grid gap-1">
+                    {template.ppe.map((row) => (
+                      <li key={row.ppeId}>
+                        {`${ppe.find((item) => item.id === row.ppeId)?.name ?? "Saved PPE"} × ${row.quantity}`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </dd>
             </div>
             <div>
               <dt className="text-muted-foreground">LOTOTO</dt>
               <dd className="mt-1">
-                {template.lototo.length === 0
-                  ? "None"
-                  : template.lototo
-                      .map((row) => procedures.find((procedure) => procedure.id === row.procedureId)?.title ?? "Saved procedure")
-                      .join(", ")}
+                {template.lototo.length === 0 ? (
+                  "None"
+                ) : (
+                  <ul className="grid gap-1">
+                    {template.lototo.map((row) => (
+                      <li key={row.procedureId}>
+                        {procedures.find((procedure) => procedure.id === row.procedureId)?.title ?? "Saved procedure"}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </dd>
             </div>
             <div>
               <dt className="text-muted-foreground">Gas tests</dt>
               <dd className="mt-1">
-                {template.gasTests.length === 0
-                  ? "None"
-                  : template.gasTests
-                      .map((row) => {
-                        const label = row.parameter || gases.find((gas) => gas.id === row.catalogueId)?.name || "Saved gas test";
-                        return row.removedReason ? `${label} (not required)` : label;
-                      })
-                      .join(", ")}
+                {template.gasTests.length === 0 ? (
+                  "None"
+                ) : (
+                  <ul className="grid gap-1">
+                    {template.gasTests.map((row, index) => {
+                      const label = row.parameter || gases.find((gas) => gas.id === row.catalogueId)?.name || "Saved gas test";
+                      return (
+                        <li key={`${row.catalogueId ?? "custom"}-${index}`}>
+                          {row.removedReason ? `${label} (not required)` : label}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </dd>
             </div>
             <div>

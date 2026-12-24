@@ -15,15 +15,96 @@ import { NAME_HINT, NAME_PATTERN } from "@/lib/validation";
 
 export const PPE_CATEGORY_OTHERS = "Others";
 
-type PpeDraft = {
+export type PpeDraft = {
   code: string;
   name: string;
   category: string;
   description: string;
 };
 
-function emptyDraft(): PpeDraft {
+export function emptyPpeDraft(): PpeDraft {
   return { code: "", name: "", category: PPE_CATEGORY_OTHERS, description: "" };
+}
+
+export function PpeFields({
+  form,
+  onChange,
+  categories,
+  codeLocked,
+  onCodeLock,
+}: {
+  form: PpeDraft;
+  onChange: (update: (prev: PpeDraft) => PpeDraft) => void;
+  categories: string[];
+  codeLocked: boolean;
+  onCodeLock: () => void;
+}) {
+  const categoryOptions = [...new Set([form.category, ...categories].map((name) => name.trim()).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+  return (
+    <>
+      <label className="grid gap-1.5 text-sm">
+        <span className="font-medium">Name</span>
+        <input
+          required
+          autoFocus
+          value={form.name}
+          pattern={NAME_PATTERN}
+          title={NAME_HINT}
+          maxLength={255}
+          className={FIELD_CLASS}
+          onChange={(event) => {
+            const name = event.target.value;
+            onChange((prev) => ({
+              ...prev,
+              name,
+              ...(codeLocked ? {} : { code: locationCodeFromName(name) }),
+            }));
+          }}
+        />
+      </label>
+      <label className="grid gap-1.5 text-sm">
+        <span className="font-medium">Code</span>
+        <input
+          required
+          value={form.code}
+          maxLength={64}
+          className={`${FIELD_CLASS} font-mono`}
+          onChange={(event) => {
+            onCodeLock();
+            onChange((prev) => ({ ...prev, code: event.target.value }));
+          }}
+        />
+      </label>
+      <label className="grid gap-1.5 text-sm sm:col-span-2">
+        <span className="font-medium">Category</span>
+        <AppSelect
+          required
+          className={FIELD_CLASS}
+          value={form.category}
+          onChange={(event) => onChange((prev) => ({ ...prev, category: event.target.value }))}
+        >
+          {categoryOptions.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </AppSelect>
+      </label>
+      <label className="grid gap-1.5 text-sm sm:col-span-2">
+        <span className="font-medium">
+          Description <span className="font-normal text-muted-foreground">(optional)</span>
+        </span>
+        <textarea
+          value={form.description}
+          rows={3}
+          className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          onChange={(event) => onChange((prev) => ({ ...prev, description: event.target.value }))}
+        />
+      </label>
+    </>
+  );
 }
 
 function draftFrom(item: OrgRecord): PpeDraft {
@@ -37,7 +118,7 @@ function draftFrom(item: OrgRecord): PpeDraft {
 
 export function PpeEditor({ ppeId }: { ppeId: string | null }) {
   const router = useRouter();
-  const [form, setForm] = useState<PpeDraft>(emptyDraft);
+  const [form, setForm] = useState<PpeDraft>(emptyPpeDraft);
   const [categories, setCategories] = useState<string[]>([]);
   const [codeLocked, setCodeLocked] = useState(ppeId !== null);
   const [error, setError] = useState<string | null>(null);
@@ -95,9 +176,6 @@ export function PpeEditor({ ppeId }: { ppeId: string | null }) {
   }
 
   const backHref = ppeId ? `/organisation/ppe/${ppeId}` : "/organisation/ppe";
-  const categoryOptions = [...new Set([form.category, ...categories].map((name) => name.trim()).filter(Boolean))].sort((a, b) =>
-    a.localeCompare(b),
-  );
 
   return (
     <AdminPage>
@@ -115,65 +193,7 @@ export function PpeEditor({ ppeId }: { ppeId: string | null }) {
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : found ? (
         <form onSubmit={(event) => void save(event)} className="grid max-w-3xl gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Name</span>
-            <input
-              required
-              autoFocus
-              value={form.name}
-              pattern={NAME_PATTERN}
-              title={NAME_HINT}
-              maxLength={255}
-              className={FIELD_CLASS}
-              onChange={(event) => {
-                const name = event.target.value;
-                setForm((prev) => ({
-                  ...prev,
-                  name,
-                  ...(codeLocked ? {} : { code: locationCodeFromName(name) }),
-                }));
-              }}
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Code</span>
-            <input
-              required
-              value={form.code}
-              maxLength={64}
-              className={`${FIELD_CLASS} font-mono`}
-              onChange={(event) => {
-                setCodeLocked(true);
-                setForm((prev) => ({ ...prev, code: event.target.value }));
-              }}
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm sm:col-span-2">
-            <span className="font-medium">Category</span>
-            <AppSelect
-              required
-              className={FIELD_CLASS}
-              value={form.category}
-              onChange={(event) => setForm((prev) => ({ ...prev, category: event.target.value }))}
-            >
-              {categoryOptions.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </AppSelect>
-          </label>
-          <label className="grid gap-1.5 text-sm sm:col-span-2">
-            <span className="font-medium">
-              Description <span className="font-normal text-muted-foreground">(optional)</span>
-            </span>
-            <textarea
-              value={form.description}
-              rows={3}
-              className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))}
-            />
-          </label>
+          <PpeFields form={form} onChange={setForm} categories={categories} codeLocked={codeLocked} onCodeLock={() => setCodeLocked(true)} />
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <Button type="submit" disabled={saving}>
               {saving ? "Saving…" : ppeId ? "Save changes" : "Add PPE item"}

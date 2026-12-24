@@ -85,9 +85,6 @@ const PUBLISH_GAPS = [
   ['work location', (row: { workLocationId: string | null }) => !row.workLocationId],
   ['permit type', (row: { permitTypeId: string | null }) => !row.permitTypeId],
   ['hazard', (row: { hazards: HazardInput[] }) => row.hazards.length === 0],
-  ['LOTOTO procedure', (row: { lototo: LototoInput[] }) => row.lototo.length === 0],
-  ['PPE item', (row: { ppe: PpeInput[] }) => row.ppe.length === 0],
-  ['gas test', (row: { gasTests: GasInput[] }) => !row.gasTests.some((item) => !item.removedReason)],
 ] as const;
 
 function uniqueIds(ids: string[] | undefined): string[] {

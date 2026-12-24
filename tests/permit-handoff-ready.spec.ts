@@ -118,8 +118,8 @@ describe('permit handoff ready', () => {
         'work location is required',
         'planned start and end are required',
         'at least one hazard is required',
-        'at least one PPE item is required',
       ]),
     );
+    expect(errors).not.toContain('at least one PPE item is required');
   });
 });

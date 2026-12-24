@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { ActionBar, AppText, Banner, Button, Card, ChoiceGroup, DateTimeField, EmptyState, InfoList, PageHeader, Screen, TextField, ToggleRow } from "@/components/ui";
-import { CalendarClock, Check, ChevronRight, Paperclip, Pencil, Plus, Save, Search, Send, X } from "@/components/ui/icons";
+import { CalendarClock, Check, ChevronDown, ChevronRight, Paperclip, Pencil, Plus, Save, Search, Send, X } from "@/components/ui/icons";
 import { formatWindow } from "@/lib/format";
 import { hazardFitsPermitType } from "@/lib/master-data/hazard-fit";
 import { ApiError } from "@/lib/api";
@@ -37,7 +37,7 @@ import { gasDefaults, listGasTesting, type GasDefault, type GasTestingRecord } f
 import { getProfile } from "@/lib/auth/api";
 import { defaultIsolationTitle, isGeneratedIsolationTitle } from "@/lib/permit/isolation-title";
 import { placeLototoPlan } from "@/lib/permit/place-lototo";
-import { linkedPpeIds, placeHazardPlan, ppeForHazards } from "@/lib/permit/place-hazards";
+import { linkedPpeIds, originLabel, placeHazardPlan, ppeForHazards } from "@/lib/permit/place-hazards";
 import {
   canAddCustomHazard,
   canAddGasParameter,
@@ -230,7 +230,11 @@ function PermitAssets({
 export function PermitWizard({ mode, permitId, initialDetail, initialForm }: PermitWizardProps) {
   const { tokens } = useTheme();
   const [customHazardOpen, setCustomHazardOpen] = useState(false);
+  const [openHazardKeys, setOpenHazardKeys] = useState<string[]>([]);
   const [customHazardDraft, setCustomHazardDraft] = useState({ name: "", description: "", risks: "", consequences: "", controls: "" });
+  function toggleHazardDetails(key: string) {
+    setOpenHazardKeys((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]));
+  }
   const [form, setForm] = useState<PermitFormState>(
     initialForm ?? (initialDetail ? permitDetailToForm(initialDetail) : createEmptyPermitForm()),
   );
@@ -1195,38 +1199,170 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                 setForm({ ...form, hazards: [...next, ...custom] });
               }}
             />
-            {form.hazards.filter((h) => h.hazardCategoryId).map((hazard) => (
-              <TextField
-                key={hazard.hazardCategoryId}
-                label={`How ${nameIn(formOptions?.hazards, hazard.hazardCategoryId)?.toLowerCase() ?? "it"} is controlled`}
-                hint="Optional"
-                value={hazard.description}
-                editable={
-                  !siteDetailsLocked &&
-                  !isConfiguredHazardLocked(siteSafetyMode, hazard.hazardCategoryId, baselineHazardIds)
-                }
-                onChangeText={(description) => setForm({ ...form, hazards: form.hazards.map((h) => (h === hazard ? { ...h, description } : h)) })}
-              />
-            ))}
-            {form.hazards.filter((hazard) => hazard.customName?.trim()).map((hazard) => (
-              <Card key={hazard.customKey}>
-                <AppText variant="body">{hazard.customName}</AppText>
-                <AppText variant="caption">
-                  Added for this permit
-                  {hazard.catalogueRequest === "pending" ? ". Sent for the organisation hazard list" : ""}
-                  {hazard.catalogueRequest === "approved" ? ". On the organisation hazard list" : ""}
-                  {hazard.catalogueRequest === "rejected" ? ". Stays on this permit only" : ""}
-                </AppText>
-                {!siteDetailsLocked && canAddCustomHazard(siteSafetyMode) ? (
-                  <Button
-                    label="Remove"
-                    variant="outline"
-                    size="sm"
-                    onPress={() => setForm({ ...form, hazards: form.hazards.filter((row) => row.customKey !== hazard.customKey) })}
-                  />
-                ) : null}
-              </Card>
-            ))}
+            {form.hazards.filter((h) => h.hazardCategoryId).map((hazard) => {
+              const catalogue = formOptions?.hazards.find((row) => row.id === hazard.hazardCategoryId);
+              const detailsOpen = openHazardKeys.includes(hazard.hazardCategoryId);
+              const detailsLocked =
+                siteDetailsLocked ||
+                isConfiguredHazardLocked(siteSafetyMode, hazard.hazardCategoryId, baselineHazardIds);
+              const origin = originLabel(hazardPlan.origin.get(hazard.hazardCategoryId));
+              return (
+                <Card key={hazard.hazardCategoryId}>
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: tokens.space[2] }}>
+                    <View style={{ flex: 1, gap: tokens.space[1] }}>
+                      <AppText variant="body">{catalogue?.name ?? "Hazard no longer offered"}</AppText>
+                      <AppText variant="caption">
+                        {catalogue?.category || "Uncategorised"}
+                        {catalogue?.severity ? ` · ${catalogue.severity}` : ""}
+                      </AppText>
+                      {catalogue?.description ? <AppText variant="caption">{catalogue.description}</AppText> : null}
+                      {origin ? <AppText variant="caption">{origin}</AppText> : null}
+                    </View>
+                    <Button
+                      label={detailsOpen ? "Hide" : "View"}
+                      variant="ghost"
+                      size="sm"
+                      icon={ChevronDown}
+                      onPress={() => toggleHazardDetails(hazard.hazardCategoryId)}
+                    />
+                  </View>
+                  {detailsOpen ? (
+                    <>
+                      <HazardLineList
+                        title="Risks"
+                        empty="No risks configured for this hazard."
+                        items={catalogue?.risks ?? []}
+                        omitted={hazard.omittedRisks ?? []}
+                        extras={hazard.extraRisks ?? []}
+                        disabled={detailsLocked}
+                        onOmit={(omittedRisks) =>
+                          setForm({ ...form, hazards: form.hazards.map((row) => (row.hazardCategoryId === hazard.hazardCategoryId ? { ...row, omittedRisks } : row)) })
+                        }
+                        onExtrasChange={(extraRisks) =>
+                          setForm({ ...form, hazards: form.hazards.map((row) => (row.hazardCategoryId === hazard.hazardCategoryId ? { ...row, extraRisks } : row)) })
+                        }
+                      />
+                      <HazardLineList
+                        title="Consequences"
+                        empty="No consequences configured for this hazard."
+                        items={catalogue?.consequences ?? []}
+                        omitted={hazard.omittedConsequences ?? []}
+                        extras={hazard.extraConsequences ?? []}
+                        disabled={detailsLocked}
+                        onOmit={(omittedConsequences) =>
+                          setForm({
+                            ...form,
+                            hazards: form.hazards.map((row) => (row.hazardCategoryId === hazard.hazardCategoryId ? { ...row, omittedConsequences } : row)),
+                          })
+                        }
+                        onExtrasChange={(extraConsequences) =>
+                          setForm({
+                            ...form,
+                            hazards: form.hazards.map((row) => (row.hazardCategoryId === hazard.hazardCategoryId ? { ...row, extraConsequences } : row)),
+                          })
+                        }
+                      />
+                      <HazardLineList
+                        title="Safety / controls"
+                        empty="No controls configured for this hazard."
+                        items={catalogue?.controls ?? []}
+                        omitted={hazard.omittedControls ?? []}
+                        extras={hazard.extraControls ?? []}
+                        disabled={detailsLocked}
+                        onOmit={(omittedControls) =>
+                          setForm({
+                            ...form,
+                            hazards: form.hazards.map((row) => (row.hazardCategoryId === hazard.hazardCategoryId ? { ...row, omittedControls } : row)),
+                          })
+                        }
+                        onExtrasChange={(extraControls) =>
+                          setForm({
+                            ...form,
+                            hazards: form.hazards.map((row) => (row.hazardCategoryId === hazard.hazardCategoryId ? { ...row, extraControls } : row)),
+                          })
+                        }
+                      />
+                      <TextField
+                        label={`How ${catalogue?.name?.toLowerCase() ?? "it"} is controlled`}
+                        hint="Optional"
+                        value={hazard.description}
+                        editable={!detailsLocked}
+                        onChangeText={(description) => setForm({ ...form, hazards: form.hazards.map((h) => (h === hazard ? { ...h, description } : h)) })}
+                      />
+                    </>
+                  ) : null}
+                </Card>
+              );
+            })}
+            {form.hazards.filter((hazard) => hazard.customName?.trim()).map((hazard) => {
+              const detailsOpen = openHazardKeys.includes(hazard.customKey ?? "");
+              return (
+                <Card key={hazard.customKey}>
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: tokens.space[2] }}>
+                    <View style={{ flex: 1, gap: tokens.space[1] }}>
+                      <AppText variant="body">{hazard.customName}</AppText>
+                      <AppText variant="caption">Uncategorised</AppText>
+                      {hazard.customDescription?.trim() ? <AppText variant="caption">{hazard.customDescription}</AppText> : null}
+                      <AppText variant="caption">
+                        Added for this permit
+                        {hazard.catalogueRequest === "pending" ? ". Sent for the organisation hazard list" : ""}
+                        {hazard.catalogueRequest === "approved" ? ". On the organisation hazard list" : ""}
+                        {hazard.catalogueRequest === "rejected" ? ". Stays on this permit only" : ""}
+                      </AppText>
+                    </View>
+                    <Button
+                      label={detailsOpen ? "Hide" : "View"}
+                      variant="ghost"
+                      size="sm"
+                      icon={ChevronDown}
+                      onPress={() => toggleHazardDetails(hazard.customKey ?? "")}
+                    />
+                  </View>
+                  {detailsOpen ? (
+                    <>
+                      <HazardLineList
+                        title="Risks"
+                        empty="No risks configured for this hazard."
+                        items={[]}
+                        extras={hazard.extraRisks ?? []}
+                        disabled={siteDetailsLocked}
+                        onExtrasChange={(extraRisks) =>
+                          setForm({ ...form, hazards: form.hazards.map((row) => (row.customKey === hazard.customKey ? { ...row, extraRisks } : row)) })
+                        }
+                      />
+                      <HazardLineList
+                        title="Consequences"
+                        empty="No consequences configured for this hazard."
+                        items={[]}
+                        extras={hazard.extraConsequences ?? []}
+                        disabled={siteDetailsLocked}
+                        onExtrasChange={(extraConsequences) =>
+                          setForm({ ...form, hazards: form.hazards.map((row) => (row.customKey === hazard.customKey ? { ...row, extraConsequences } : row)) })
+                        }
+                      />
+                      <HazardLineList
+                        title="Safety / controls"
+                        empty="No controls configured for this hazard."
+                        items={[]}
+                        extras={hazard.extraControls ?? []}
+                        disabled={siteDetailsLocked}
+                        onExtrasChange={(extraControls) =>
+                          setForm({ ...form, hazards: form.hazards.map((row) => (row.customKey === hazard.customKey ? { ...row, extraControls } : row)) })
+                        }
+                      />
+                    </>
+                  ) : null}
+                  {!siteDetailsLocked && canAddCustomHazard(siteSafetyMode) ? (
+                    <Button
+                      label="Remove"
+                      variant="outline"
+                      size="sm"
+                      onPress={() => setForm({ ...form, hazards: form.hazards.filter((row) => row.customKey !== hazard.customKey) })}
+                    />
+                  ) : null}
+                </Card>
+              );
+            })}
             {!siteDetailsLocked && canAddCustomHazard(siteSafetyMode) && customHazardOpen ? (
               <Card>
                 <TextField label="Name" value={customHazardDraft.name} onChangeText={(name) => setCustomHazardDraft({ ...customHazardDraft, name })} />
@@ -1948,6 +2084,80 @@ function StepBar({ step, reached, onPick }: { step: number; reached: number; onP
         })}
       </View>
       <AppText variant="label" tone="secondary">{`Step ${PERMIT_WIZARD_STEPS.slice(0, step + 1).filter((_, index) => index !== 4).length} of ${PERMIT_WIZARD_STEPS.length - 1}: ${PERMIT_WIZARD_STEPS[step]}`}</AppText>
+    </View>
+  );
+}
+
+function HazardLineList({
+  title,
+  empty,
+  items,
+  omitted = [],
+  extras,
+  disabled,
+  onOmit,
+  onExtrasChange,
+}: {
+  title: string;
+  empty: string;
+  items: string[];
+  omitted?: string[];
+  extras: string[];
+  disabled: boolean;
+  onOmit?: (omitted: string[]) => void;
+  onExtrasChange: (extras: string[]) => void;
+}) {
+  const skip = new Set(omitted);
+  const visible = items.filter((item) => !skip.has(item));
+  const removed = omitted.filter((item) => items.includes(item));
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <AppText variant="body">{title}</AppText>
+        <Button label="Add" variant="ghost" size="sm" disabled={disabled} onPress={() => onExtrasChange([...extras, ""])} />
+      </View>
+      {visible.length ? (
+        visible.map((item) => (
+          <View key={item} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <AppText variant="caption" style={{ flex: 1 }}>
+              {item}
+            </AppText>
+            <Button label="Remove" variant="ghost" size="sm" disabled={disabled} onPress={() => onOmit?.([...omitted, item])} />
+          </View>
+        ))
+      ) : extras.length === 0 ? (
+        <AppText variant="caption">{empty}</AppText>
+      ) : null}
+      {extras.map((value, index) => (
+        <View key={`${title}-extra-${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <TextField
+              label={`${title} addition ${index + 1}`}
+              value={value}
+              editable={!disabled}
+              onChangeText={(next) => {
+                const rows = [...extras];
+                rows[index] = next;
+                onExtrasChange(rows);
+              }}
+            />
+          </View>
+          <Button label="Remove" variant="ghost" size="sm" disabled={disabled} onPress={() => onExtrasChange(extras.filter((_, i) => i !== index))} />
+        </View>
+      ))}
+      {removed.length ? (
+        <View style={{ gap: 4 }}>
+          <AppText variant="caption">Removed for this permit only. Catalogue is unchanged.</AppText>
+          {removed.map((item) => (
+            <View key={`omitted-${item}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <AppText variant="caption" style={{ flex: 1 }}>
+                {item}
+              </AppText>
+              <Button label="Restore" variant="ghost" size="sm" disabled={disabled} onPress={() => onOmit?.(omitted.filter((line) => line !== item))} />
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -392,9 +392,6 @@ export function validateStep(form: PermitFormState, step: number): string[] {
     if (!form.hazards.some((h) => (h.hazardCategoryId ?? "").trim() || h.customName?.trim())) {
       errors.push("At least one hazard is required");
     }
-    if (!form.ppe.some((p) => p.ppeCatalogueId.trim())) {
-      errors.push("At least one PPE item is required");
-    }
     if (form.lototoRequired) {
       if (!form.lototo.some((item) => item.procedureId.trim())) {
         errors.push("Select at least one LOTOTO procedure");

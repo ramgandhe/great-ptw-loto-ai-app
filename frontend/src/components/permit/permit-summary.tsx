@@ -125,9 +125,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Chips({ items, empty, missing = false }: { items: string[]; empty: string; missing?: boolean }) {
-  if (items.length === 0)
-    return <span className={missing ? "font-semibold text-(--status-danger)" : "font-normal text-muted-foreground"}>{empty}</span>;
+function Chips({ items, empty }: { items: string[]; empty: string }) {
+  if (items.length === 0) return <span className="font-normal text-muted-foreground">{empty}</span>;
   return (
     <ul className="flex flex-wrap gap-1.5">
       {items.map((item) => (
@@ -506,7 +505,7 @@ export function PermitSummary({
       </Section>
       <Section kind="ppe" title="PPE" wide>
         {catalogues ? (
-          <Chips items={ppe} empty="None recorded" missing={selectedPpe.length === 0} />
+          <Chips items={ppe} empty="None recorded" />
         ) : (
           <span className="text-sm text-muted-foreground">Loading…</span>
         )}

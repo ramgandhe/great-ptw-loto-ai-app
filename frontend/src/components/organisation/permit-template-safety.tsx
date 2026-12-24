@@ -5,7 +5,9 @@ import { ChipPicker, ConfiguredList, ExtraStringList } from "@/components/permit
 import { FormField, fieldClassName } from "@/components/permit/form-field";
 import { LototoAttachFields } from "@/components/permit/lototo-attach-fields";
 import { HAZARD_CATEGORY_OTHERS } from "@/components/organisation/hazard-fields";
+import { AddPpePanel } from "@/components/organisation/permit-template-catalogue-add";
 import { Button } from "@/components/ui/button";
+import { ChevronDown } from "lucide-react";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { ApiError } from "@/lib/api";
 import type { LototoProcedureListItem } from "@/lib/lototo/types";
@@ -122,6 +124,8 @@ export function PermitTemplateSafety({
   onChange,
   onHazardCreated,
   onGasCreated,
+  onPpeCreated,
+  onAddProcedure,
 }: {
   name: string;
   permitTypeCode: string | null;
@@ -141,8 +145,13 @@ export function PermitTemplateSafety({
   onChange: (patch: Partial<SafetyValue>) => void;
   onHazardCreated: (row: HazardRecord) => void;
   onGasCreated: (row: GasTestingRecord) => void;
+  onPpeCreated: (row: MasterDataRecord) => void;
+  onAddProcedure: () => void;
 }) {
+  const [openHazardKeys, setOpenHazardKeys] = useState<string[]>([]);
+  const [ppeAddOpen, setPpeAddOpen] = useState(false);
   const [customHazardOpen, setCustomHazardOpen] = useState(false);
+  const [gasAddOpen, setGasAddOpen] = useState(false);
   const [customHazard, setCustomHazard] = useState({ name: "", description: "", risks: [""], consequences: [""], controls: [""] });
   const [extraGas, setExtraGas] = useState({ name: "", parameter: "", unit: "", minimum: "", maximum: "" });
   const [placeGas, setPlaceGas] = useState<GasDefault[]>([]);
@@ -203,6 +212,10 @@ export function PermitTemplateSafety({
 
   function toggleSection(section: TemplateSection) {
     onOpenSection(openSection === section ? null : section);
+  }
+
+  function toggleHazardDetails(key: string) {
+    setOpenHazardKeys((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]));
   }
 
   function hazardSummary() {
@@ -403,6 +416,7 @@ export function PermitTemplateSafety({
           ],
         });
         setExtraGas({ name: "", parameter: "", unit: "", minimum: "", maximum: "" });
+        setGasAddOpen(false);
       } catch (err) {
         setNotice(err instanceof ApiError ? err.message : "Could not add this gas test to the catalogue");
       } finally {
@@ -416,6 +430,7 @@ export function PermitTemplateSafety({
       gasTests: [...value.gasTests, { catalogueId: null, parameter, unit, minimum: gasMinimum, maximum: gasMaximum, removedReason: null }],
     });
     setExtraGas({ name: "", parameter: "", unit: "", minimum: "", maximum: "" });
+    setGasAddOpen(false);
   }
 
   return (
@@ -435,67 +450,117 @@ export function PermitTemplateSafety({
           .filter((row) => row.hazardId)
           .map((hazard) => {
             const catalogue = hazards.find((row) => row.id === hazard.hazardId);
+            const detailsOpen = openHazardKeys.includes(hazard.hazardId ?? "");
             return (
               <div key={hazard.hazardId} className="grid gap-3 rounded-xl border border-border p-4">
-                <div>
-                  <p className="text-sm font-medium">{catalogue?.name ?? "Saved hazard"}</p>
-                  {catalogue?.description ? <p className="mt-1 whitespace-pre-wrap text-sm">{catalogue.description}</p> : null}
-                  {originLabel(hazardPlan.origin.get(hazard.hazardId ?? "")) ? (
-                    <p className="mt-1 text-xs text-muted-foreground">{originLabel(hazardPlan.origin.get(hazard.hazardId ?? ""))}</p>
-                  ) : null}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">{catalogue?.name ?? "Saved hazard"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {catalogue?.category || "Uncategorised"}
+                      {catalogue?.severity ? ` · ${catalogue.severity}` : ""}
+                    </p>
+                    {catalogue?.description ? <p className="mt-1 whitespace-pre-wrap text-sm">{catalogue.description}</p> : null}
+                    {originLabel(hazardPlan.origin.get(hazard.hazardId ?? "")) ? (
+                      <p className="mt-1 text-xs text-muted-foreground">{originLabel(hazardPlan.origin.get(hazard.hazardId ?? ""))}</p>
+                    ) : null}
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" aria-expanded={detailsOpen} onClick={() => toggleHazardDetails(hazard.hazardId ?? "")}>
+                    <ChevronDown className={`size-4 transition-transform ${detailsOpen ? "rotate-180" : ""}`} aria-hidden />
+                    {detailsOpen ? "Hide" : "View"}
+                  </Button>
                 </div>
-                <ConfiguredList
-                  title="Risks"
-                  empty="No risks configured for this hazard."
-                  items={catalogue?.risks ?? []}
-                  omitted={hazard.omittedRisks}
-                  extras={hazard.extraRisks}
-                  disabled={false}
-                  onOmit={(omittedRisks) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, omittedRisks } : row)) })}
-                  onExtrasChange={(extraRisks) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, extraRisks } : row)) })}
-                />
-                <ConfiguredList
-                  title="Consequences"
-                  empty="No consequences configured for this hazard."
-                  items={catalogue?.consequences ?? []}
-                  omitted={hazard.omittedConsequences}
-                  extras={hazard.extraConsequences}
-                  disabled={false}
-                  onOmit={(omittedConsequences) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, omittedConsequences } : row)) })}
-                  onExtrasChange={(extraConsequences) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, extraConsequences } : row)) })}
-                />
-                <ConfiguredList
-                  title="Safety / controls"
-                  empty="No controls configured for this hazard."
-                  items={catalogue?.controls ?? []}
-                  omitted={hazard.omittedControls}
-                  extras={hazard.extraControls}
-                  disabled={false}
-                  onOmit={(omittedControls) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, omittedControls } : row)) })}
-                  onExtrasChange={(extraControls) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, extraControls } : row)) })}
-                />
+                {detailsOpen ? (
+                  <>
+                    <ConfiguredList
+                      title="Risks"
+                      empty="No risks configured for this hazard."
+                      items={catalogue?.risks ?? []}
+                      omitted={hazard.omittedRisks}
+                      extras={hazard.extraRisks}
+                      disabled={false}
+                      onOmit={(omittedRisks) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, omittedRisks } : row)) })}
+                      onExtrasChange={(extraRisks) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, extraRisks } : row)) })}
+                    />
+                    <ConfiguredList
+                      title="Consequences"
+                      empty="No consequences configured for this hazard."
+                      items={catalogue?.consequences ?? []}
+                      omitted={hazard.omittedConsequences}
+                      extras={hazard.extraConsequences}
+                      disabled={false}
+                      onOmit={(omittedConsequences) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, omittedConsequences } : row)) })}
+                      onExtrasChange={(extraConsequences) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, extraConsequences } : row)) })}
+                    />
+                    <ConfiguredList
+                      title="Safety / controls"
+                      empty="No controls configured for this hazard."
+                      items={catalogue?.controls ?? []}
+                      omitted={hazard.omittedControls}
+                      extras={hazard.extraControls}
+                      disabled={false}
+                      onOmit={(omittedControls) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, omittedControls } : row)) })}
+                      onExtrasChange={(extraControls) => onChange({ hazards: value.hazards.map((row) => (row.hazardId === hazard.hazardId ? { ...row, extraControls } : row)) })}
+                    />
+                  </>
+                ) : null}
               </div>
             );
           })}
         {value.hazards
           .filter((row) => row.customName?.trim())
-          .map((hazard) => (
-            <div key={hazard.customKey} className="grid gap-2 rounded-xl border border-border p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-medium">{hazard.customName}</p>
-                  <p className="text-xs text-muted-foreground">This template only</p>
+          .map((hazard) => {
+            const detailsOpen = openHazardKeys.includes(hazard.customKey ?? "");
+            return (
+              <div key={hazard.customKey} className="grid gap-3 rounded-xl border border-border p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">{hazard.customName}</p>
+                    <p className="text-xs text-muted-foreground">Uncategorised</p>
+                    {hazard.customDescription ? <p className="mt-1 whitespace-pre-wrap text-sm">{hazard.customDescription}</p> : null}
+                    <p className="mt-1 text-xs text-muted-foreground">This template only</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="ghost" size="sm" aria-expanded={detailsOpen} onClick={() => toggleHazardDetails(hazard.customKey ?? "")}>
+                      <ChevronDown className={`size-4 transition-transform ${detailsOpen ? "rotate-180" : ""}`} aria-hidden />
+                      {detailsOpen ? "Hide" : "View"}
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ hazards: value.hazards.filter((row) => row.customKey !== hazard.customKey) })}>
+                      Remove
+                    </Button>
+                  </div>
                 </div>
-                <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ hazards: value.hazards.filter((row) => row.customKey !== hazard.customKey) })}>
-                  Remove
-                </Button>
+                {detailsOpen ? (
+                  <>
+                    <ConfiguredList
+                      title="Risks"
+                      empty="No risks configured for this hazard."
+                      items={[]}
+                      extras={hazard.extraRisks}
+                      disabled={false}
+                      onExtrasChange={(extraRisks) => onChange({ hazards: value.hazards.map((row) => (row.customKey === hazard.customKey ? { ...row, extraRisks } : row)) })}
+                    />
+                    <ConfiguredList
+                      title="Consequences"
+                      empty="No consequences configured for this hazard."
+                      items={[]}
+                      extras={hazard.extraConsequences}
+                      disabled={false}
+                      onExtrasChange={(extraConsequences) => onChange({ hazards: value.hazards.map((row) => (row.customKey === hazard.customKey ? { ...row, extraConsequences } : row)) })}
+                    />
+                    <ConfiguredList
+                      title="Safety / controls"
+                      empty="No controls configured for this hazard."
+                      items={[]}
+                      extras={hazard.extraControls}
+                      disabled={false}
+                      onExtrasChange={(extraControls) => onChange({ hazards: value.hazards.map((row) => (row.customKey === hazard.customKey ? { ...row, extraControls } : row)) })}
+                    />
+                  </>
+                ) : null}
               </div>
-              {hazard.customDescription ? <p className="text-sm text-muted-foreground">{hazard.customDescription}</p> : null}
-              <p className="text-sm"><span className="font-medium">Risks. </span>{hazard.extraRisks.join(", ")}</p>
-              {hazard.extraConsequences.length > 0 ? <p className="text-sm"><span className="font-medium">Consequences. </span>{hazard.extraConsequences.join(", ")}</p> : null}
-              <p className="text-sm"><span className="font-medium">Controls. </span>{hazard.extraControls.join(", ")}</p>
-            </div>
-          ))}
+            );
+          })}
         {customHazardOpen ? (
           <div className="grid gap-3 rounded-xl border border-border p-4">
             <FormField label="Name" htmlFor="template-hazard-name">
@@ -537,6 +602,20 @@ export function PermitTemplateSafety({
           onQuantityChange={(ppeId, quantity) => onChange({ ppe: value.ppe.map((row) => (row.ppeId === ppeId ? { ...row, quantity } : row)) })}
           onToggle={(ppeId) => void togglePpe(ppeId)}
         />
+        {ppeAddOpen ? (
+          <AddPpePanel
+            onCreated={(row) => {
+              onPpeCreated(row);
+              onChange({ ppe: value.ppe.some((item) => item.ppeId === row.id) ? value.ppe : [...value.ppe, { ppeId: row.id, quantity: 1 }] });
+              setPpeAddOpen(false);
+            }}
+            onCancel={() => setPpeAddOpen(false)}
+          />
+        ) : (
+          <Button type="button" variant="outline" className="justify-self-start" onClick={() => setPpeAddOpen(true)}>
+            Add a PPE item
+          </Button>
+        )}
       </ConfigureBlock>
 
       <ConfigureBlock label="Configure LOTOTO" summary={lototoSummary()} open={openSection === "lototo"} onToggle={() => toggleSection("lototo")}>
@@ -548,7 +627,7 @@ export function PermitTemplateSafety({
             onChange={(event) => {
               const nextRequired = event.target.checked;
               void (async () => {
-                if (!nextRequired && lototoPlan.required) {
+                if (!nextRequired && lototoPlan.required && value.lototo.length > 0) {
                   if (!(await confirmAction("LOTOTO is configured for the selected work location or asset. Turning it off matters for this template. Turn it off?"))) return;
                 }
                 onChange({ lototoRequired: nextRequired, lototo: nextRequired ? value.lototo : [] });
@@ -617,7 +696,7 @@ export function PermitTemplateSafety({
               type="button"
               variant="outline"
               className="justify-self-start"
-              disabled={offeredProcedures.length === 0 || offeredProcedures.every((row) => value.lototo.some((item) => item.procedureId === row.id))}
+              disabled={offeredProcedures.every((row) => value.lototo.some((item) => item.procedureId === row.id))}
               onClick={() => {
                 const taken = new Set(value.lototo.map((row) => row.procedureId).filter(Boolean));
                 const available = offeredProcedures.filter((row) => !taken.has(row.id));
@@ -632,10 +711,13 @@ export function PermitTemplateSafety({
                 });
               }}
             >
-              Add LOTOTO procedure
+              Apply LOTOTO procedure Isolation
             </Button>
           </div>
         ) : null}
+        <Button type="button" variant="outline" className="justify-self-start" onClick={onAddProcedure}>
+          Add a new procedure
+        </Button>
       </ConfigureBlock>
 
       <ConfigureBlock label="Configure gas testing" summary={gasSummary()} open={openSection === "gas"} onToggle={() => toggleSection("gas")}>
@@ -651,7 +733,7 @@ export function PermitTemplateSafety({
                   ? await gasTestingApi.defaults(workLocationId, assetIds).catch(() => placeGas)
                   : [];
                 const ids = new Set(defaults.map((row) => row.catalogueId).filter((id): id is string => Boolean(id)));
-                if (!nextRequired && ids.size > 0) {
+                if (!nextRequired && ids.size > 0 && value.gasTests.some((row) => !row.removedReason)) {
                   if (!(await confirmAction("Gas testing is configured for the selected work location or asset. Turning it off matters for this template. Turn it off?"))) return;
                 }
                 if (defaults.length > 0) setPlaceGas(defaults);
@@ -757,45 +839,54 @@ export function PermitTemplateSafety({
                 </div>
               );
             })}
-            <div className="grid gap-2 rounded-xl border border-dashed border-border p-4">
-              <FormField label="Catalogue" htmlFor="template-gas-catalogue">
-                <select id="template-gas-catalogue" className={fieldClassName} value="" onChange={(event) => addCatalogueGas(event.target.value)}>
-                  <option value="">Select a gas test</option>
-                  {gases
-                    .filter((row) => row.isActive !== false)
-                    .map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.name} ({row.parameter}, {row.minimum}–{row.maximum} {row.unit})
-                      </option>
-                    ))}
-                </select>
-              </FormField>
-              <FormField label="Name" htmlFor="template-gas-name" hint="Required to add this test to the catalogue.">
-                <input
-                  id="template-gas-name"
-                  className={fieldClassName}
-                  maxLength={255}
-                  value={extraGas.name}
-                  onChange={(event) => setExtraGas((current) => ({ ...current, name: event.target.value }))}
-                />
-              </FormField>
-              <div className="grid gap-2 sm:grid-cols-4">
-                <input className={fieldClassName} placeholder="Parameter" value={extraGas.parameter} onChange={(event) => setExtraGas((current) => ({ ...current, parameter: event.target.value }))} />
-                <input className={fieldClassName} placeholder="Unit" value={extraGas.unit} onChange={(event) => setExtraGas((current) => ({ ...current, unit: event.target.value }))} />
-                <input className={fieldClassName} type="number" placeholder="Minimum" value={extraGas.minimum} onChange={(event) => setExtraGas((current) => ({ ...current, minimum: event.target.value }))} />
-                <input className={fieldClassName} type="number" placeholder="Maximum" value={extraGas.maximum} onChange={(event) => setExtraGas((current) => ({ ...current, maximum: event.target.value }))} />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" disabled={!gasCatalogueReady || savingCustom} onClick={() => void addCustomGas(true)}>
-                  Add to catalogue
-                </Button>
-                <Button type="button" disabled={!gasReady || savingCustom} onClick={() => void addCustomGas(false)}>
-                  This template only
-                </Button>
-              </div>
-            </div>
+            <FormField label="Catalogue" htmlFor="template-gas-catalogue">
+              <select id="template-gas-catalogue" className={fieldClassName} value="" onChange={(event) => addCatalogueGas(event.target.value)}>
+                <option value="">Select a gas test</option>
+                {gases
+                  .filter((row) => row.isActive !== false)
+                  .map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.name} ({row.parameter}, {row.minimum}–{row.maximum} {row.unit})
+                    </option>
+                  ))}
+              </select>
+            </FormField>
           </div>
         ) : null}
+        {gasAddOpen ? (
+          <div className="grid gap-2 rounded-xl border border-dashed border-border p-4">
+            <FormField label="Name" htmlFor="template-gas-name" hint="Required to add this test to the catalogue.">
+              <input
+                id="template-gas-name"
+                className={fieldClassName}
+                maxLength={255}
+                value={extraGas.name}
+                onChange={(event) => setExtraGas((current) => ({ ...current, name: event.target.value }))}
+              />
+            </FormField>
+            <div className="grid gap-2 sm:grid-cols-4">
+              <input className={fieldClassName} placeholder="Parameter" value={extraGas.parameter} onChange={(event) => setExtraGas((current) => ({ ...current, parameter: event.target.value }))} />
+              <input className={fieldClassName} placeholder="Unit" value={extraGas.unit} onChange={(event) => setExtraGas((current) => ({ ...current, unit: event.target.value }))} />
+              <input className={fieldClassName} type="number" placeholder="Minimum" value={extraGas.minimum} onChange={(event) => setExtraGas((current) => ({ ...current, minimum: event.target.value }))} />
+              <input className={fieldClassName} type="number" placeholder="Maximum" value={extraGas.maximum} onChange={(event) => setExtraGas((current) => ({ ...current, maximum: event.target.value }))} />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" disabled={!gasCatalogueReady || savingCustom} onClick={() => void addCustomGas(true)}>
+                Add to catalogue
+              </Button>
+              <Button type="button" disabled={!gasReady || savingCustom} onClick={() => void addCustomGas(false)}>
+                This template only
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setGasAddOpen(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button type="button" variant="outline" className="justify-self-start" onClick={() => setGasAddOpen(true)}>
+            Add new gas testing
+          </Button>
+        )}
       </ConfigureBlock>
     </>
   );

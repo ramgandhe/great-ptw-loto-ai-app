@@ -2,7 +2,7 @@
 import { AppSelect } from "@/components/ui/select";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -213,6 +213,9 @@ export function LototoProcedureEditor({
   initialMachineryId?: string;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const returnTemplate = searchParams.get("returnTemplate") ?? "";
+  const initialWorkLocationId = searchParams.get("workLocationId") ?? "";
   const energyOptions = useEnergySourceOptions();
   const { roles } = useAuthProfile();
   const canWrite = hasAnyRole(roles, LOTOTO_LIBRARY_WRITE_ROLES);
@@ -225,7 +228,7 @@ export function LototoProcedureEditor({
   const [detail, setDetail] = useState<LototoProcedure | null>(null);
   const [form, setForm] = useState<FormState>({
     machineryId: "",
-    workLocationId: "",
+    workLocationId: procedureId ? "" : initialWorkLocationId,
     assetId: initialMachineryId ?? "",
     workstationId: "",
     code: "",
@@ -365,7 +368,12 @@ export function LototoProcedureEditor({
       setDetail(saved);
       setForm(fromProcedure(saved));
       if (!options?.quiet) toast("Procedure saved");
-      if (!procedureId) router.replace(`/lototo/procedures/${saved.id}`);
+      if (!procedureId) {
+        const query = returnTemplate
+          ? `?${new URLSearchParams({ returnTemplate, ...(initialWorkLocationId ? { workLocationId: initialWorkLocationId } : {}) }).toString()}`
+          : "";
+        router.replace(`/lototo/procedures/${saved.id}${query}`);
+      }
       return saved;
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Could not save the procedure.";
@@ -448,6 +456,18 @@ export function LototoProcedureEditor({
     await save();
   }
 
+  async function leaveToTemplate() {
+    if (!returnTemplate) return;
+    if (detail?.status !== "published") {
+      const ok = await confirmAction(
+        "This procedure is not published. It cannot be added to the template until it is published. Return to the template?",
+      );
+      if (!ok) return;
+    }
+    const query = procedureId ? `?lototoProcedureId=${procedureId}` : "?lototoUnpublished=1";
+    router.push(`/organisation/templates/${returnTemplate}/edit${query}`);
+  }
+
   async function publish() {
     setError(null);
     if (!procedureId) {
@@ -465,6 +485,9 @@ export function LototoProcedureEditor({
       setDetail(published);
       setForm(fromProcedure(published));
       toast("Procedure published");
+      if (returnTemplate) {
+        router.push(`/organisation/templates/${returnTemplate}/edit?lototoProcedureId=${published.id}`);
+      }
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Could not publish.";
       setError(msg);
@@ -639,7 +662,18 @@ export function LototoProcedureEditor({
       <PageHeader
         title={procedureId ? form.title || "LOTOTO procedure" : "New LOTOTO procedure"}
         description="The method for one work location, or for one asset. Publishing freezes this version for jobs that use it."
-        back={{ href: "/lototo/procedures", label: "LOTOTO procedures" }}
+        back={
+          returnTemplate
+            ? {
+                href: `/organisation/templates/${returnTemplate}/edit`,
+                label: "Template",
+                onClick: (event) => {
+                  event.preventDefault();
+                  void leaveToTemplate();
+                },
+              }
+            : { href: "/lototo/procedures", label: "LOTOTO procedures" }
+        }
         actions={
           canWrite ? (
             <div className="flex flex-wrap gap-2">
