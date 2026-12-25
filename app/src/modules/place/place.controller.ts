@@ -11,7 +11,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { Roles } from '../../common/decorators/auth.decorators';
+import { OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
@@ -30,6 +30,7 @@ import {
 } from './dto/place.dto';
 import { PlaceService } from './place.service';
 
+@OrganisationConfig()
 @Controller('sites')
 export class SiteController {
   constructor(private readonly placeService: PlaceService) {}
@@ -96,6 +97,7 @@ export class SiteController {
   }
 }
 
+@OrganisationConfig()
 @Controller('location-types')
 export class LocationTypeController {
   constructor(private readonly placeService: PlaceService) {}
@@ -133,6 +135,7 @@ export class LocationTypeController {
   }
 }
 
+@OrganisationConfig()
 @Controller('work-locations')
 export class WorkLocationController {
   constructor(private readonly placeService: PlaceService) {}
@@ -219,6 +222,7 @@ export class WorkLocationController {
   }
 }
 
+@OrganisationConfig()
 @Controller('asset-types')
 export class AssetTypeController {
   constructor(private readonly placeService: PlaceService) {}
@@ -256,6 +260,7 @@ export class AssetTypeController {
   }
 }
 
+@OrganisationConfig()
 @Controller('assets')
 export class AssetController {
   constructor(private readonly placeService: PlaceService) {}

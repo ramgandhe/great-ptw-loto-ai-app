@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Patch } from '@nestjs/common';
-import { Authenticated, Roles } from '../../common/decorators/auth.decorators';
+import { Authenticated, OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { APP_SETTINGS_ROLES } from '../lototo/lototo.constants';
@@ -25,6 +25,7 @@ export class FeatureAccessController {
   }
 
   @Roles(...APP_SETTINGS_ROLES)
+  @OrganisationConfig()
   @Patch('owner-admin')
   saveOwnerAdmin(@Body() dto: PatchFeatureAccessDto, @CurrentUser() user: AuthenticatedUser) {
     return this.featureAccessService.saveOwnerAdminSettings(

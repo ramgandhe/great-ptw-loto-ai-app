@@ -17,6 +17,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { SystemModule } from './modules/system/system.module';
 import { MasterDataModule } from './modules/master-data/master-data.module';
 import { OrganisationModule } from './modules/organisation/organisation.module';
+import { OrganisationLockGuard } from './modules/organisation/organisation-lock.guard';
 import { PlaceModule } from './modules/place/place.module';
 import { WorkforceModule } from './modules/workforce/workforce.module';
 import { PermitModule } from './modules/permit/permit.module';
@@ -99,11 +100,13 @@ import { PlatformModule } from './modules/platform/platform.module';
   providers: [
     JwtAuthGuard,
     RolesGuard,
+    OrganisationLockGuard,
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_INTERCEPTOR, useClass: SecurityHeadersInterceptor },
     { provide: APP_GUARD, useExisting: JwtAuthGuard },
     { provide: APP_GUARD, useExisting: RolesGuard },
+    { provide: APP_GUARD, useExisting: OrganisationLockGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })

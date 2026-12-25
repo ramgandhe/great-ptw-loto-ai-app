@@ -64,6 +64,12 @@ export class SignInService {
     return this.signIn(username, newPassword);
   }
 
+  /** Checks a signed-in person's password with Keycloak, then ends the extra session it opened. */
+  async verifyPassword(email: string, password: string): Promise<void> {
+    const { refreshToken } = await this.signIn(email, password);
+    await this.signOut(refreshToken);
+  }
+
   async refresh(refreshToken: string): Promise<Session> {
     const reply = await this.token({ grant_type: 'refresh_token', refresh_token: refreshToken });
     if (!reply.access_token) {

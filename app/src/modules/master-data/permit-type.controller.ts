@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
-import { Roles } from '../../common/decorators/auth.decorators';
+import { OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { MASTER_DATA_READ_ROLES, MASTER_DATA_WRITE_ROLES } from './master-data.constants';
@@ -8,6 +8,7 @@ import { CreatePermitTypeDto } from './dto/create-permit-type.dto';
 import { UpdatePermitTypeDto } from './dto/update-permit-type.dto';
 import { PermitTypeService } from './permit-type.service';
 
+@OrganisationConfig()
 @Controller('permit-types')
 export class PermitTypeController {
   constructor(private readonly permitTypeService: PermitTypeService) {}

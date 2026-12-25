@@ -1023,6 +1023,13 @@
       "when": 1800000000000,
       "tag": "0142_permit_source_template",
       "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1800100000000,
+      "tag": "0143_organisation_password_required",
+      "breakpoints": true
     }
   ]
 }

@@ -14,7 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Roles } from '../../common/decorators/auth.decorators';
+import { OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { ORGANISATION_READ_ROLES, ORGANISATION_WRITE_ROLES } from './organisation.constants';
@@ -27,6 +27,7 @@ import { PermitTemplateService } from './permit-template.service';
 import { UploadedFilePayload } from '../permit/uploaded-file.interface';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
 
+@OrganisationConfig()
 @Controller('organisations')
 export class OrganisationController {
   constructor(private readonly organisationService: OrganisationService) {}
@@ -100,6 +101,7 @@ export class OrganisationController {
   }
 }
 
+@OrganisationConfig()
 @Controller('plants')
 export class PlantController {
   constructor(private readonly organisationService: OrganisationService) {}
@@ -143,6 +145,7 @@ export class PlantController {
   }
 }
 
+@OrganisationConfig()
 @Controller('departments')
 export class DepartmentController {
   constructor(private readonly organisationService: OrganisationService) {}
@@ -186,6 +189,7 @@ export class DepartmentController {
   }
 }
 
+@OrganisationConfig()
 @Controller('locations')
 export class LocationController {
   constructor(private readonly organisationService: OrganisationService) {}
@@ -229,6 +233,7 @@ export class LocationController {
   }
 }
 
+@OrganisationConfig()
 @Controller('approval-workflows')
 export class ApprovalWorkflowController {
   constructor(private readonly organisationService: OrganisationService) {}
@@ -278,6 +283,7 @@ export class ApprovalWorkflowController {
   }
 }
 
+@OrganisationConfig()
 @Controller('permit-templates')
 export class PermitTemplateController {
   constructor(private readonly permitTemplates: PermitTemplateService) {}
@@ -329,6 +335,7 @@ export class PermitTemplateController {
   }
 }
 
+@OrganisationConfig()
 @Controller('notification-preferences')
 export class NotificationPreferenceController {
   constructor(private readonly organisationService: OrganisationService) {}

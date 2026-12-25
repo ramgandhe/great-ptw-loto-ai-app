@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
 import { parseForceQuery } from '../../common/http/in-use';
-import { Roles } from '../../common/decorators/auth.decorators';
+import { OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { PERMIT_CREATE_ROLES, PERMIT_EXECUTOR_CANDIDATE_ROLES, PERMIT_READ_ROLES } from '../permit/permit.constants';
@@ -223,6 +223,7 @@ export class WorkforceDirectoryController {
   }
 }
 
+@OrganisationConfig()
 @Controller('tenant-users')
 export class TenantUsersController {
   constructor(private readonly tenantUsersService: TenantUsersService) {}

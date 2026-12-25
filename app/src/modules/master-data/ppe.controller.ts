@@ -1,12 +1,13 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
-import { Roles } from '../../common/decorators/auth.decorators';
+import { OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { MASTER_DATA_READ_ROLES, MASTER_DATA_WRITE_ROLES } from './master-data.constants';
 import { CreatePpeDto, PpeCategoryNameDto } from './dto/create-ppe.dto';
 import { PpeService } from './ppe.service';
 
+@OrganisationConfig()
 @Controller('ppe')
 export class PpeController {
   constructor(private readonly ppeService: PpeService) {}
@@ -34,6 +35,7 @@ export class PpeController {
   }
 }
 
+@OrganisationConfig()
 @Controller('ppe-categories')
 export class PpeCategoryController {
   constructor(private readonly ppeService: PpeService) {}

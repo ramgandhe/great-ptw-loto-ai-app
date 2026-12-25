@@ -119,3 +119,18 @@ export const hazardRequestsApi = {
   reject: (id: string) => fetchApi<{ id: string; status: string }>(`/hazards/catalogue-requests/${id}/reject`, { method: "POST" }),
 };
 export const notificationPreferencesApi = crud<NotificationPreference>("/notification-preferences");
+
+export type OrganisationLockStatus = { passwordRequired: boolean; unlocked: boolean };
+
+/** Owner and Admin confirm their password before changing Organisation settings. */
+export const organisationLockApi = {
+  /** Also keeps an open unlock alive. */
+  status: () => fetchApi<OrganisationLockStatus>("/organisation-lock"),
+  unlock: (password: string) =>
+    fetchApi<OrganisationLockStatus>("/organisation-lock/unlock", { method: "POST", body: JSON.stringify({ password }) }),
+  saveSettings: (passwordRequired: boolean) =>
+    fetchApi<OrganisationLockStatus>("/organisation-lock/settings", {
+      method: "PATCH",
+      body: JSON.stringify({ passwordRequired }),
+    }),
+};

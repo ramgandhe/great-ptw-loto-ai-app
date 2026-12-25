@@ -1,12 +1,13 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
-import { Roles } from '../../common/decorators/auth.decorators';
+import { OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { MASTER_DATA_READ_ROLES, MASTER_DATA_WRITE_ROLES } from './master-data.constants';
 import { CreateMachineryDto } from './dto/create-workstation.dto';
 import { MachineryService } from './machinery.service';
 
+@OrganisationConfig()
 @Controller('machinery')
 export class MachineryController {
   constructor(private readonly machineryService: MachineryService) {}

@@ -211,6 +211,9 @@ export const BILLING_READ_ROLES = ["tenant-owner"] as const;
 /** Organisation → App Settings — tenant-owner only (hidden from tenant-admin and platform-admin). */
 export const APP_SETTINGS_ROLES = ["tenant-owner"] as const;
 
+/** Asked for their password on entering Organisation while the owner keeps it on (matches the API). */
+export const ORGANISATION_LOCK_ROLES = ["tenant-owner", "tenant-admin"] as const;
+
 export const CLOSURE_READ_ROLES = [
   "permit-receiver",
   "permit-approver",

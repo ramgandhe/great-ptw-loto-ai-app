@@ -11,6 +11,6 @@ import { KeycloakAdminModule } from '../../infrastructure/keycloak/keycloak-admi
   imports: [PassportModule.register({ defaultStrategy: 'jwt' }), KeycloakAdminModule],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy, SignInService, PasswordResetService],
-  exports: [AuthService, PasswordResetService],
+  exports: [AuthService, PasswordResetService, SignInService],
 })
 export class AuthModule {}

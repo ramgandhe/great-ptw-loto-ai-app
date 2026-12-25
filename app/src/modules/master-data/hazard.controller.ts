@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
-import { Roles } from '../../common/decorators/auth.decorators';
+import { OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { MASTER_DATA_READ_ROLES, MASTER_DATA_WRITE_ROLES } from './master-data.constants';
@@ -8,6 +8,7 @@ import { CreateHazardDto, HazardCategoryNameDto } from './dto/create-hazard.dto'
 import { DecideHazardRequestDto } from './dto/decide-hazard-request.dto';
 import { HazardService } from './hazard.service';
 
+@OrganisationConfig()
 @Controller('hazards')
 export class HazardController {
   constructor(private readonly hazardService: HazardService) {}
@@ -73,6 +74,7 @@ export class HazardController {
   }
 }
 
+@OrganisationConfig()
 @Controller('hazard-category-names')
 export class HazardCategoryNameController {
   constructor(private readonly hazardService: HazardService) {}

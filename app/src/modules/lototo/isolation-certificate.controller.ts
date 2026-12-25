@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
-import { Roles } from '../../common/decorators/auth.decorators';
+import { OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { UploadedFilePayload } from '../permit/uploaded-file.interface';
@@ -58,6 +58,7 @@ export class IsolationCertificateController {
 
   /** Prefer Organisation → App Settings. Kept for compatibility. */
   @Roles(...APP_SETTINGS_ROLES)
+  @OrganisationConfig()
   @Patch('options')
   saveOptions(@Body() body: Partial<LototoTenantOptions>, @CurrentUser() user: AuthenticatedUser) {
     return this.certificateService.saveOptions(body, user);
@@ -65,6 +66,7 @@ export class IsolationCertificateController {
 
   /** Tenant-owner App Settings: LOTOTO mode and site rules. */
   @Roles(...APP_SETTINGS_ROLES)
+  @OrganisationConfig()
   @Patch('app-settings')
   saveAppSettings(@Body() body: Partial<LototoTenantOptions>, @CurrentUser() user: AuthenticatedUser) {
     return this.certificateService.saveAppSettings(body, user);

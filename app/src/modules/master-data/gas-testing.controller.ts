@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
-import { Roles } from '../../common/decorators/auth.decorators';
+import { OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { MASTER_DATA_READ_ROLES, MASTER_DATA_WRITE_ROLES } from './master-data.constants';
@@ -8,6 +8,7 @@ import { CreateGasTestingDto } from './dto/create-gas-testing.dto';
 import { UpdateGasTestingDto } from './dto/update-gas-testing.dto';
 import { GasTestingService } from './gas-testing.service';
 
+@OrganisationConfig()
 @Controller('gas-testing')
 export class GasTestingController {
   constructor(private readonly gasTestingService: GasTestingService) {}

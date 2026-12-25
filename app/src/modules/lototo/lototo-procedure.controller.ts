@@ -17,7 +17,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ForceQuery } from '../../common/decorators/force-query.decorator';
-import { Roles } from '../../common/decorators/auth.decorators';
+import { OrganisationConfig, Roles } from '../../common/decorators/auth.decorators';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { CreateLototoProcedureDto, UpdateLototoProcedureDto } from './dto/lototo-procedure.dto';
@@ -33,6 +33,7 @@ import { LototoProcedureTemplateService } from './lototo-procedure-template.serv
 import { LototoProcedureService } from './lototo-procedure.service';
 import { UploadedFilePayload } from '../permit/uploaded-file.interface';
 
+@OrganisationConfig()
 @Controller('lototo/procedures')
 export class LototoProcedureController {
   constructor(
@@ -230,6 +231,7 @@ export class LototoProcedureController {
   }
 }
 
+@OrganisationConfig()
 @Controller('lototo/procedure-versions')
 export class LototoProcedureVersionController {
   constructor(private readonly procedureService: LototoProcedureService) {}

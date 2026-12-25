@@ -11,6 +11,7 @@ import { canonicalizeTenantRoles } from '../../common/constants/tenant-roles';
 
 interface KeycloakJwtPayload {
   sub: string;
+  sid?: string;
   preferred_username?: string;
   email?: string;
   given_name?: string;
@@ -62,6 +63,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       lastName: payload.family_name,
       roles,
       tenantId: tenantId || undefined,
+      sessionId: payload.sid,
     };
   }
 

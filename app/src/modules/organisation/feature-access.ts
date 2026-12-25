@@ -15,8 +15,23 @@ export const PLATFORM_FEATURE_KEYS = [
 
 export type PlatformFeatureKey = (typeof PLATFORM_FEATURE_KEYS)[number];
 
-/** Owner → Tenant Admin flags. Includes Sites; platform keys only when platform left them on. */
-export const OWNER_ADMIN_FEATURE_KEYS = [...PLATFORM_FEATURE_KEYS, 'orgSites'] as const;
+/** Owner-only switches for Tenant Admin visibility on the Organisation hub (always on for Owner). */
+export const OWNER_ONLY_FEATURE_KEYS = [
+  'orgSites',
+  'orgWorkLocations',
+  'orgAssets',
+  'orgPermitTypes',
+  'orgHazards',
+  'orgPpe',
+  'orgLototoProcedures',
+  'orgGasTesting',
+] as const;
+
+/** Owner → Tenant Admin flags. Includes owner-only hub items; platform keys only when platform left them on. */
+export const OWNER_ADMIN_FEATURE_KEYS = [
+  ...PLATFORM_FEATURE_KEYS,
+  ...OWNER_ONLY_FEATURE_KEYS,
+] as const;
 
 export type OwnerAdminFeatureKey = (typeof OWNER_ADMIN_FEATURE_KEYS)[number];
 
@@ -53,6 +68,13 @@ export const DEFAULT_OWNER_ADMIN_FEATURE_ACCESS: OwnerAdminFeatureAccess = {
   orgApprovalWorkflows: true,
   orgNotificationPreferences: true,
   orgSites: true,
+  orgWorkLocations: true,
+  orgAssets: true,
+  orgPermitTypes: true,
+  orgHazards: true,
+  orgPpe: true,
+  orgLototoProcedures: true,
+  orgGasTesting: true,
 };
 
 /** Unrestricted access (e.g. platform-admin with no tenant context). */
@@ -99,7 +121,7 @@ export function isWorkforceSectionKey(key: string): boolean {
 }
 
 /**
- * Keys the Owner may configure for Tenant Admin: platform-enabled items (+ Sites always).
+ * Keys the Owner may configure for Tenant Admin: platform-enabled items + owner-only hub items.
  * When Workforce is off at platform, Workforce section keys are omitted.
  */
 export function ownerEditableFeatureKeys(platform: PlatformFeatureAccess): OwnerAdminFeatureKey[] {
@@ -109,7 +131,7 @@ export function ownerEditableFeatureKeys(platform: PlatformFeatureAccess): Owner
     if (isWorkforceSectionKey(key) && !platform.workforce) continue;
     keys.push(key);
   }
-  keys.push('orgSites');
+  keys.push(...OWNER_ONLY_FEATURE_KEYS);
   return keys;
 }
 
@@ -129,8 +151,10 @@ export function resolveEffectiveFeatureAccess(
     const platformOn = platform[key];
     effective[key] = isAdminOnly ? platformOn && ownerAdmin[key] : platformOn;
   }
-  // Sites is owner→admin only; owners always see it.
-  effective.orgSites = isAdminOnly ? ownerAdmin.orgSites : true;
+  // Owner-only hub items apply to tenant-admin only; owners always see them.
+  for (const key of OWNER_ONLY_FEATURE_KEYS) {
+    effective[key] = isAdminOnly ? ownerAdmin[key] : true;
+  }
 
   // Workforce sections are N/A when workforce sidebar is off (still keep org Users and roles).
   if (!effective.workforce) {

@@ -103,6 +103,8 @@ export const organisations = pgTable(
       .$type<OrganisationFeatureAccessJson>()
       .notNull()
       .default({}),
+    /** Tenant Owner switch: Owner and Admin confirm their password before changing Organisation settings. */
+    organisationPasswordRequired: boolean('organisation_password_required').notNull().default(true),
     /** Platform Admin tenant purge job progress (step-based). */
     purgeProgress: jsonb('purge_progress').$type<Record<string, unknown> | null>(),
   },

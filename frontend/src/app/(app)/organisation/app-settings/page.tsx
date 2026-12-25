@@ -15,6 +15,7 @@ import {
   type LototoTenantOptions,
   type SiteSafetyEditMode,
 } from "@/lib/lototo/certificates";
+import { organisationLockApi, type OrganisationLockStatus } from "@/lib/organisation/api";
 import type { OwnerAdminFeatureAccess, OwnerAdminFeatureKey } from "@/lib/organisation/feature-access";
 import {
   getOwnerAdminFeatureSettings,
@@ -23,12 +24,13 @@ import {
 } from "@/lib/organisation/feature-access-api";
 import { useFeatureAccess } from "@/lib/organisation/feature-access-context";
 
-type SettingsTab = "permit" | "lototo" | "features";
+type SettingsTab = "permit" | "lototo" | "features" | "security";
 
 const TABS: { value: SettingsTab; label: string }[] = [
   { value: "permit", label: "Permit Settings" },
   { value: "lototo", label: "LOTOTO Settings" },
   { value: "features", label: "Feature Access Settings" },
+  { value: "security", label: "Security Settings" },
 ];
 
 const SITE_SAFETY_MODES: { value: SiteSafetyEditMode; label: string; help: string }[] = [
@@ -56,6 +58,7 @@ export default function OrganisationAppSettingsPage() {
   const [tab, setTab] = useState<SettingsTab>("permit");
   const [options, setOptions] = useState<LototoTenantOptions | null>(null);
   const [featureSettings, setFeatureSettings] = useState<OwnerAdminFeatureSettings | null>(null);
+  const [lockStatus, setLockStatus] = useState<OrganisationLockStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -64,6 +67,10 @@ export default function OrganisationAppSettingsPage() {
     getLototoOptions()
       .then(setOptions)
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load app settings."));
+    organisationLockApi
+      .status()
+      .then(setLockStatus)
+      .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load Security Settings."));
   }, [canManage]);
 
   useEffect(() => {
@@ -83,39 +90,57 @@ export default function OrganisationAppSettingsPage() {
     };
   }, [canManage, tab]);
 
-  function patch(nextPatch: Partial<LototoTenantOptions>) {
-    if (!options) return;
-    const previous = options;
-    const next = { ...options, ...nextPatch };
-    setOptions(next);
+  /** Shows the change at once and puts the previous value back if saving fails. */
+  function save<T>(
+    previous: T,
+    next: T,
+    setValue: (value: T) => void,
+    request: () => Promise<T>,
+    failMessage: string,
+    onSaved?: () => void,
+  ) {
+    setValue(next);
     setBusy(true);
     setError(null);
-    void saveLototoAppSettings(nextPatch)
-      .then(setOptions)
+    void request()
+      .then((saved) => {
+        setValue(saved);
+        onSaved?.();
+      })
       .catch((err) => {
-        setOptions(previous);
-        setError(err instanceof ApiError ? err.message : "Could not save App Settings.");
+        setValue(previous);
+        setError(err instanceof ApiError ? err.message : failMessage);
       })
       .finally(() => setBusy(false));
   }
 
+  function patch(nextPatch: Partial<LototoTenantOptions>) {
+    if (!options) return;
+    save(options, { ...options, ...nextPatch }, setOptions, () => saveLototoAppSettings(nextPatch), "Could not save App Settings.");
+  }
+
   function patchFeature(key: OwnerAdminFeatureKey, value: boolean) {
     if (!featureSettings) return;
-    const previous = featureSettings;
     const nextOwnerAdmin = { ...featureSettings.ownerAdmin, [key]: value } as OwnerAdminFeatureAccess;
-    setFeatureSettings({ ...featureSettings, ownerAdmin: nextOwnerAdmin });
-    setBusy(true);
-    setError(null);
-    void saveOwnerAdminFeatureSettings({ [key]: value })
-      .then((saved) => {
-        setFeatureSettings(saved);
-        void refreshFeatures();
-      })
-      .catch((err) => {
-        setFeatureSettings(previous);
-        setError(err instanceof ApiError ? err.message : "Could not save Feature Access Settings.");
-      })
-      .finally(() => setBusy(false));
+    save(
+      featureSettings,
+      { ...featureSettings, ownerAdmin: nextOwnerAdmin },
+      setFeatureSettings,
+      () => saveOwnerAdminFeatureSettings({ [key]: value }),
+      "Could not save Feature Access Settings.",
+      () => void refreshFeatures(),
+    );
+  }
+
+  function patchPasswordRequired(passwordRequired: boolean) {
+    if (!lockStatus) return;
+    save(
+      lockStatus,
+      { ...lockStatus, passwordRequired },
+      setLockStatus,
+      () => organisationLockApi.saveSettings(passwordRequired),
+      "Could not save Security Settings.",
+    );
   }
 
   if (!canManage) {
@@ -352,6 +377,32 @@ export default function OrganisationAppSettingsPage() {
                   No configurable features are available for this organisation right now.
                 </p>
               )
+            ) : (
+              <p className="text-sm text-muted-foreground">Loading…</p>
+            )}
+          </section>
+        </div>
+      ) : null}
+
+      {tab === "security" ? (
+        <div className="grid max-w-3xl gap-4">
+          <section className="grid gap-3 rounded-xl border border-border bg-card p-4">
+            <h2 className="text-sm font-semibold">Organisation password</h2>
+            <p className="text-sm text-muted-foreground">
+              On by default. When it is on, the tenant owner and tenant admins enter their own password when
+              they open Organisation. It is asked again after 5 minutes away from Organisation.
+            </p>
+            {lockStatus ? (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={lockStatus.passwordRequired}
+                  disabled={busy}
+                  onChange={(event) => patchPasswordRequired(event.target.checked)}
+                />
+                <span>Ask for password when entering Organisation</span>
+              </label>
             ) : (
               <p className="text-sm text-muted-foreground">Loading…</p>
             )}

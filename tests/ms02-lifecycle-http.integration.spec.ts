@@ -7,6 +7,7 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../app/src/app.module';
 import { JwtAuthGuard } from '../app/src/common/guards/jwt-auth.guard';
+import { OrganisationLockGuard } from '../app/src/modules/organisation/organisation-lock.guard';
 import { AuthenticatedUser } from '../app/src/common/interfaces/authenticated-user.interface';
 import { QueueService } from '../app/src/infrastructure/queue/queue.service';
 import { StorageService } from '../app/src/infrastructure/storage/storage.service';
@@ -24,6 +25,8 @@ async function createTestApp(): Promise<INestApplication> {
   })
     .overrideProvider(JwtAuthGuard)
     .useValue(createIntegrationAuthGuard())
+    .overrideProvider(OrganisationLockGuard)
+    .useValue({ canActivate: () => true })
     .overrideProvider(QueueService)
     .useValue({
       onModuleInit: jest.fn().mockResolvedValue(undefined),

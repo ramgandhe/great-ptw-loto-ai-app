@@ -48,6 +48,13 @@ const PEOPLE_LINKS: HubLink[] = [
 
 function linkAllowed(href: string, features: ReturnType<typeof useFeatureAccess>["features"]): boolean {
   if (href === "/organisation/sites") return features.orgSites !== false;
+  if (href === "/organisation/work-locations") return features.orgWorkLocations !== false;
+  if (href === "/organisation/assets") return features.orgAssets !== false;
+  if (href === "/organisation/permit-types") return features.orgPermitTypes !== false;
+  if (href === "/organisation/hazards") return features.orgHazards !== false;
+  if (href === "/organisation/ppe") return features.orgPpe !== false;
+  if (href === "/lototo/procedures") return features.orgLototoProcedures !== false;
+  if (href === "/organisation/gas-testing") return features.orgGasTesting !== false;
   if (href === "/organisation/templates") return features.orgPermitTemplates !== false;
   if (href === "/organisation/checklists") return features.orgSafetyChecklists !== false;
   if (href === "/organisation/workflows") return features.orgApprovalWorkflows !== false;

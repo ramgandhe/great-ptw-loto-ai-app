@@ -1,10 +1,13 @@
 import {
   DEFAULT_OWNER_ADMIN_FEATURE_ACCESS,
   DEFAULT_PLATFORM_FEATURE_ACCESS,
+  OWNER_ONLY_FEATURE_KEYS,
   mergePlatformFeatureAccess,
   ownerEditableFeatureKeys,
+  patchOwnerAdminFeatureAccess,
   resolveEffectiveFeatureAccess,
 } from '../app/src/modules/organisation/feature-access';
+import { flattenFeatureAccessPatch } from '../app/src/modules/organisation/dto/feature-access.dto';
 
 describe('feature access', () => {
   it('applies platform defaults for empty storage', () => {
@@ -54,9 +57,44 @@ describe('feature access', () => {
     };
     const keys = ownerEditableFeatureKeys(platform);
     expect(keys).toContain('orgPermitTemplates');
-    expect(keys).toContain('orgSites');
+    for (const key of OWNER_ONLY_FEATURE_KEYS) {
+      expect(keys).toContain(key);
+    }
     expect(keys).not.toContain('workforce');
     expect(keys).not.toContain('workforceDirectory');
     expect(keys).not.toContain('permitProcess');
+  });
+
+  it('applies owner-only catalogue and place switches to tenant-admin only', () => {
+    const editable = ownerEditableFeatureKeys(DEFAULT_PLATFORM_FEATURE_ACCESS);
+    const dtoPatch = flattenFeatureAccessPatch({
+      orgWorkLocations: false,
+      orgAssets: false,
+      orgPermitTypes: false,
+      orgHazards: false,
+      orgPpe: false,
+      orgLototoProcedures: false,
+      orgGasTesting: false,
+    });
+    const saved = patchOwnerAdminFeatureAccess(
+      DEFAULT_OWNER_ADMIN_FEATURE_ACCESS,
+      dtoPatch,
+      editable,
+    );
+
+    const admin = resolveEffectiveFeatureAccess(DEFAULT_PLATFORM_FEATURE_ACCESS, saved, ['tenant-admin']);
+    expect(admin.orgSites).toBe(true);
+    expect(admin.orgWorkLocations).toBe(false);
+    expect(admin.orgAssets).toBe(false);
+    expect(admin.orgPermitTypes).toBe(false);
+    expect(admin.orgHazards).toBe(false);
+    expect(admin.orgPpe).toBe(false);
+    expect(admin.orgLototoProcedures).toBe(false);
+    expect(admin.orgGasTesting).toBe(false);
+
+    const owner = resolveEffectiveFeatureAccess(DEFAULT_PLATFORM_FEATURE_ACCESS, saved, ['tenant-owner']);
+    for (const key of OWNER_ONLY_FEATURE_KEYS) {
+      expect(owner[key]).toBe(true);
+    }
   });
 });

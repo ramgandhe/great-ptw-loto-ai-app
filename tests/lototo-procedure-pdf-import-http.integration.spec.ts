@@ -25,6 +25,7 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../app/src/app.module';
 import { JwtAuthGuard } from '../app/src/common/guards/jwt-auth.guard';
+import { OrganisationLockGuard } from '../app/src/modules/organisation/organisation-lock.guard';
 import { AuthenticatedUser } from '../app/src/common/interfaces/authenticated-user.interface';
 import * as schema from '../app/src/database/schema';
 import { QueueService } from '../app/src/infrastructure/queue/queue.service';
@@ -99,6 +100,8 @@ async function createTestApp(
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(JwtAuthGuard)
     .useValue(authGuardAs(user))
+    .overrideProvider(OrganisationLockGuard)
+    .useValue({ canActivate: () => true })
     .overrideProvider(QueueService)
     .useValue(queueStub());
   if (overrides?.storage) builder.overrideProvider(StorageService).useValue(overrides.storage);
