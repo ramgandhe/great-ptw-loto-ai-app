@@ -66,6 +66,13 @@ export function createEmptyPermitForm(): PermitFormState {
   };
 }
 
+function lototoPeople(rows: Array<{ workforceUserId?: string | null }> | undefined) {
+  return (rows ?? [])
+    .map((member) => member.workforceUserId?.trim() ?? "")
+    .filter(Boolean)
+    .map((workforceUserId) => ({ workforceUserId }));
+}
+
 export function permitDetailToForm(detail: PermitDetail): PermitFormState {
   const { permit, draft, hazards, ppe, lototo = [], gasTesting = [], executors } = detail;
   const assetIds = (detail.assets ?? []).map((row) => row.assetId).filter(Boolean);
@@ -117,13 +124,14 @@ export function permitDetailToForm(detail: PermitDetail): PermitFormState {
             procedureId: item.procedureId,
             certificateId: item.certificateId ?? "",
             isolationTitle: item.isolationTitle ?? "",
-            extraPoints: [],
-            stepNa: [],
-            crew: (item.crew ?? [])
-              .map((member) => member.workforceUserId?.trim() ?? "")
-              .filter(Boolean)
-              .map((workforceUserId) => ({ workforceUserId })),
-            verifiers: [],
+            extraPoints: item.extraPoints ?? [],
+            stepNa: (item.stepNa ?? []).map((row) => ({
+              ...(row.basePointId ? { basePointId: row.basePointId } : {}),
+              ...(row.extraPointCode ? { extraPointCode: row.extraPointCode } : {}),
+              reason: row.reason,
+            })),
+            crew: lototoPeople(item.crew),
+            verifiers: lototoPeople(item.verifiers),
           }))
         : [],
     gasTestingRequired: permit.gasTestingRequired === true,
@@ -233,11 +241,7 @@ export function lototoCrewWithOperator(form: PermitFormState): PermitFormState {
     lototo: form.lototo.map((item) => {
       const seen = new Set<string>();
       const crew: Array<{ workforceUserId: string }> = [];
-      const existing = (item.crew ?? []).map((row) => {
-        if (!row || typeof row !== "object" || !("workforceUserId" in row)) return "";
-        const id = (row as { workforceUserId?: string | null }).workforceUserId;
-        return typeof id === "string" ? id.trim() : "";
-      });
+      const existing = (item.crew ?? []).map((row) => row.workforceUserId.trim());
       for (const id of [operatorId, ...existing]) {
         if (!id || seen.has(id)) continue;
         seen.add(id);
@@ -341,13 +345,25 @@ export function formToSavePayload(form: PermitFormState, options?: { executorOnl
         ...(!item.certificateId?.trim()
           ? { isolationTitle: (item.isolationTitle ?? "").trim() }
           : {}),
-        extraPoints: item.extraPoints ?? [],
+        // Saved rows carry database fields the API refuses; send only what it accepts.
+        extraPoints: (item.extraPoints ?? []).map((point) => ({
+          pointCode: point.pointCode,
+          energyType: point.energyType,
+          ...(point.energyOtherText ? { energyOtherText: point.energyOtherText } : {}),
+          ...(point.magnitude ? { magnitude: point.magnitude } : {}),
+          ...(point.locationText ? { locationText: point.locationText } : {}),
+          ...(point.action ? { action: point.action } : {}),
+          ...(point.device ? { device: point.device } : {}),
+          ...(point.verificationMethod ? { verificationMethod: point.verificationMethod } : {}),
+        })),
         stepNa: item.stepNa ?? [],
         crew: item.crew ?? [],
         verifiers: item.verifiers ?? [],
       })),
     gasTestingRequired: form.gasTestingRequired,
-    gasTesting: form.gasTesting.filter((item) => (item.gasTestingCatalogueId ?? "").trim() || (item.parameter ?? "").trim()),
+    gasTesting: form.gasTesting
+      .filter((item) => (item.gasTestingCatalogueId ?? "").trim() || (item.parameter ?? "").trim())
+      .map(({ sourceName: _sourceName, ...item }) => item),
     executors: form.executors.filter((e) => (e.workforceUserId ?? "").trim()),
     recordedCrew: (form.recordedCrew ?? [])
       .map((row) => ({ name: row.name.trim(), phone: row.phone.trim() }))
@@ -360,7 +376,6 @@ export function formToSavePayload(form: PermitFormState, options?: { executorOnl
   }
 
   return {
-    assetIds: payload.assetIds,
     currentStep: payload.currentStep,
     hazards: payload.hazards,
     ppe: payload.ppe,

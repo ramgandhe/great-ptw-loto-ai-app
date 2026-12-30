@@ -73,14 +73,27 @@ export type PermitPpeInput = {
   quantity: number;
 };
 
+export type PermitLototoExtraPoint = {
+  pointCode: string;
+  energyType: string;
+  energyOtherText?: string | null;
+  magnitude?: string | null;
+  locationText?: string | null;
+  action?: string | null;
+  device?: string | null;
+  verificationMethod?: string | null;
+};
+
+export type PermitLototoStepNa = { basePointId?: string; extraPointCode?: string; reason: string };
+
 export type PermitLototoInput = {
   procedureId: string;
   certificateId?: string;
   isolationTitle?: string;
-  extraPoints?: unknown[];
-  stepNa?: unknown[];
-  crew?: unknown[];
-  verifiers?: unknown[];
+  extraPoints?: PermitLototoExtraPoint[];
+  stepNa?: PermitLototoStepNa[];
+  crew?: Array<{ workforceUserId: string }>;
+  verifiers?: Array<{ workforceUserId: string }>;
 };
 
 export type PermitGasTestingInput = {
@@ -169,7 +182,10 @@ export type PermitDetail = {
     procedureId: string;
     certificateId?: string | null;
     isolationTitle?: string | null;
+    extraPoints?: PermitLototoExtraPoint[];
+    stepNa?: Array<{ basePointId?: string | null; extraPointCode?: string | null; reason: string }>;
     crew?: Array<{ workforceUserId?: string | null }>;
+    verifiers?: Array<{ workforceUserId?: string | null }>;
   }>;
   gasTesting?: PermitGasTestingInput[];
   assets?: Array<{ assetId: string }>;

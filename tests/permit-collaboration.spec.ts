@@ -221,6 +221,23 @@ describe('Safety Approval collaboration', () => {
     expect(sanitizeDraftUpdateDto(receiver, { title: 'Hot work', lototoRequired: true }, held)).toEqual({ title: 'Hot work' });
   });
 
+  it('lets the receiver, not the operator, save the assets', () => {
+    const receiver: AuthenticatedUser = {
+      id: 'issuer',
+      username: 'receiver',
+      roles: ['permit-receiver'],
+      tenantId: 'tenant-id',
+    };
+    const held = detail('executor-user', 'receiver');
+    held.permit = { ...held.permit, createdBy: 'issuer' };
+    expect(sanitizeDraftUpdateDto(receiver, { assetIds: ['asset-1'] }, held)).toEqual({ assetIds: ['asset-1'] });
+    expect(() => assertDraftUpdateAllowed(receiver, held, { assetIds: ['asset-1'] })).not.toThrow();
+
+    const operatorHeld = detail('executor-user', 'operator');
+    expect(sanitizeDraftUpdateDto(operator(), { assetIds: ['asset-1'], hazards: [] }, operatorHeld)).toEqual({ hazards: [] });
+    expect(() => assertDraftUpdateAllowed(operator(), operatorHeld, { assetIds: ['asset-1'] })).toThrow(/receiver details/);
+  });
+
   it('lets a permit approver assign safety officers only', () => {
     const hod: AuthenticatedUser = {
       id: 'hod-1',

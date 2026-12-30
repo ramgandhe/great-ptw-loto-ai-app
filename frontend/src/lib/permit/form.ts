@@ -575,7 +575,6 @@ export function formToSavePayload(
   return {
     workstationId: payload.workstationId,
     machineryId: payload.machineryId,
-    assetIds: payload.assetIds,
     ...(payload.gasTesting ? { gasTesting: payload.gasTesting } : {}),
     currentStep: payload.currentStep,
     hazards: payload.hazards,

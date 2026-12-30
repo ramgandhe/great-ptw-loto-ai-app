@@ -145,6 +145,23 @@ describe('template copy lock', () => {
     ).not.toThrow();
   });
 
+  it('treats a catalogue gas test sent without its parameter and unit as unchanged', () => {
+    const saved = { ...copy, gasTesting: [{ gasTestingCatalogueId: 'g1', parameter: 'Oxygen', unit: '%', minimum: 0, maximum: 10 }] };
+    expect(() =>
+      assertTemplateCopyUnchanged(saved, { ...copy, gasTesting: [{ gasTestingCatalogueId: 'g1', minimum: 0, maximum: 10 }] }),
+    ).not.toThrow();
+    expect(() =>
+      assertTemplateCopyUnchanged(saved, { ...copy, gasTesting: [{ gasTestingCatalogueId: 'g1', minimum: 0, maximum: 12 }] }),
+    ).toThrow(/template/);
+  });
+
+  it('still compares the parameter of a hand-added gas test', () => {
+    const saved = { ...copy, gasTesting: [{ parameter: 'H2S', unit: 'ppm', minimum: 0, maximum: 5 }] };
+    expect(() =>
+      assertTemplateCopyUnchanged(saved, { ...copy, gasTesting: [{ parameter: 'CO', unit: 'ppm', minimum: 0, maximum: 5 }] }),
+    ).toThrow(/template/);
+  });
+
   it('rejects a PPE line change and an extra isolation point', () => {
     expect(() => assertTemplateCopyUnchanged(copy, { ...copy, ppe: [] })).toThrow(/template/);
     expect(() =>

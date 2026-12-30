@@ -278,8 +278,9 @@ export function templateCopySignature(copy: TemplateCopy): string {
     gasTesting: copy.gasTesting
       .map((row) => ({
         gasTestingCatalogueId: row.gasTestingCatalogueId ?? null,
-        parameter: row.parameter ?? null,
-        unit: row.unit ?? null,
+        // A catalogue test takes its parameter and unit from the catalogue on save.
+        parameter: row.gasTestingCatalogueId ? null : row.parameter ?? null,
+        unit: row.gasTestingCatalogueId ? null : row.unit ?? null,
         minimum: row.minimum ?? null,
         maximum: row.maximum ?? null,
         removedReason: row.removedReason?.trim() || null,

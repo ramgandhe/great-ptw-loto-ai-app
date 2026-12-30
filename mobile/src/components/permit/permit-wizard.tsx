@@ -279,7 +279,11 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
   const [userRoles, setUserRoles] = useState<string[]>([]);
   const placeSelectionRef = useRef<string | null>(null);
   /** Place key whose gas list came from a template, so the place fill does not add tests over it. */
-  const templateGasKeyRef = useRef<string | null>(null);
+  const templateGasKeyRef = useRef<string | null>(
+    initialDetail?.permit.sourcePermitTemplateId
+      ? `${initialDetail.permit.workLocationId ?? ""}|${(initialDetail.assets ?? []).map((row) => row.assetId).sort().join(",")}`
+      : null,
+  );
   /** Last auto-applied isolation title per procedure id (for smart refresh). */
   const isolationDefaultRef = useRef<Map<string, string>>(new Map());
   /** The mandatory safety-officer default is applied once, so clearing it stays cleared. */
@@ -618,6 +622,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
 
   const permitStatus = initialDetail?.permit.status ?? "draft";
   const isReadOnly = !isEditablePermitStatus(permitStatus);
+  const operatorOnly = shouldSaveExecutorPayload(formOptions?.userRoles ?? userRoles);
   const customHazardReady =
     customHazardDraft.name.trim().length > 0 &&
     customHazardDraft.risks.split("\n").some((line) => line.trim()) &&
@@ -698,9 +703,14 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
         throw new ApiError("Choose which value to keep for each one listed above, then save again.", "CONFLICT_UNRESOLVED");
       }
       const saved = await savePermitDraft(id, { ...payload, expectedRevision: baseRevision });
+      // Show what the server stored, such as Site Safety it filled in for a changed place.
+      setForm(permitDetailToForm(saved));
       setBase(permitDetailToForm(saved));
       setRevision(saved.permit.draftRevision);
-      if (saved.permit.sourcePermitTemplateId) setSourcePermitTemplateId(saved.permit.sourcePermitTemplateId);
+      if (saved.permit.sourcePermitTemplateId) {
+        setSourcePermitTemplateId(saved.permit.sourcePermitTemplateId);
+        templateGasKeyRef.current = `${saved.permit.workLocationId ?? ""}|${(saved.assets ?? []).map((row) => row.assetId).sort().join(",")}`;
+      }
       setQueuedOffline(false);
       return { id, revision: saved.permit.draftRevision, queued: false };
     } catch (error) {
@@ -1102,7 +1112,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               options={sites.map((item) => ({ value: item.id, label: item.code ? `${item.name} (${item.code})` : item.name }))}
               placeholder="Choose site"
               required
-              disabled={isReadOnly || templateLocked}
+              disabled={isReadOnly || templateLocked || operatorOnly}
               onChange={(siteId) =>
                 setForm({
                   ...form,
@@ -1123,7 +1133,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               options={workLocations.map((item) => ({ value: item.id, label: item.pathText || item.name }))}
               placeholder={form.siteId ? "Choose work location" : "Choose a site first"}
               required
-              disabled={isReadOnly || templateLocked || !form.siteId}
+              disabled={isReadOnly || templateLocked || operatorOnly || !form.siteId}
               onChange={(workLocationId) =>
                 setForm({
                   ...form,
@@ -1141,7 +1151,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               label="Exact spot"
               hint="Optional"
               value={form.exactSpot}
-              editable={!isReadOnly}
+              editable={!isReadOnly && !operatorOnly}
               onChangeText={(exactSpot) => setForm({ ...form, exactSpot })}
               placeholder="For example: north side of the pump skid"
             />
@@ -1149,7 +1159,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               locationId={form.workLocationId}
               assets={assets}
               selectedIds={form.assetIds}
-              disabled={isReadOnly || templateLocked}
+              disabled={isReadOnly || templateLocked || operatorOnly}
               onToggle={(id) => {
                 const assetIds = form.assetIds.includes(id) ? form.assetIds.filter((row) => row !== id) : [...form.assetIds, id];
                 setForm({ ...form, assetIds, gasReady: false });

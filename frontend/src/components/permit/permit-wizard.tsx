@@ -1043,6 +1043,8 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       const saved = await savePermitDraft(id, { ...payload, expectedRevision: baseRevision });
       setGasNotice(saved.gasChanges && saved.gasChanges.length > 0 ? saved.gasChanges : null);
       setRevision(saved.permit.draftRevision);
+      // Show what the server stored, such as Site Safety it filled in for a changed place.
+      setForm(permitDetailToForm(saved));
       if (saved.permit.sourcePermitTemplateId) {
         setSourcePermitTemplateId(saved.permit.sourcePermitTemplateId);
         setTemplateSafetyOfficerIds(saved.permit.templateSafetyOfficerIds ?? []);

@@ -29,6 +29,7 @@ export const ISSUER_ONLY_FIELDS = [
   'locationId',
   'siteId',
   'workLocationId',
+  'assetIds',
   'exactSpot',
   'plannedStartAt',
   'plannedEndAt',
@@ -41,7 +42,6 @@ export const ISSUER_ONLY_FIELDS = [
 export const EXECUTOR_FIELDS = [
   'workstationId',
   'machineryId',
-  'assetIds',
   'hazards',
   'ppe',
   'lototoRequired',
@@ -107,7 +107,6 @@ const LOTOTO_ATTACH_FIELDS = ['lototoRequired', 'lototo'] as const;
 /** Copied from a template. Kept on the receiver's first save, including when someone else is the operator. */
 const TEMPLATE_COPY_FIELDS = [
   'permitTemplateId',
-  'assetIds',
   'hazards',
   'ppe',
   'lototoRequired',

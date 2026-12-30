@@ -10,7 +10,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user.interface';
 import { DATABASE_CONNECTION, Database } from '../../database/database.module';
 import { generatePermitReference } from '../../database/permit-reference';
@@ -779,7 +779,7 @@ export class PermitService {
             permitTypeId,
             dto.hazards,
             dto.workLocationId ?? existing.permit.workLocationId,
-            dto.assetIds,
+            dto.assetIds ?? (existing.assets ?? []).map((row) => row.assetId),
           );
         }
       }
@@ -830,6 +830,13 @@ export class PermitService {
         await this.replacePermitAssets(tx, id, user.id, tenantId, siteId, dto.assetIds);
       }
 
+      const fromTemplate = Boolean(existing.permit.sourcePermitTemplateId ?? templateBind);
+      const savedAssetIds = [...(existing.assets ?? []).map((row) => row.assetId)].sort().join(',');
+      const placeChanged =
+        (permitUpdates.workLocationId !== undefined &&
+          permitUpdates.workLocationId !== existing.permit.workLocationId) ||
+        (dto.assetIds !== undefined && [...new Set(dto.assetIds)].sort().join(',') !== savedAssetIds);
+
       let gasChanges: string[] = [];
       if (dto.gasTesting !== undefined) {
         await tx.delete(permitGasTesting).where(eq(permitGasTesting.permitId, id));
@@ -851,16 +858,24 @@ export class PermitService {
             user,
           );
         }
-      } else if (
-        this.gasTestingService &&
-        (dto.workLocationId !== undefined || dto.assetIds !== undefined)
-      ) {
+      } else if (!fromTemplate && placeChanged) {
+        // The receiver changed the place. Site Safety the save did not carry follows the new place.
         const workLocationId =
-          permitUpdates.workLocationId !== undefined
-            ? permitUpdates.workLocationId
-            : existing.permit.workLocationId;
+          permitUpdates.workLocationId !== undefined ? permitUpdates.workLocationId : existing.permit.workLocationId;
         const assetIds = dto.assetIds ?? (existing.assets ?? []).map((row) => row.assetId);
-        if (workLocationId) {
+        if (dto.hazards === undefined && dto.ppe === undefined && dto.lototo === undefined) {
+          await this.applyPlaceSiteSafety(
+            tx,
+            id,
+            user,
+            tenantId,
+            dto.permitTypeId ?? existing.permit.permitTypeId,
+            workLocationId,
+            assetIds,
+            dto.machineryId !== undefined ? dto.machineryId : existing.permit.machineryId,
+          );
+        }
+        if (this.gasTestingService && workLocationId) {
           gasChanges = await this.syncGasDefaults(tx, id, user, tenantId, workLocationId, assetIds);
         }
       } else if (
@@ -868,6 +883,15 @@ export class PermitService {
         dto.workstationId !== existing.permit.workstationId
       ) {
         await tx.delete(permitGasTesting).where(eq(permitGasTesting.permitId, id));
+      }
+
+      if (dto.gasTesting === undefined) {
+        const workLocationId =
+          permitUpdates.workLocationId !== undefined ? permitUpdates.workLocationId : existing.permit.workLocationId;
+        const assetIds = dto.assetIds ?? (existing.assets ?? []).map((row) => row.assetId);
+        if (this.gasTestingService && workLocationId) {
+          await this.linkConfiguredGasRows(tx, id, user, workLocationId, assetIds);
+        }
       }
 
       if (dto.viewers !== undefined) {
@@ -1592,7 +1616,10 @@ export class PermitService {
           reason: step.reason ?? '',
         })),
         crew: row.crew,
-        verifiers: row.verifiers,
+        // A save without verifiers keeps the saved ones (see replaceLototo).
+        verifiers: row.verifiers?.length
+          ? row.verifiers
+          : existing.lototo.find((saved) => saved.procedureId === row.procedureId)?.verifiers,
       })),
     };
   }
@@ -1879,6 +1906,92 @@ export class PermitService {
       lototoRequired: lototoPlan.required,
       lototoProcedureIds: lototoPlan.procedureIds,
     };
+  }
+
+  /**
+   * The receiver changed the work location or assets: configured hazards, their PPE and the configured
+   * LOTOTO procedures of the new place replace the saved ones, as the permit editor shows them.
+   * Permit-only hazards stay. PPE that remains keeps its saved quantity.
+   */
+  private async applyPlaceSiteSafety(
+    db: Pick<Database, 'insert' | 'select' | 'delete' | 'update'>,
+    permitId: string,
+    user: AuthenticatedUser,
+    tenantId: string,
+    permitTypeId: string | null,
+    workLocationId: string | null,
+    assetIds: string[],
+    machineryId: string | null,
+  ): Promise<void> {
+    const baseline = workLocationId
+      ? await this.loadSiteSafetyBaseline(db, user, tenantId, workLocationId, assetIds, permitTypeId)
+      : null;
+    const savedHazards = await db.select().from(permitHazards).where(eq(permitHazards.permitId, permitId));
+    const keptHazards = new Map(
+      savedHazards
+        .filter((row) => row.hazardCategoryId)
+        .map((row) => [row.hazardCategoryId as string, row]),
+    );
+    await db
+      .delete(permitHazards)
+      .where(and(eq(permitHazards.permitId, permitId), isNotNull(permitHazards.hazardCategoryId)));
+    if (baseline && baseline.hazardIds.length > 0) {
+      await this.insertHazards(
+        db,
+        permitId,
+        user.id,
+        tenantId,
+        permitTypeId,
+        baseline.hazardIds.map((hazardCategoryId) => {
+          const kept = keptHazards.get(hazardCategoryId);
+          return kept
+            ? {
+                hazardCategoryId,
+                extraConsequences: kept.extraConsequences,
+                extraRisks: kept.extraRisks,
+                extraControls: kept.extraControls,
+                omittedConsequences: kept.omittedConsequences,
+                omittedRisks: kept.omittedRisks,
+                omittedControls: kept.omittedControls,
+              }
+            : { hazardCategoryId };
+        }),
+        workLocationId,
+        assetIds,
+      );
+    }
+    const savedPpe = await db
+      .select({ ppeCatalogueId: permitPpe.ppeCatalogueId, quantity: permitPpe.quantity })
+      .from(permitPpe)
+      .where(eq(permitPpe.permitId, permitId));
+    const quantities = new Map(savedPpe.map((row) => [row.ppeCatalogueId, row.quantity]));
+    await db.delete(permitPpe).where(eq(permitPpe.permitId, permitId));
+    if (baseline && baseline.ppeIds.length > 0) {
+      await this.insertPpe(
+        db,
+        permitId,
+        user.id,
+        baseline.ppeIds.map((ppeCatalogueId) => ({
+          ppeCatalogueId,
+          quantity: quantities.get(ppeCatalogueId) ?? 1,
+        })),
+      );
+    }
+    const lototoRequired = baseline?.lototoRequired ?? false;
+    await this.replaceLototo(
+      db,
+      permitId,
+      user.id,
+      tenantId,
+      machineryId,
+      lototoRequired ? baseline!.lototoProcedureIds.map((procedureId) => ({ procedureId })) : [],
+      assetIds,
+      workLocationId,
+    );
+    await db
+      .update(permits)
+      .set({ lototoRequired, updatedAt: new Date() })
+      .where(and(eq(permits.id, permitId), eq(permits.tenantId, tenantId)));
   }
 
   /** Locks the tenant's permit row for the rest of the transaction, then loads it. */
@@ -2467,6 +2580,25 @@ export class PermitService {
       .where(eq(permitLototoInstances.permitId, permitId));
     assertLototoWritable(existing);
 
+    // Clients that do not edit verifiers send none; the saved verifiers of the same procedure stay.
+    const savedVerifiers = new Map<string, string[]>();
+    const savedInstances = await db
+      .select({ id: permitLototoInstances.id, procedureId: permitLototoInstances.procedureId })
+      .from(permitLototoInstances)
+      .where(eq(permitLototoInstances.permitId, permitId));
+    if (savedInstances.length > 0) {
+      const rows = await db
+        .select({ instanceId: permitLototoVerifiers.instanceId, workforceUserId: permitLototoVerifiers.workforceUserId })
+        .from(permitLototoVerifiers)
+        .where(inArray(permitLototoVerifiers.instanceId, savedInstances.map((row) => row.id)));
+      for (const instance of savedInstances) {
+        savedVerifiers.set(
+          instance.procedureId,
+          rows.filter((row) => row.instanceId === instance.id).map((row) => row.workforceUserId),
+        );
+      }
+    }
+
     await db.delete(permitLototo).where(eq(permitLototo.permitId, permitId));
     await db.delete(permitLototoInstances).where(eq(permitLototoInstances.permitId, permitId));
     if (lototoItems.length === 0) {
@@ -2639,14 +2771,16 @@ export class PermitService {
         : primaryOperator
           ? [primaryOperator.workforceUserId]
           : [];
+      const keptVerifiers = savedVerifiers.get(item.procedureId);
       const verifierIds = [
         ...new Set(
-          [
-            ...(item.verifiers ?? []).map((row) => row.workforceUserId),
-            ...(item.verifiers?.length ? [] : [primaryOperator?.workforceUserId]),
-          ].filter(Boolean),
+          item.verifiers?.length
+            ? item.verifiers.map((row) => row.workforceUserId)
+            : keptVerifiers?.length
+              ? keptVerifiers
+              : [primaryOperator?.workforceUserId],
         ),
-      ];
+      ].filter((id): id is string => Boolean(id));
       if (crewIds.length > 0) {
         await db.insert(permitLototoCrew).values(
           crewIds.map((workforceUserId) => ({
@@ -2737,7 +2871,7 @@ export class PermitService {
       if (!existing) {
         await db.insert(permitGasTesting).values({
           permitId,
-          gasTestingCatalogueId: null,
+          gasTestingCatalogueId: item.catalogueId ?? null,
           workstationId: item.minimumSource.id,
           parameter: item.parameter,
           unit: item.unit,
@@ -2756,10 +2890,16 @@ export class PermitService {
       const minimum = Math.max(existing.minimum, item.minimum);
       const maximum = Math.min(existing.maximum, item.maximum);
       if (minimum > maximum) continue;
-      if (minimum !== existing.minimum || maximum !== existing.maximum) {
+      const catalogueId = existing.gasTestingCatalogueId ?? item.catalogueId ?? null;
+      if (
+        minimum !== existing.minimum ||
+        maximum !== existing.maximum ||
+        catalogueId !== existing.gasTestingCatalogueId
+      ) {
         await db
           .update(permitGasTesting)
           .set({
+            gasTestingCatalogueId: catalogueId,
             minimum,
             maximum,
             unit: item.unit,
@@ -2769,7 +2909,9 @@ export class PermitService {
             updatedAt: new Date(),
           })
           .where(eq(permitGasTesting.id, existing.id));
-        changes.push(`Tightened ${item.parameter} to ${minimum}–${maximum} ${item.unit}`);
+        if (minimum !== existing.minimum || maximum !== existing.maximum) {
+          changes.push(`Tightened ${item.parameter} to ${minimum}–${maximum} ${item.unit}`);
+        }
       }
     }
     for (const row of current) {
@@ -2790,6 +2932,44 @@ export class PermitService {
     return changes;
   }
 
+  /** Configured gas tests of this place, keyed by parameter. */
+  private async configuredGasByParameter(
+    user: AuthenticatedUser,
+    workLocationId: string,
+    assetIds: string[],
+  ): Promise<Map<string, ReturnType<typeof mergeGasLimits>[number]>> {
+    const defaults = mergeGasLimits(await this.gasTestingService!.collect(user, workLocationId, assetIds));
+    return new Map(defaults.map((row) => [row.parameter.trim().toLowerCase(), row]));
+  }
+
+  /** A configured test saved without its catalogue id is linked back by parameter. */
+  private async linkConfiguredGasRows(
+    db: Pick<Database, 'select' | 'update'>,
+    permitId: string,
+    user: AuthenticatedUser,
+    workLocationId: string,
+    assetIds: string[],
+  ): Promise<void> {
+    const current = await db.select().from(permitGasTesting).where(eq(permitGasTesting.permitId, permitId));
+    const pending = current.filter((row) => !row.gasTestingCatalogueId && !row.handAdded);
+    if (pending.length === 0) {
+      return;
+    }
+    const configured = await this.configuredGasByParameter(user, workLocationId, assetIds);
+    for (const row of pending) {
+      const match = configured.get(row.parameter.trim().toLowerCase());
+      if (!match?.catalogueId) continue;
+      await db
+        .update(permitGasTesting)
+        .set({
+          gasTestingCatalogueId: match.catalogueId,
+          updatedBy: user.id,
+          updatedAt: new Date(),
+        })
+        .where(eq(permitGasTesting.id, row.id));
+    }
+  }
+
   private async insertGasTesting(
     db: Pick<Database, 'insert' | 'select'>,
     permitId: string,
@@ -2800,8 +2980,18 @@ export class PermitService {
     user?: AuthenticatedUser,
   ): Promise<void> {
     if (items.length === 0) return;
-    const catalogueItems = items.filter((item) => item.gasTestingCatalogueId);
-    const handItems = items.filter((item) => !item.gasTestingCatalogueId);
+    // A test sent without its catalogue id but named like a configured test of this place is that configured test.
+    const configuredByParameter =
+      this.gasTestingService && user && place.workLocationId && items.some((item) => !item.gasTestingCatalogueId)
+        ? await this.configuredGasByParameter(user, place.workLocationId, place.assetIds ?? [])
+        : new Map<string, ReturnType<typeof mergeGasLimits>[number]>();
+    const catalogueIdOf = (item: (typeof items)[number]) =>
+      item.gasTestingCatalogueId ??
+      (item.parameter ? configuredByParameter.get(item.parameter.trim().toLowerCase())?.catalogueId : undefined);
+    const catalogueItems = items
+      .map((item) => ({ ...item, gasTestingCatalogueId: catalogueIdOf(item) }))
+      .filter((item) => item.gasTestingCatalogueId);
+    const handItems = items.filter((item) => !catalogueIdOf(item));
     const seen = new Set<string>();
     const take = (parameter: string) => {
       const key = parameter.trim().toLowerCase();
@@ -2841,9 +3031,14 @@ export class PermitService {
             `Restore ${placeLimit.parameter}. A second ${placeLimit.parameter} test is not allowed.`,
           );
         }
-        const minimum = item.minimum ?? source.minimum;
-        const maximum = item.maximum ?? source.maximum;
         const floor = placeLimit ?? source;
+        // A configured test linked back by its name keeps limits inside the configured range.
+        const linked = !items.some((sent) => sent.gasTestingCatalogueId === source.id);
+        const minimum = linked ? Math.max(item.minimum ?? floor.minimum, floor.minimum) : item.minimum ?? source.minimum;
+        const maximum = linked ? Math.min(item.maximum ?? floor.maximum, floor.maximum) : item.maximum ?? source.maximum;
+        if (minimum >= maximum) {
+          throw new BadRequestException(`Gas test ${source.parameter}: minimum must be less than maximum`);
+        }
         if (limitIsLooser({ minimum, maximum }, floor)) {
           throw new UnprocessableEntityException(
             `Gas test ${source.parameter} cannot be given a wider limit than the configured range`,
