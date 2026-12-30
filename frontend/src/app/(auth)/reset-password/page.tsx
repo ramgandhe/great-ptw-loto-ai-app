@@ -105,7 +105,7 @@ function ResetContent() {
           <label htmlFor="new-password" className="text-sm font-medium">
             New password
           </label>
-          <PasswordInput id="new-password" value={password} onChange={setPassword} autoComplete="new-password" />
+          <PasswordInput id="new-password" value={password} onChange={setPassword} autoComplete="new-password" placeholder="New password, at least 8 characters" />
           <p className="text-xs text-muted-foreground">{PASSWORD_HINT}</p>
         </div>
         <div className="flex flex-col gap-1.5">
@@ -117,6 +117,7 @@ function ResetContent() {
             value={confirm}
             onChange={setConfirm}
             autoComplete="new-password"
+            placeholder="Type the new password again"
             invalid={confirm.length > 0 && confirm !== password}
           />
         </div>

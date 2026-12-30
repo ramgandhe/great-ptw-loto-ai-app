@@ -364,7 +364,7 @@ function LimitInputs({
           className={FIELD_CLASS}
           inputMode="decimal"
           value={minimum}
-          placeholder={String(floorMin)}
+          placeholder={`Lowest allowed reading, e.g. ${floorMin}`}
           onChange={(event) => onChange({ minimum: event.target.value })}
         />
       </label>
@@ -374,7 +374,7 @@ function LimitInputs({
           className={FIELD_CLASS}
           inputMode="decimal"
           value={maximum}
-          placeholder={`${floorMax} ${unit}`}
+          placeholder={`Highest allowed reading, e.g. ${floorMax} ${unit}`}
           onChange={(event) => onChange({ maximum: event.target.value })}
         />
       </label>

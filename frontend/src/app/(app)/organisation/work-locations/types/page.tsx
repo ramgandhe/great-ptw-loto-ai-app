@@ -91,11 +91,11 @@ export default function LocationTypesPage() {
       <form className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2" onSubmit={(event) => void save(event)}>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">{editingId ? "Type name" : "New type"}</span>
-          <input className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} />
+          <input className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} placeholder="Type name, e.g. Area" />
         </label>
         <label className="grid gap-1.5 text-sm sm:col-span-2">
           <span className="font-medium">Description</span>
-          <input className={FIELD_CLASS} value={description} onChange={(event) => setDescription(event.target.value)} />
+          <input className={FIELD_CLASS} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What this location type covers" />
         </label>
         <div className="flex gap-2">
           <Button type="submit" disabled={saving || !name.trim()}>{editingId ? "Save type" : "Add type"}</Button>

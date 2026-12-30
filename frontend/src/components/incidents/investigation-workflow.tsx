@@ -166,7 +166,7 @@ export function InvestigationWorkflow({ incidentId, detail, onUpdated }: Props) 
             <label htmlFor="root-cause" className="text-sm font-medium">
               {rootCauses.length ? "Add another root cause" : "What caused it?"}
             </label>
-            <textarea id="root-cause" required value={rootCause} onChange={(e) => setRootCause(e.target.value)} className={`${fieldClassName} min-h-20 py-2`} />
+            <textarea id="root-cause" required value={rootCause} onChange={(e) => setRootCause(e.target.value)} className={`${fieldClassName} min-h-20 py-2`} placeholder="What caused it, e.g. worn gasket failed under pressure" />
             <Button type="submit" variant="outline" disabled={busy || !rootCause.trim()} className="justify-self-start">
               Record root cause
             </Button>
@@ -265,7 +265,7 @@ export function InvestigationWorkflow({ incidentId, detail, onUpdated }: Props) 
           >
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">Fix to make</span>
-              <input required value={corrective.title} onChange={(e) => setCorrective({ ...corrective, title: e.target.value })} className={fieldClassName} />
+              <input required value={corrective.title} onChange={(e) => setCorrective({ ...corrective, title: e.target.value })} className={fieldClassName} placeholder="Fix to make, e.g. replace the worn gasket" />
             </label>
             <SelectField
               id="corrective-owner"
@@ -338,7 +338,7 @@ export function InvestigationWorkflow({ incidentId, detail, onUpdated }: Props) 
           >
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">Stop it happening again</span>
-              <input required value={preventive.title} onChange={(e) => setPreventive({ ...preventive, title: e.target.value })} className={fieldClassName} />
+              <input required value={preventive.title} onChange={(e) => setPreventive({ ...preventive, title: e.target.value })} className={fieldClassName} placeholder="How to stop it happening again, e.g. add a weekly gasket check" />
             </label>
             <SelectField
               id="preventive-owner"

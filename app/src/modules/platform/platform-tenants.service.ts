@@ -330,19 +330,22 @@ export class PlatformTenantsService {
     ).replace(/\/$/, '');
     const joinUrl = `${appPublicUrl}/join?token=${created.invite.token}`;
     const ownerName = [dto.ownerFirstName?.trim(), dto.ownerLastName?.trim()].filter(Boolean).join(' ');
+    const sendInvitation = dto.sendInvitation !== false;
     let emailSent = false;
-    try {
-      ({ sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
-        keycloakUserId: keycloakUser.id,
-        email: ownerEmail,
-        kind: 'welcome',
-        inviteToken: created.invite.token,
-        name: ownerName || undefined,
-        organisationName,
-      }));
-    } catch {
-      // Organisation already exists; surface create success with emailSent false.
-      emailSent = false;
+    if (sendInvitation) {
+      try {
+        ({ sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
+          keycloakUserId: keycloakUser.id,
+          email: ownerEmail,
+          kind: 'welcome',
+          inviteToken: created.invite.token,
+          name: ownerName || undefined,
+          organisationName,
+        }));
+      } catch {
+        // Organisation already exists; surface create success with emailSent false.
+        emailSent = false;
+      }
     }
 
     return {
@@ -352,9 +355,11 @@ export class PlatformTenantsService {
       joinUrl,
       emailSent,
       temporaryPassword,
-      signInHint: emailSent
-        ? 'A set-password email was sent. Joining the organisation completes when they set their password. You can also copy the temporary password until they set their own.'
-        : 'Organisation created, but the email could not be sent. Copy the temporary password, or use Email set-password link on the tenant page to retry.',
+      signInHint: !sendInvitation
+        ? 'Organisation created. Copy the temporary password until the owner sets their own.'
+        : emailSent
+          ? 'A set-password email was sent. Joining the organisation completes when they set their password. You can also copy the temporary password until they set their own.'
+          : 'Organisation created, but the email could not be sent. Copy the temporary password, or use Email set-password link on the tenant page to retry.',
     };
   }
 

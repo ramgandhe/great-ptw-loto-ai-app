@@ -86,27 +86,27 @@ export function AccessRequestForm() {
       <div className="grid gap-5 sm:grid-cols-2">
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">Full name</span>
-          <input required minLength={2} autoComplete="name" value={form.fullName} onChange={update("fullName")} className={inputClass} />
+          <input required minLength={2} autoComplete="name" value={form.fullName} onChange={update("fullName")} className={inputClass} placeholder="Full name, e.g. Priya Shah" />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">Work email</span>
-          <input required type="email" autoComplete="email" value={form.workEmail} onChange={update("workEmail")} className={inputClass} />
+          <input required type="email" autoComplete="email" value={form.workEmail} onChange={update("workEmail")} className={inputClass} placeholder="Work email, e.g. priya@company.com" />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">Company</span>
-          <input required minLength={2} autoComplete="organization" value={form.companyName} onChange={update("companyName")} className={inputClass} />
+          <input required minLength={2} autoComplete="organization" value={form.companyName} onChange={update("companyName")} className={inputClass} placeholder="Company name, e.g. North Plant" />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">
             Job title <span className="font-normal text-muted-foreground">(optional)</span>
           </span>
-          <input autoComplete="organization-title" value={form.jobTitle} onChange={update("jobTitle")} className={inputClass} />
+          <input autoComplete="organization-title" value={form.jobTitle} onChange={update("jobTitle")} className={inputClass} placeholder="Job title, e.g. Safety officer" />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">
             Phone <span className="font-normal text-muted-foreground">(optional)</span>
           </span>
-          <input type="tel" autoComplete="tel" maxLength={32} value={form.phone} onChange={update("phone")} className={inputClass} />
+          <input type="tel" autoComplete="tel" maxLength={32} value={form.phone} onChange={update("phone")} className={inputClass} placeholder="Phone number, e.g. 9876543210" />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">
@@ -132,7 +132,7 @@ export function AccessRequestForm() {
           maxLength={2000}
           value={form.message}
           onChange={update("message")}
-          placeholder="For example: hot work and confined-space permits across two plants, with LOTOTO on packaging lines."
+          placeholder="Work you want to control, e.g. hot work and confined-space permits across two plants"
           className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-base outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
         />
       </label>

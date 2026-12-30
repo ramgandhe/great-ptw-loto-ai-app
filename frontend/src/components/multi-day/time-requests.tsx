@@ -90,8 +90,7 @@ export function TimeRequests({ permitId, onUpdated }: TimeRequestsProps) {
           <textarea
             className="mt-1 min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
             value={overtimeJustification}
-            onChange={(event) => setOvertimeJustification(event.target.value)}
-          />
+            onChange={(event) => setOvertimeJustification(event.target.value)} placeholder="Why the extra time is needed, e.g. leak found during test" />
         </label>
         <Button
           disabled={isSubmitting || !overtimeUntil || !overtimeJustification.trim()}
@@ -128,8 +127,7 @@ export function TimeRequests({ permitId, onUpdated }: TimeRequestsProps) {
           <textarea
             className="mt-1 min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
             value={justification}
-            onChange={(event) => setJustification(event.target.value)}
-          />
+            onChange={(event) => setJustification(event.target.value)} placeholder="Why the extra time is needed, e.g. leak found during test" />
         </label>
         <Button
           disabled={isSubmitting || !requestedEndAt || !justification.trim()}

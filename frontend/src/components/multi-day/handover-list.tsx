@@ -106,8 +106,7 @@ export function HandoverList({ permitId, handovers, onChanged, currentUserId }: 
                       value={notesById[handover.id] ?? ""}
                       onChange={(event) =>
                         setNotesById((prev) => ({ ...prev, [handover.id]: event.target.value }))
-                      }
-                    />
+                      } placeholder="Notes for this handover, e.g. custody stays with outgoing crew" />
                   </label>
                   <label className="flex items-center gap-2 text-sm">
                     <input

@@ -23,7 +23,7 @@ import {
   workLocations,
 } from '../../database/schema';
 import { AuditService } from '../logging/audit.service';
-import { codeForName } from '../place/place-rules';
+import { codeForName, descendantIds } from '../place/place-rules';
 import {
   CreatePermitTemplateDto,
   TemplateCrewDto,
@@ -275,7 +275,18 @@ export class PermitTemplateService {
         .from(assets)
         .where(and(eq(assets.tenantId, tenantId), inArray(assets.id, assetIds)));
       if (rows.length !== assetIds.length) throw new BadRequestException('Asset was not found');
-      if (rows.some((row) => row.workLocationId !== workLocationId)) {
+      const [location] = await this.db
+        .select({ siteId: workLocations.siteId })
+        .from(workLocations)
+        .where(and(eq(workLocations.id, workLocationId), eq(workLocations.tenantId, tenantId)));
+      const siteLocations = location
+        ? await this.db
+            .select({ id: workLocations.id, parentId: workLocations.parentId })
+            .from(workLocations)
+            .where(and(eq(workLocations.tenantId, tenantId), eq(workLocations.siteId, location.siteId)))
+        : [];
+      const allowed = new Set([workLocationId, ...descendantIds(workLocationId, new Map(siteLocations.map((row) => [row.id, row.parentId])))]);
+      if (rows.some((row) => !allowed.has(row.workLocationId))) {
         throw new BadRequestException('Those assets are not at the selected work location');
       }
     }

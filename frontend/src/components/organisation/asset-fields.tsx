@@ -63,8 +63,7 @@ export function AssetFields({
           onChange={(event) => {
             const name = event.target.value;
             onChange({ ...form, name, code: codeLocked ? form.code : locationCodeFromName(name) });
-          }}
-        />
+          }} placeholder="Name of the asset, e.g. Cooling water pump" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">
@@ -77,8 +76,7 @@ export function AssetFields({
           onChange={(event) => {
             onCodeLock?.();
             onChange({ ...form, code: event.target.value });
-          }}
-        />
+          }} placeholder="Short code, e.g. CWP-01" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">
@@ -105,8 +103,7 @@ export function AssetFields({
         <input
           className={FIELD_CLASS}
           value={form.serialNumber}
-          onChange={(event) => onChange({ ...form, serialNumber: event.target.value })}
-        />
+          onChange={(event) => onChange({ ...form, serialNumber: event.target.value })} placeholder="Maker serial number, e.g. SN-44821" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Type</span>
@@ -137,8 +134,7 @@ export function AssetFields({
         <textarea
           className={`${FIELD_CLASS} h-20 py-2`}
           value={form.description}
-          onChange={(event) => onChange({ ...form, description: event.target.value })}
-        />
+          onChange={(event) => onChange({ ...form, description: event.target.value })} placeholder="What this asset is and where it sits" />
       </label>
     </>
   );

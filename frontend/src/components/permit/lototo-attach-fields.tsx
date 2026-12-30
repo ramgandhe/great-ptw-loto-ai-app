@@ -228,7 +228,7 @@ export function LototoAttachFields({
             maxLength={255}
             required
             onChange={(event) => onChange({ ...item, isolationTitle: event.target.value })}
-            placeholder={suggested}
+            placeholder={`Isolation title, e.g. ${suggested}`}
           />
           <p className="text-xs text-muted-foreground">
             This becomes the isolation title when the permit is approved. Edit it if the default is unclear.

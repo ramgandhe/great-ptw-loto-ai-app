@@ -436,7 +436,7 @@ export default function ExecutePermitScreen() {
                   multiline
                   value={crewUserIds}
                   onChangeText={setCrewUserIds}
-                  placeholder="User ids"
+                  placeholder="Workforce user IDs, comma-separated"
                 />
                 {suggestedCrew.length > 0 ? (
                   <Button
@@ -473,7 +473,7 @@ export default function ExecutePermitScreen() {
           <View style={{ gap: tokens.space[3] }}>
             <SectionTitle title="Progress update" />
             <Card style={{ gap: tokens.space[3] }}>
-              <TextField label="What was done" multiline value={summary} onChangeText={setSummary} placeholder="Describe the work since the last update" />
+              <TextField label="What was done" multiline value={summary} onChangeText={setSummary} placeholder="Work since the last update, e.g. seal replaced" />
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: tokens.space[2] }}>
                 <Button label="Save progress" icon={Save} disabled={submitting || workWriteBlocked || !summary.trim()} onPress={() => void handleProgress(false)} />
                 <Button label="Save offline" variant="secondary" icon={CloudOff} disabled={submitting || workWriteBlocked || !summary.trim()} onPress={() => void handleProgress(true)} />
@@ -492,7 +492,7 @@ export default function ExecutePermitScreen() {
           {pausing && workCycle ? (
             <Card style={{ gap: tokens.space[2] }}>
               <AppText variant="subheading">{workCycle.pauseTemplate.title}</AppText>
-              <TextField label="Period summary" required multiline value={pauseSummary} onChangeText={setPauseSummary} placeholder="What was done; what remains" />
+              <TextField label="Period summary" required multiline value={pauseSummary} onChangeText={setPauseSummary} placeholder="What was done and what remains, e.g. seal replaced, insulation left" />
               {missedSecureDates.length > 0 ? (
                 <TextField
                   label={`Late secure reason for ${missedSecureDates.join(", ")}`}
@@ -500,7 +500,7 @@ export default function ExecutePermitScreen() {
                   multiline
                   value={lateReason}
                   onChangeText={setLateReason}
-                  placeholder="Why the earlier day was not secured"
+                  placeholder="Why the earlier day was not secured, e.g. crew left before pause"
                 />
               ) : null}
               {workCycle.pauseTemplate.items.map((item) => (
@@ -554,7 +554,7 @@ export default function ExecutePermitScreen() {
                 multiline
                 value={completeComment}
                 onChangeText={setCompleteComment}
-                placeholder="Required comments"
+                placeholder="What was completed, e.g. work finished and area restored"
               />
               <Button
                 label="Mark execution completed"
@@ -579,7 +579,7 @@ export default function ExecutePermitScreen() {
         suspending ? (
           <Card accent={tokens.colors.danger} style={{ gap: tokens.space[3] }}>
             <AppText variant="subheading">Suspend work</AppText>
-            <TextField label="Why the work stops" required multiline value={suspendReason} onChangeText={setSuspendReason} placeholder="For example: gas reading above limit" />
+            <TextField label="Why the work stops" required multiline value={suspendReason} onChangeText={setSuspendReason} placeholder="Why work is stopping, e.g. gas reading above limit" />
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: tokens.space[2] }}>
               <Button label="Suspend work" variant="danger" icon={Pause} disabled={submitting || !suspendReason.trim()} onPress={() => void handleSuspend()} />
               <Button label="Cancel" variant="ghost" onPress={() => setSuspending(false)} />

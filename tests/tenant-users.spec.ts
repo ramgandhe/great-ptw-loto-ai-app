@@ -146,6 +146,30 @@ describe('TenantUsersService', () => {
     expect(result.email).toBe('hod@acme.test');
   });
 
+  it('skips the invitation mail when sendInvitation is false', async () => {
+    const keycloakAdmin = {
+      createTenantUser: jest.fn().mockResolvedValue({ id: 'kc-skip', username: 'skip@acme.test' }),
+    };
+    const passwordReset = passwordResetMock(true);
+    const service = new TenantUsersService(
+      mockDb() as never,
+      keycloakAdmin as never,
+      { log: jest.fn() } as never,
+      { get: () => 'http://localhost:3000' } as never,
+      { generateSystem: jest.fn().mockResolvedValue(undefined) } as never,
+      passwordReset as never,
+    );
+
+    const result = await service.create(
+      { name: 'Skip Mail', email: 'skip@acme.test', role: 'permit-approver', sendInvitation: false },
+      actor,
+    );
+
+    expect(passwordReset.sendSetPasswordLink).not.toHaveBeenCalled();
+    expect(result.emailSent).toBe(false);
+    expect(result.temporaryPassword).toBeTruthy();
+  });
+
   it('creates a tenant user with multiple roles', async () => {
     const keycloakAdmin = {
       createTenantUser: jest.fn().mockResolvedValue({ id: 'kc-multi', username: 'multi@acme.test' }),

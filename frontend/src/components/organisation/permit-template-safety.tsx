@@ -564,10 +564,10 @@ export function PermitTemplateSafety({
         {customHazardOpen ? (
           <div className="grid gap-3 rounded-xl border border-border p-4">
             <FormField label="Name" htmlFor="template-hazard-name">
-              <input id="template-hazard-name" className={fieldClassName} value={customHazard.name} onChange={(event) => setCustomHazard((current) => ({ ...current, name: event.target.value }))} />
+              <input id="template-hazard-name" className={fieldClassName} value={customHazard.name} onChange={(event) => setCustomHazard((current) => ({ ...current, name: event.target.value }))} placeholder="Hazard name, e.g. Oxygen deficiency" />
             </FormField>
             <FormField label="Description" htmlFor="template-hazard-description" hint="Optional">
-              <textarea id="template-hazard-description" className={fieldClassName} rows={2} value={customHazard.description} onChange={(event) => setCustomHazard((current) => ({ ...current, description: event.target.value }))} />
+              <textarea id="template-hazard-description" className={fieldClassName} rows={2} value={customHazard.description} onChange={(event) => setCustomHazard((current) => ({ ...current, description: event.target.value }))} placeholder="What the hazard is and how it arises" />
             </FormField>
             <ExtraStringList label="Risks" values={customHazard.risks} disabled={false} onChange={(risks) => setCustomHazard((current) => ({ ...current, risks }))} />
             <ExtraStringList label="Consequences" values={customHazard.consequences} disabled={false} onChange={(consequences) => setCustomHazard((current) => ({ ...current, consequences }))} />
@@ -784,11 +784,11 @@ export function PermitTemplateSafety({
                     <div className="grid gap-2 sm:grid-cols-3">
                       <label className="grid gap-1">
                         Minimum
-                        <input className={fieldClassName} type="number" value={item.minimum ?? ""} onChange={(event) => setGasLimit(index, "minimum", event.target.value)} />
+                        <input className={fieldClassName} type="number" value={item.minimum ?? ""} onChange={(event) => setGasLimit(index, "minimum", event.target.value)} placeholder="Lowest allowed reading, e.g. 19.5" />
                       </label>
                       <label className="grid gap-1">
                         Maximum
-                        <input className={fieldClassName} type="number" value={item.maximum ?? ""} onChange={(event) => setGasLimit(index, "maximum", event.target.value)} />
+                        <input className={fieldClassName} type="number" value={item.maximum ?? ""} onChange={(event) => setGasLimit(index, "maximum", event.target.value)} placeholder="Highest allowed reading, e.g. 23.5" />
                       </label>
                       <p className="self-end text-muted-foreground">{item.unit}</p>
                     </div>
@@ -797,19 +797,19 @@ export function PermitTemplateSafety({
                     <div className="grid gap-2 sm:grid-cols-2">
                       <label className="grid gap-1">
                         Parameter
-                        <input className={fieldClassName} value={item.parameter ?? ""} onChange={(event) => onChange({ gasTests: value.gasTests.map((row, i) => (i === index ? { ...row, parameter: event.target.value } : row)) })} />
+                        <input className={fieldClassName} value={item.parameter ?? ""} onChange={(event) => onChange({ gasTests: value.gasTests.map((row, i) => (i === index ? { ...row, parameter: event.target.value } : row)) })} placeholder="Gas being measured, e.g. Oxygen" />
                       </label>
                       <label className="grid gap-1">
                         Unit
-                        <input className={fieldClassName} value={item.unit ?? ""} onChange={(event) => onChange({ gasTests: value.gasTests.map((row, i) => (i === index ? { ...row, unit: event.target.value } : row)) })} />
+                        <input className={fieldClassName} value={item.unit ?? ""} onChange={(event) => onChange({ gasTests: value.gasTests.map((row, i) => (i === index ? { ...row, unit: event.target.value } : row)) })} placeholder="Unit of the reading, e.g. %" />
                       </label>
                       <label className="grid gap-1">
                         Minimum
-                        <input className={fieldClassName} type="number" value={item.minimum ?? ""} onChange={(event) => setGasLimit(index, "minimum", event.target.value)} />
+                        <input className={fieldClassName} type="number" value={item.minimum ?? ""} onChange={(event) => setGasLimit(index, "minimum", event.target.value)} placeholder="Lowest allowed reading, e.g. 19.5" />
                       </label>
                       <label className="grid gap-1">
                         Maximum
-                        <input className={fieldClassName} type="number" value={item.maximum ?? ""} onChange={(event) => setGasLimit(index, "maximum", event.target.value)} />
+                        <input className={fieldClassName} type="number" value={item.maximum ?? ""} onChange={(event) => setGasLimit(index, "maximum", event.target.value)} placeholder="Highest allowed reading, e.g. 23.5" />
                       </label>
                       <p className="text-xs text-muted-foreground sm:col-span-2">This template only.</p>
                     </div>
@@ -861,14 +861,15 @@ export function PermitTemplateSafety({
                 className={fieldClassName}
                 maxLength={255}
                 value={extraGas.name}
+                placeholder="Gas test name, e.g. Oxygen"
                 onChange={(event) => setExtraGas((current) => ({ ...current, name: event.target.value }))}
               />
             </FormField>
             <div className="grid gap-2 sm:grid-cols-4">
-              <input className={fieldClassName} placeholder="Parameter" value={extraGas.parameter} onChange={(event) => setExtraGas((current) => ({ ...current, parameter: event.target.value }))} />
-              <input className={fieldClassName} placeholder="Unit" value={extraGas.unit} onChange={(event) => setExtraGas((current) => ({ ...current, unit: event.target.value }))} />
-              <input className={fieldClassName} type="number" placeholder="Minimum" value={extraGas.minimum} onChange={(event) => setExtraGas((current) => ({ ...current, minimum: event.target.value }))} />
-              <input className={fieldClassName} type="number" placeholder="Maximum" value={extraGas.maximum} onChange={(event) => setExtraGas((current) => ({ ...current, maximum: event.target.value }))} />
+              <input className={fieldClassName} placeholder="Gas being measured, e.g. Oxygen" value={extraGas.parameter} onChange={(event) => setExtraGas((current) => ({ ...current, parameter: event.target.value }))} />
+              <input className={fieldClassName} placeholder="Unit of the reading, e.g. %" value={extraGas.unit} onChange={(event) => setExtraGas((current) => ({ ...current, unit: event.target.value }))} />
+              <input className={fieldClassName} type="number" placeholder="Lowest allowed reading, e.g. 19.5" value={extraGas.minimum} onChange={(event) => setExtraGas((current) => ({ ...current, minimum: event.target.value }))} />
+              <input className={fieldClassName} type="number" placeholder="Highest allowed reading, e.g. 23.5" value={extraGas.maximum} onChange={(event) => setExtraGas((current) => ({ ...current, maximum: event.target.value }))} />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" disabled={!gasCatalogueReady || savingCustom} onClick={() => void addCustomGas(true)}>

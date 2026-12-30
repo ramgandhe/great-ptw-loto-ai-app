@@ -226,7 +226,7 @@ export default function PermitApprovalReviewScreen() {
             />
             {actionMode === "approve" ? (
               <>
-                <TextField label="Typed name" value={approvalName} onChangeText={setApproverSignedName} />
+                <TextField label="Typed name" value={approvalName} onChangeText={setApproverSignedName} placeholder="Type your full name to sign" />
                 {review.multiDay?.isMultiDay ? (
                   <View style={{ gap: tokens.space[2] }}>
                     <AppText variant="caption" weight="semibold">Multi-day controls</AppText>
@@ -257,7 +257,7 @@ export default function PermitApprovalReviewScreen() {
                   if (text.trim()) setCommentError(null);
                 }}
                 error={commentError}
-                placeholder={commentRequired(actionMode) ? "Required for this decision" : "Optional"}
+                placeholder={actionMode === "approve" ? "Optional note for the next approver and the issuer" : actionMode === "reject" ? "Why it is rejected, e.g. isolation plan is incomplete" : "What needs to change, e.g. add the gas test limits"}
               />
             ) : (
               <AppText variant="caption">Choose a decision to continue.</AppText>

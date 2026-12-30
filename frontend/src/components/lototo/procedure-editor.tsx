@@ -727,11 +727,11 @@ export function LototoProcedureEditor({
         <h2 className="text-sm font-semibold sm:col-span-2">Procedure</h2>
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Procedure ID</span>
-          <input className={FIELD} value={form.code} disabled={readOnly} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="A-1107-MXZ01" />
+          <input className={FIELD} value={form.code} disabled={readOnly} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="Procedure ID, e.g. A-1107-MXZ01" />
         </label>
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Title</span>
-          <input className={FIELD} value={form.title} disabled={readOnly} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Bucket elevator lockout" />
+          <input className={FIELD} value={form.title} disabled={readOnly} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title of the procedure, e.g. Bucket elevator lockout" />
         </label>
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Work location</span>
@@ -776,7 +776,7 @@ export function LototoProcedureEditor({
             disabled={readOnly}
             value={form.facility}
             onChange={(e) => setForm({ ...form, facility: e.target.value })}
-            placeholder="Plant / site / process line name"
+            placeholder="Plant, site or process line, e.g. Packaging plant"
           />
         </label>
         <label className="grid gap-1 text-sm">
@@ -786,7 +786,7 @@ export function LototoProcedureEditor({
             disabled={readOnly}
             value={form.locationText}
             onChange={(e) => setForm({ ...form, locationText: e.target.value })}
-            placeholder="Free-text location (e.g. Production Tower 8th Floor)"
+            placeholder="Where the work is, e.g. Production Tower 8th Floor"
           />
         </label>
         <label className="grid gap-1 text-sm sm:col-span-2">
@@ -796,7 +796,7 @@ export function LototoProcedureEditor({
             disabled={readOnly}
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
-            placeholder="Short description of the equipment or isolation boundary"
+            placeholder="Equipment or isolation boundary, e.g. Bucket elevator drive and inlet"
           />
         </label>
         <label className="grid gap-1 text-sm sm:col-span-2">
@@ -806,7 +806,7 @@ export function LototoProcedureEditor({
             disabled={readOnly}
             value={form.purpose}
             onChange={(e) => setForm({ ...form, purpose: e.target.value })}
-            placeholder="Why this isolation method exists (e.g. safe maintenance on this equipment)"
+            placeholder="Why this isolation exists, e.g. safe maintenance on this equipment"
           />
         </label>
         <label className="grid gap-1 text-sm sm:col-span-2">
@@ -816,7 +816,7 @@ export function LototoProcedureEditor({
             disabled={readOnly}
             value={form.scope}
             onChange={(e) => setForm({ ...form, scope: e.target.value })}
-            placeholder="What this procedure covers and what it does not (equipment, area, work types)"
+            placeholder="What this procedure covers and what it does not, e.g. drive motor and inlet chute"
           />
         </label>
         <label className="grid gap-1 text-sm sm:col-span-2">
@@ -826,7 +826,7 @@ export function LototoProcedureEditor({
             disabled={readOnly}
             value={form.authorization}
             onChange={(e) => setForm({ ...form, authorization: e.target.value })}
-            placeholder="Who may authorize and apply this isolation (roles, competence, site rules)"
+            placeholder="Who may authorize and apply this isolation, e.g. authorised isolator"
           />
         </label>
         <label className="grid gap-1 text-sm sm:col-span-2">
@@ -836,12 +836,12 @@ export function LototoProcedureEditor({
             disabled={readOnly}
             value={form.enforcement}
             onChange={(e) => setForm({ ...form, enforcement: e.target.value })}
-            placeholder="Consequences of not following this procedure"
+            placeholder="What happens if this procedure is not followed, e.g. work stops"
           />
         </label>
         <label className="grid gap-1 text-sm sm:col-span-2">
           <span className="font-medium">Note</span>
-          <textarea className={`${FIELD} min-h-20`} disabled={readOnly} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={selectedAsset ? `${selectedAsset.code} ${selectedAsset.name}` : "Prerequisites, warnings, or anything the isolator should know before starting"} />
+          <textarea className={`${FIELD} min-h-20`} disabled={readOnly} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={selectedAsset ? `Notes for ${selectedAsset.code} ${selectedAsset.name}` : "Prerequisites or warnings, e.g. confirm the line is depressurised"} />
         </label>
       </section>
 
@@ -869,11 +869,11 @@ export function LototoProcedureEditor({
               </div>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Point code</span>
-                <input className={FIELD} disabled={readOnly} value={point.pointCode} onChange={(e) => setPoint(index, { pointCode: e.target.value })} placeholder="E-1" />
+                <input className={FIELD} disabled={readOnly} value={point.pointCode} onChange={(e) => setPoint(index, { pointCode: e.target.value })} placeholder="Point code, e.g. E-1" />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Device</span>
-                <input className={FIELD} disabled={readOnly} value={point.device ?? ""} onChange={(e) => setPoint(index, { device: e.target.value })} placeholder="Breaker, valve, or flange" />
+                <input className={FIELD} disabled={readOnly} value={point.device ?? ""} onChange={(e) => setPoint(index, { device: e.target.value })} placeholder="Device to isolate, e.g. breaker, valve, or flange" />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Energy</span>
@@ -886,7 +886,7 @@ export function LototoProcedureEditor({
               {point.energyType === "other" ? (
                 <label className="grid gap-1 text-sm">
                   <span className="font-medium">Other energy</span>
-                  <input className={FIELD} disabled={readOnly} value={point.energyOtherText ?? ""} onChange={(e) => setPoint(index, { energyOtherText: e.target.value })} />
+                  <input className={FIELD} disabled={readOnly} value={point.energyOtherText ?? ""} onChange={(e) => setPoint(index, { energyOtherText: e.target.value })} placeholder="Name of the other energy, e.g. Steam" />
                 </label>
               ) : null}
               <label className="grid gap-1 text-sm">
@@ -895,7 +895,7 @@ export function LototoProcedureEditor({
               </label>
               <label className="grid gap-1 text-sm sm:col-span-2">
                 <span className="font-medium">Place</span>
-                <input className={FIELD} disabled={readOnly} value={point.locationText ?? ""} onChange={(e) => setPoint(index, { locationText: e.target.value })} placeholder="MCC-2, panel A, or the local isolator" />
+                <input className={FIELD} disabled={readOnly} value={point.locationText ?? ""} onChange={(e) => setPoint(index, { locationText: e.target.value })} placeholder="Where the device is, e.g. MCC-2, panel A" />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Method</span>
@@ -920,28 +920,28 @@ export function LototoProcedureEditor({
                   disabled={readOnly}
                   value={point.verificationMethod ?? ""}
                   onChange={(e) => setPoint(index, { verificationMethod: e.target.value })}
-                  placeholder="How to prove zero energy (e.g. meter Live-Dead-Live, then try-start)"
+                  placeholder="How to prove zero energy, e.g. meter Live-Dead-Live, then try-start"
                 />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Normal position</span>
-                <input className={FIELD} disabled={readOnly} value={point.normalPosition ?? ""} onChange={(e) => setPoint(index, { normalPosition: e.target.value })} placeholder="On, open, or running" />
+                <input className={FIELD} disabled={readOnly} value={point.normalPosition ?? ""} onChange={(e) => setPoint(index, { normalPosition: e.target.value })} placeholder="Position before isolation, e.g. On, open, or running" />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Isolated position</span>
-                <input className={FIELD} disabled={readOnly} value={point.isolatedPosition ?? ""} onChange={(e) => setPoint(index, { isolatedPosition: e.target.value })} placeholder="Off, closed, or removed" />
+                <input className={FIELD} disabled={readOnly} value={point.isolatedPosition ?? ""} onChange={(e) => setPoint(index, { isolatedPosition: e.target.value })} placeholder="Position after isolation, e.g. Off, closed, or removed" />
               </label>
               <label className="grid gap-1 text-sm sm:col-span-2">
                 <span className="font-medium">How to isolate</span>
-                <textarea className={`${FIELD} min-h-16`} disabled={readOnly} value={point.action ?? ""} onChange={(e) => setPoint(index, { action: e.target.value })} />
+                <textarea className={`${FIELD} min-h-16`} disabled={readOnly} value={point.action ?? ""} onChange={(e) => setPoint(index, { action: e.target.value })} placeholder="Steps to isolate, e.g. Open the breaker and apply lock" />
               </label>
               <label className="grid gap-1 text-sm sm:col-span-2">
                 <span className="font-medium">How to restore</span>
-                <textarea className={`${FIELD} min-h-16`} disabled={readOnly} value={point.restoreAction ?? ""} onChange={(e) => setPoint(index, { restoreAction: e.target.value })} />
+                <textarea className={`${FIELD} min-h-16`} disabled={readOnly} value={point.restoreAction ?? ""} onChange={(e) => setPoint(index, { restoreAction: e.target.value })} placeholder="Steps to restore, e.g. Remove lock and close the breaker" />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Drawing reference</span>
-                <input className={FIELD} disabled={readOnly} value={point.drawingReference ?? ""} onChange={(e) => setPoint(index, { drawingReference: e.target.value })} />
+                <input className={FIELD} disabled={readOnly} value={point.drawingReference ?? ""} onChange={(e) => setPoint(index, { drawingReference: e.target.value })} placeholder="Drawing number, e.g. EL-204" />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Restore order</span>
@@ -951,7 +951,7 @@ export function LototoProcedureEditor({
                   min={1}
                   disabled={readOnly}
                   value={point.removeOrder ?? ""}
-                  placeholder="Blank restores in reverse"
+                  placeholder="Restore sequence number, e.g. 1. Blank restores in reverse"
                   onChange={(e) => setPoint(index, { removeOrder: e.target.value ? Number(e.target.value) : null })}
                 />
               </label>
@@ -1083,7 +1083,7 @@ export function LototoProcedureEditor({
             </div>
             <label className="grid gap-1 text-sm sm:col-span-2">
               <span className="font-medium">Title</span>
-              <input className={FIELD} disabled={readOnly} value={step.title} onChange={(e) => setStep(index, { title: e.target.value })} />
+              <input className={FIELD} disabled={readOnly} value={step.title} onChange={(e) => setStep(index, { title: e.target.value })} placeholder="Title of this step, e.g. Apply personal lock" />
             </label>
             <label className="grid gap-1 text-sm sm:col-span-2">
               <span className="font-medium">Info text</span>
@@ -1092,12 +1092,12 @@ export function LototoProcedureEditor({
                 disabled={readOnly}
                 value={step.infoText ?? ""}
                 onChange={(e) => setStep(index, { infoText: e.target.value })}
-                placeholder="What the crew should know at this step"
+                placeholder="What the crew should know at this step, e.g. confirm zero energy first"
               />
             </label>
             <label className="grid gap-1 text-sm sm:col-span-2">
               <span className="font-medium">Action</span>
-              <textarea className={`${FIELD} min-h-16`} disabled={readOnly} value={step.action ?? ""} onChange={(e) => setStep(index, { action: e.target.value })} />
+              <textarea className={`${FIELD} min-h-16`} disabled={readOnly} value={step.action ?? ""} onChange={(e) => setStep(index, { action: e.target.value })} placeholder="What the crew does, e.g. Apply lock and tag" />
             </label>
             <label className="grid gap-1 text-sm sm:col-span-2">
               <span className="font-medium">Verification</span>
@@ -1106,7 +1106,7 @@ export function LototoProcedureEditor({
                 disabled={readOnly}
                 value={step.verification ?? ""}
                 onChange={(e) => setStep(index, { verification: e.target.value })}
-                placeholder="How the crew confirms this step is complete"
+                placeholder="How the crew confirms this step is complete, e.g. try-start fails"
               />
             </label>
             <label className="grid gap-1 text-sm sm:col-span-2">
@@ -1116,12 +1116,12 @@ export function LototoProcedureEditor({
                 disabled={readOnly}
                 value={step.description ?? ""}
                 onChange={(e) => setStep(index, { description: e.target.value })}
-                placeholder="Longer step description if needed"
+                placeholder="Longer step description if needed, e.g. who stands by"
               />
             </label>
             <label className="grid gap-1 text-sm sm:col-span-2">
               <span className="font-medium">Note</span>
-              <input className={FIELD} disabled={readOnly} value={step.note ?? ""} onChange={(e) => setStep(index, { note: e.target.value })} />
+              <input className={FIELD} disabled={readOnly} value={step.note ?? ""} onChange={(e) => setStep(index, { note: e.target.value })} placeholder="Extra note for this step, e.g. spare lock in the cabinet" />
             </label>
             <div className="grid gap-2 sm:col-span-2">
               <span className="text-xs text-muted-foreground">Info photo (optional)</span>
@@ -1286,11 +1286,11 @@ function ProcedureInspectionPanel({
           </label>
           <label className="grid gap-1 text-sm sm:col-span-2">
             <span className="font-medium">Employees observed</span>
-            <input className={FIELD} value={employeesObserved} onChange={(e) => setEmployeesObserved(e.target.value)} />
+            <input className={FIELD} value={employeesObserved} onChange={(e) => setEmployeesObserved(e.target.value)} placeholder="Who was observed, e.g. night shift isolators" />
           </label>
           <label className="grid gap-1 text-sm sm:col-span-2">
             <span className="font-medium">Notes</span>
-            <textarea className={`${FIELD} min-h-16`} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <textarea className={`${FIELD} min-h-16`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What was seen during the review" />
           </label>
           <div className="sm:col-span-2">
             <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Record inspection"}</Button>

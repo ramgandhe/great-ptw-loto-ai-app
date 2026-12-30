@@ -77,8 +77,7 @@ export function ClosureDialog({
             disabled={isSubmitting}
             onChange={(event) => onCommentChange(event.target.value)}
             rows={3}
-            className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-          />
+            className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" placeholder="What was checked before closing, e.g. area restored" />
         </div>
 
         {error ? (

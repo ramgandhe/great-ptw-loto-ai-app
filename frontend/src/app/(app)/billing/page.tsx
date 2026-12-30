@@ -268,8 +268,7 @@ export default function BillingPage() {
                     className="rounded-md border border-border bg-background px-3 py-2"
                     value={usageMetricKey}
                     onChange={(event) => setUsageMetricKey(event.target.value)}
-                    required
-                  />
+                    required placeholder="Usage metric, e.g. permits" />
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
                   Quantity
@@ -278,7 +277,7 @@ export default function BillingPage() {
                     min={0}
                     step={1}
                     inputMode="numeric"
-                    placeholder="e.g. 12"
+                    placeholder="Quantity used, e.g. 12"
                     className="rounded-md border border-border bg-background px-3 py-2"
                     value={usageQuantity}
                     onChange={(event) => setUsageQuantity(event.target.value)}
@@ -293,8 +292,7 @@ export default function BillingPage() {
                     className="rounded-md border border-border bg-background px-3 py-2"
                     value={usagePeriod}
                     onChange={(event) => setUsagePeriod(event.target.value)}
-                    required
-                  />
+                    required placeholder="Billing period, e.g. 2026-09" />
                 </label>
                 <Button type="submit" disabled={isSubmitting} className="w-fit">
                   Save usage

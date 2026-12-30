@@ -62,8 +62,7 @@ export function GasTestFields({
           title={NAME_HINT}
           maxLength={255}
           className={FIELD_CLASS}
-          onChange={(event) => onChange({ ...form, name: event.target.value })}
-        />
+          onChange={(event) => onChange({ ...form, name: event.target.value })} placeholder="Gas test name, e.g. Oxygen" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Parameter</span>
@@ -72,8 +71,7 @@ export function GasTestFields({
           value={form.parameter}
           maxLength={255}
           className={FIELD_CLASS}
-          onChange={(event) => onChange({ ...form, parameter: event.target.value })}
-        />
+          onChange={(event) => onChange({ ...form, parameter: event.target.value })} placeholder="Gas being measured, e.g. Oxygen" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Unit</span>
@@ -82,8 +80,7 @@ export function GasTestFields({
           value={form.unit}
           maxLength={32}
           className={FIELD_CLASS}
-          onChange={(event) => onChange({ ...form, unit: event.target.value })}
-        />
+          onChange={(event) => onChange({ ...form, unit: event.target.value })} placeholder="Unit of the reading, e.g. %" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Minimum</span>
@@ -92,8 +89,7 @@ export function GasTestFields({
           inputMode="decimal"
           value={form.minimum}
           className={FIELD_CLASS}
-          onChange={(event) => onChange({ ...form, minimum: event.target.value })}
-        />
+          onChange={(event) => onChange({ ...form, minimum: event.target.value })} placeholder="Lowest allowed reading, e.g. 19.5" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Maximum</span>
@@ -102,8 +98,7 @@ export function GasTestFields({
           inputMode="decimal"
           value={form.maximum}
           className={FIELD_CLASS}
-          onChange={(event) => onChange({ ...form, maximum: event.target.value })}
-        />
+          onChange={(event) => onChange({ ...form, maximum: event.target.value })} placeholder="Highest allowed reading, e.g. 23.5" />
       </label>
     </>
   );

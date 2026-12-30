@@ -137,26 +137,33 @@ function createLocalId() {
   return `local-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function assetLabel(asset: AssetRecord, locationId: string, locationNames: Record<string, string>) {
+  const place = asset.workLocationId !== locationId ? locationNames[asset.workLocationId] : "";
+  return place ? `${asset.code} — ${asset.name} · ${place}` : `${asset.code} — ${asset.name}`;
+}
+
 function PermitAssets({
   locationId,
   assets,
   selectedIds,
   disabled,
   onToggle,
+  locationNames,
 }: {
   locationId: string;
   assets: AssetRecord[];
   selectedIds: string[];
   disabled: boolean;
   onToggle: (assetId: string) => void;
+  locationNames: Record<string, string>;
 }) {
   const { tokens } = useTheme();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
-  const visible = assets.filter((asset) => !needle || `${asset.code} ${asset.name}`.toLowerCase().includes(needle));
+  const visible = assets.filter((asset) => !needle || `${asset.code} ${asset.name} ${locationNames[asset.workLocationId] ?? ""}`.toLowerCase().includes(needle));
   const selected = selectedIds.map((id) => {
     const asset = assets.find((row) => row.id === id);
-    return { id, label: asset ? `${asset.code} — ${asset.name}` : "Saved asset" };
+    return { id, label: asset ? assetLabel(asset, locationId, locationNames) : "Saved asset" };
   });
   return (
     <View style={{ gap: tokens.space[2] }}>
@@ -179,7 +186,7 @@ function PermitAssets({
       {!locationId ? (
         <AppText variant="caption">Choose a work location to pick assets there.</AppText>
       ) : assets.length === 0 ? (
-        <AppText variant="caption">No assets are recorded at this work location.</AppText>
+        <AppText variant="caption">No assets are recorded at this work location or under it.</AppText>
       ) : (
         <View style={{ gap: tokens.space[2] }}>
           {selected.length > 0 ? (
@@ -214,7 +221,7 @@ function PermitAssets({
                     <View style={{ width: 18, height: 18, borderRadius: 4, borderWidth: 1, borderColor: on ? tokens.colors.primary : tokens.colors.inputBorder, backgroundColor: on ? tokens.colors.primary : "transparent", alignItems: "center", justifyContent: "center" }}>
                       {on ? <Check size={12} color={tokens.colors.primaryForeground} strokeWidth={3} /> : null}
                     </View>
-                    <AppText variant="body">{`${asset.code} — ${asset.name}`}</AppText>
+                    <AppText variant="body">{assetLabel(asset, locationId, locationNames)}</AppText>
                   </Pressable>
                 );
               })}
@@ -1097,8 +1104,8 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
             />
           </StepCard>
           <StepCard title="The job">
-            <TextField label="Title" required value={form.title} editable={!isReadOnly} onChangeText={(value) => setForm((current) => ({ ...current, title: value }))} placeholder="For example: replace pump seal" />
-            <TextField label="What will be done" multiline value={form.workScope} editable={!isReadOnly} onChangeText={(value) => setForm({ ...form, workScope: value })} placeholder="The steps, tools and anything unusual" />
+            <TextField label="Title" required value={form.title} editable={!isReadOnly} onChangeText={(value) => setForm((current) => ({ ...current, title: value }))} placeholder="Title of the permit, e.g. Replace pump seal" />
+            <TextField label="What will be done" multiline value={form.workScope} editable={!isReadOnly} onChangeText={(value) => setForm({ ...form, workScope: value })} placeholder="What will be done and how, e.g. Isolate, drain and replace the seal" />
           </StepCard>
         </>
       ) : null}
@@ -1153,11 +1160,12 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               value={form.exactSpot}
               editable={!isReadOnly && !operatorOnly}
               onChangeText={(exactSpot) => setForm({ ...form, exactSpot })}
-              placeholder="For example: north side of the pump skid"
+              placeholder="A spot inside the work location, e.g. north side of the pump skid"
             />
             <PermitAssets
               locationId={form.workLocationId}
               assets={assets}
+              locationNames={Object.fromEntries(workLocations.map((row) => [row.id, row.pathText || row.name]))}
               selectedIds={form.assetIds}
               disabled={isReadOnly || templateLocked || operatorOnly}
               onToggle={(id) => {
@@ -1298,6 +1306,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                         value={hazard.description}
                         editable={!detailsLocked}
                         onChangeText={(description) => setForm({ ...form, hazards: form.hazards.map((h) => (h === hazard ? { ...h, description } : h)) })}
+                        placeholder="How this hazard is controlled, e.g. continuous gas monitoring"
                       />
                     </>
                   ) : null}
@@ -1375,11 +1384,11 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
             })}
             {!siteDetailsLocked && canAddCustomHazard(siteSafetyMode) && customHazardOpen ? (
               <Card>
-                <TextField label="Name" value={customHazardDraft.name} onChangeText={(name) => setCustomHazardDraft({ ...customHazardDraft, name })} />
-                <TextField label="Description" hint="Optional" value={customHazardDraft.description} onChangeText={(description) => setCustomHazardDraft({ ...customHazardDraft, description })} />
-                <TextField label="Risks" hint="One per line" multiline value={customHazardDraft.risks} onChangeText={(risks) => setCustomHazardDraft({ ...customHazardDraft, risks })} />
-                <TextField label="Consequences" hint="Optional. One per line" multiline value={customHazardDraft.consequences} onChangeText={(consequences) => setCustomHazardDraft({ ...customHazardDraft, consequences })} />
-                <TextField label="Controls" hint="One per line" multiline value={customHazardDraft.controls} onChangeText={(controls) => setCustomHazardDraft({ ...customHazardDraft, controls })} />
+                <TextField label="Name" value={customHazardDraft.name} onChangeText={(name) => setCustomHazardDraft({ ...customHazardDraft, name })} placeholder="Hazard name, e.g. Oxygen deficiency" />
+                <TextField label="Description" hint="Optional" value={customHazardDraft.description} onChangeText={(description) => setCustomHazardDraft({ ...customHazardDraft, description })} placeholder="What the hazard is and how it arises" />
+                <TextField label="Risks" hint="One per line" multiline value={customHazardDraft.risks} onChangeText={(risks) => setCustomHazardDraft({ ...customHazardDraft, risks })} placeholder="One risk per line, e.g. Oxygen below 19.5%" />
+                <TextField label="Consequences" hint="Optional. One per line" multiline value={customHazardDraft.consequences} onChangeText={(consequences) => setCustomHazardDraft({ ...customHazardDraft, consequences })} placeholder="One consequence per line, e.g. Unconsciousness" />
+                <TextField label="Controls" hint="One per line" multiline value={customHazardDraft.controls} onChangeText={(controls) => setCustomHazardDraft({ ...customHazardDraft, controls })} placeholder="One control per line, e.g. Continuous gas monitoring" />
                 <Button label="Add to this permit only" disabled={!customHazardReady} onPress={() => addCustomHazard(false)} />
                 <Button label="Add to this permit and ask the organisation" variant="outline" disabled={!customHazardReady} onPress={() => addCustomHazard(true)} />
                 <Button label="Cancel" variant="outline" onPress={() => setCustomHazardOpen(false)} />
@@ -1571,6 +1580,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                                 })
                               }
                               hint="Used as the isolation title when this permit is approved."
+                              placeholder="Isolation title, e.g. Compressor C-12 lockout"
                             />
                           ) : null}
                         </Card>
@@ -1653,6 +1663,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                         <>
                           <TextField
                             label="Minimum"
+                            placeholder="Lowest allowed reading, e.g. 19.5"
                             value={row.minimum == null ? "" : String(row.minimum)}
                             keyboardType="decimal-pad"
                             onChangeText={(value) => {
@@ -1672,6 +1683,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                           />
                           <TextField
                             label="Maximum"
+                            placeholder="Highest allowed reading, e.g. 23.5"
                             value={row.maximum == null ? "" : String(row.maximum)}
                             keyboardType="decimal-pad"
                             onChangeText={(value) => {
@@ -1813,15 +1825,16 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
                 <AppText variant="label">Add a test for this permit</AppText>
                 <TextField
                   label="Parameter"
+                  placeholder="Gas being measured, e.g. Oxygen"
                   value={extraGas.parameter}
                   onChangeText={(parameter) => {
                     setGasAddNotice(null);
                     setExtraGas({ ...extraGas, parameter });
                   }}
                 />
-                <TextField label="Unit" value={extraGas.unit} onChangeText={(unit) => setExtraGas({ ...extraGas, unit })} />
-                <TextField label="Minimum" value={extraGas.minimum} keyboardType="decimal-pad" onChangeText={(minimum) => setExtraGas({ ...extraGas, minimum })} />
-                <TextField label="Maximum" value={extraGas.maximum} keyboardType="decimal-pad" onChangeText={(maximum) => setExtraGas({ ...extraGas, maximum })} />
+                <TextField label="Unit" value={extraGas.unit} onChangeText={(unit) => setExtraGas({ ...extraGas, unit })} placeholder="Unit of the reading, e.g. %" />
+                <TextField label="Minimum" value={extraGas.minimum} keyboardType="decimal-pad" onChangeText={(minimum) => setExtraGas({ ...extraGas, minimum })} placeholder="Lowest allowed reading, e.g. 19.5" />
+                <TextField label="Maximum" value={extraGas.maximum} keyboardType="decimal-pad" onChangeText={(maximum) => setExtraGas({ ...extraGas, maximum })} placeholder="Highest allowed reading, e.g. 23.5" />
                 <Button
                   label="Add test"
                   variant="outline"
@@ -2023,6 +2036,7 @@ export function PermitWizard({ mode, permitId, initialDetail, initialForm }: Per
               label="Typed name"
               value={signedName ?? formOptions?.userName ?? ""}
               onChangeText={setSignedName}
+              placeholder="Type your full name to sign"
             />
           ) : null}
         </>
@@ -2143,6 +2157,7 @@ function HazardLineList({
           <View style={{ flex: 1 }}>
             <TextField
               label={`${title} addition ${index + 1}`}
+              placeholder={`${title}, e.g. site-specific item`}
               value={value}
               editable={!disabled}
               onChangeText={(next) => {

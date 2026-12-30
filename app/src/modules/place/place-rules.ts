@@ -126,18 +126,32 @@ export function locationScope(
   return { allLocations: false, locationIds: [...ids] };
 }
 
-/** Code derived from a location name: uppercase, hyphenated, unique-ready. */
-export function locationCodeFromName(name: string): string {
-  const slug = name
+export const GENERATED_CODE_MAX = 24;
+
+/** Keep a generated code within `max`, cutting at the last hyphen when one sits inside the window. */
+export function fitGeneratedCode(slug: string, max = GENERATED_CODE_MAX): string {
+  if (slug.length <= max) return slug;
+  const cut = slug.slice(0, max);
+  const hyphen = cut.lastIndexOf('-');
+  const fitted = hyphen > 0 ? cut.slice(0, hyphen) : cut;
+  return fitted.replace(/-+$/g, '') || cut.replace(/-+$/g, '') || slug.slice(0, max);
+}
+
+function slugFromName(name: string): string {
+  return name
     .trim()
     .toUpperCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64);
+    .replace(/^-+|-+$/g, '');
+}
+
+/** Code derived from a location name: uppercase, hyphenated, unique-ready. */
+export function locationCodeFromName(name: string): string {
+  const slug = slugFromName(name);
   if (!slug || !/^[\p{L}\p{N}]/u.test(slug)) {
     return 'LOC';
   }
-  return slug;
+  return fitGeneratedCode(slug);
 }
 
 /** Next unused code in a site. `taken` is compared case-insensitively. */
@@ -147,14 +161,17 @@ export function nextUniqueCode(base: string, taken: ReadonlySet<string>): string
   if (!used.has(seed.toLowerCase())) {
     return seed;
   }
+  const raw = slugFromName(base) || seed;
   for (let n = 2; n < 1000; n += 1) {
     const suffix = `-${n}`;
-    const candidate = `${seed.slice(0, Math.max(1, 64 - suffix.length))}${suffix}`;
+    const stem = fitGeneratedCode(raw, Math.max(1, GENERATED_CODE_MAX - suffix.length));
+    const candidate = `${stem}${suffix}`;
     if (!used.has(candidate.toLowerCase())) {
       return candidate;
     }
   }
-  return `${seed.slice(0, 52)}-${Date.now().toString(36)}`.slice(0, 64);
+  const stamp = Date.now().toString(36);
+  return `${fitGeneratedCode(raw, Math.max(1, GENERATED_CODE_MAX - stamp.length - 1))}-${stamp}`;
 }
 
 /**

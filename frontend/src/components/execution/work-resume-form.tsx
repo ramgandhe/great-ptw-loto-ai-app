@@ -104,8 +104,7 @@ export function WorkResumeForm({ work, disabled, isSubmitting, onSubmit }: WorkR
               className="mt-1 min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               value={crewUserIds}
               disabled={disabled || isSubmitting}
-              onChange={(event) => setCrewUserIds(event.target.value)}
-            />
+              onChange={(event) => setCrewUserIds(event.target.value)} placeholder="Workforce user IDs, comma-separated" />
           </label>
           {suggested.length > 0 ? (
             <Button
@@ -123,7 +122,7 @@ export function WorkResumeForm({ work, disabled, isSubmitting, onSubmit }: WorkR
         value={notes}
         disabled={disabled || isSubmitting}
         onChange={(event) => setNotes(event.target.value)}
-        placeholder="Optional notes"
+        placeholder="Optional notes for today’s work"
         rows={2}
         className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
       />

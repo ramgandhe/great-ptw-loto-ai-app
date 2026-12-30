@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 import { NAME_MESSAGE, NAME_REGEX, PIN_MESSAGE, PIN_REGEX, TEXT_MESSAGE, TEXT_REGEX } from '../../../common/validation';
 
 export class CreateTenantDto {
@@ -56,6 +56,10 @@ export class CreateTenantDto {
   @MaxLength(32)
   @Matches(PIN_REGEX, { message: PIN_MESSAGE('pin') })
   pin!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  sendInvitation?: boolean;
 }
 
 export class UpdateTenantDto {

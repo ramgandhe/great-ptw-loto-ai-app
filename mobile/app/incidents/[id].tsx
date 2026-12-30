@@ -135,12 +135,12 @@ export default function IncidentDetailScreen() {
           </View>
           <View style={step}>
             <AppText variant="label">2. Root cause</AppText>
-            <TextField label="Why it happened" multiline value={rootCause} onChangeText={setRootCause} />
+            <TextField label="Why it happened" multiline value={rootCause} onChangeText={setRootCause} placeholder="What caused it, e.g. worn gasket failed under pressure" />
             <Button label="Record root cause" variant="outline" disabled={!rootCause.trim()} style={{ alignSelf: "flex-start" }} onPress={() => void runAction(() => recordRootCause(incident.id, { description: rootCause.trim() }))} />
           </View>
           <View style={step}>
             <AppText variant="label">3. Corrective action</AppText>
-            <TextField label="Action" value={correctiveTitle} onChangeText={setCorrectiveTitle} placeholder="For example: replace the worn gasket" />
+            <TextField label="Action" value={correctiveTitle} onChangeText={setCorrectiveTitle} placeholder="Fix to make, e.g. replace the worn gasket" />
             <SelectField label="Owner" value={ownerId} options={people} placeholder="Choose a person" onChange={setOwnerId} />
             <AppText variant="caption">Due in seven days.</AppText>
             <Button

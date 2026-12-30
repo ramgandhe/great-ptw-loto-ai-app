@@ -54,7 +54,7 @@ export function VerificationEvidenceCapture({
             disabled={disabled}
             value={comment}
             onChange={(e) => onCommentChange(e.target.value)}
-            placeholder="Evidence note or comment (optional)..."
+            placeholder="What this evidence shows, e.g. lock applied at MCC-2"
             className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
           />
         </div>

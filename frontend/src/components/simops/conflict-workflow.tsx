@@ -99,8 +99,7 @@ export function ConflictWorkflow({ detail, onUpdated }: ConflictWorkflowProps) {
                 className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
                 rows={3}
                 value={riskSummary}
-                onChange={(event) => setRiskSummary(event.target.value)}
-              />
+                onChange={(event) => setRiskSummary(event.target.value)} placeholder="What could go wrong when both jobs run" />
             </label>
             <Button
               disabled={isSubmitting || !riskSummary.trim()}
@@ -132,8 +131,7 @@ export function ConflictWorkflow({ detail, onUpdated }: ConflictWorkflowProps) {
                   className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
                   rows={2}
                   value={planSummary}
-                  onChange={(event) => setPlanSummary(event.target.value)}
-                />
+                  onChange={(event) => setPlanSummary(event.target.value)} placeholder="How both jobs are kept safe" />
               </label>
               <label className="block text-sm">
                 Primary action
@@ -141,8 +139,7 @@ export function ConflictWorkflow({ detail, onUpdated }: ConflictWorkflowProps) {
                   className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
                   rows={2}
                   value={actionDescription}
-                  onChange={(event) => setActionDescription(event.target.value)}
-                />
+                  onChange={(event) => setActionDescription(event.target.value)} placeholder="First action, e.g. stagger the start by two hours" />
               </label>
               <Button
                 disabled={isSubmitting || !planSummary.trim() || !actionDescription.trim()}
@@ -171,8 +168,7 @@ export function ConflictWorkflow({ detail, onUpdated }: ConflictWorkflowProps) {
               className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
               rows={2}
               value={approvalComments}
-              onChange={(event) => setApprovalComments(event.target.value)}
-            />
+              onChange={(event) => setApprovalComments(event.target.value)} placeholder="Why this clash can proceed" />
           </label>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -206,8 +202,7 @@ export function ConflictWorkflow({ detail, onUpdated }: ConflictWorkflowProps) {
             className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
             rows={2}
             value={rejectionReason}
-            onChange={(event) => setRejectionReason(event.target.value)}
-          />
+            onChange={(event) => setRejectionReason(event.target.value)} placeholder="Why this clash is rejected" />
         </label>
         <Button
           variant="danger"

@@ -209,8 +209,7 @@ export default function ChecklistsPage() {
               autoFocus
               value={form.name}
               className={FIELD_CLASS}
-              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-            />
+              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} placeholder="Checklist name, e.g. Hot work start" />
           </label>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">Code</span>
@@ -218,8 +217,7 @@ export default function ChecklistsPage() {
               required
               value={form.code}
               className={`${FIELD_CLASS} font-mono`}
-              onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value }))}
-            />
+              onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value }))} placeholder="Short code, e.g. HOT-START" />
           </label>
           <label className="grid gap-1.5 text-sm sm:col-span-2">
             <span className="font-medium">
@@ -229,8 +227,7 @@ export default function ChecklistsPage() {
               value={form.description}
               rows={2}
               className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
-            />
+              onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))} placeholder="When this checklist is used" />
           </label>
 
           <fieldset className="grid gap-2 sm:col-span-2">
@@ -241,7 +238,7 @@ export default function ChecklistsPage() {
                   required
                   value={item.description}
                   aria-label={`Item ${index + 1}`}
-                  placeholder={`Item ${index + 1}`}
+                  placeholder={`Checklist item ${index + 1}, e.g. Fire watch in place`}
                   className={`${FIELD_CLASS} text-sm`}
                   onChange={(e) => setItem(index, { description: e.target.value })}
                 />

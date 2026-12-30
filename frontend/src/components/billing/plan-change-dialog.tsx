@@ -82,8 +82,7 @@ export function PlanChangeDialog({
               className="min-h-20 rounded-md border border-border bg-background px-3 py-2"
               value={reason}
               onChange={(event) => onReasonChange(event.target.value)}
-              maxLength={500}
-            />
+              maxLength={500} placeholder="Why the plan is changing" />
           </label>
         ) : null}
 

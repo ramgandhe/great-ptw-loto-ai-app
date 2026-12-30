@@ -839,7 +839,7 @@ export default function PermitExecutionPage() {
                     required
                     disabled={isSubmitting || !canRunThisPermit || workWriteBlocked}
                     onChange={(event) => setProgressSummary(event.target.value)}
-                    placeholder="Describe work completed or current status..."
+                    placeholder="Work completed or current status, e.g. seal replaced"
                     rows={3}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   />
@@ -934,7 +934,7 @@ export default function PermitExecutionPage() {
                     required
                     disabled={isSubmitting || completeOff || workWriteBlocked}
                     onChange={(event) => setCompleteComment(event.target.value)}
-                    placeholder="Completion comments (required)"
+                    placeholder="What was completed, e.g. work finished and area restored"
                     rows={3}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   />

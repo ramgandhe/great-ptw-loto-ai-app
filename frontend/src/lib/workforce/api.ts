@@ -5,7 +5,7 @@ import type { CompetencyRecord, CreatedTenantUser, TenantUser, WorkforceRecord }
 function crud<T extends { id: string }>(basePath: string) {
   return {
     list: () => fetchApi<T[]>(basePath),
-    create: (payload: Partial<T>) =>
+    create: (payload: Partial<T> & { sendInvitation?: boolean }) =>
       fetchApi<T>(basePath, { method: "POST", body: JSON.stringify(payload) }),
     update: (id: string, payload: Partial<T>) =>
       fetchApi<T>(`${basePath}/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
@@ -72,6 +72,7 @@ export function createTenantUser(payload: {
   workLocationId?: string;
   workLocationIds?: string[];
   phone?: string | null;
+  sendInvitation?: boolean;
 }) {
   return fetchApi<CreatedTenantUser>("/tenant-users", {
     method: "POST",

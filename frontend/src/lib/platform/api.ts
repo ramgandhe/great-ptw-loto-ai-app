@@ -111,6 +111,7 @@ export const platformTenantsApi = {
     ownerEmail: string;
     ownerFirstName?: string;
     ownerLastName?: string;
+    sendInvitation?: boolean;
   }) =>
     fetchApi<CreatedTenant>("/platform/tenants", {
       method: "POST",

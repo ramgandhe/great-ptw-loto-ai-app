@@ -123,19 +123,19 @@ export function SimpleCompleteForm({
       <Check label={confirmLabel} checked={confirmed} onChange={setConfirmed} />
       <label className="grid gap-1 text-sm">
         <span className="font-medium">Note (optional)</span>
-        <textarea className={`${FIELD} min-h-16`} value={comment} onChange={(event) => setComment(event.target.value)} />
+        <textarea className={`${FIELD} min-h-16`} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Note for this point, e.g. lock applied at MCC-2" />
       </label>
       <label className="grid gap-1 text-sm">
         <span className="font-medium">Position confirmed (optional)</span>
-        <input className={FIELD} value={positionConfirmed} onChange={(event) => setPositionConfirmed(event.target.value)} placeholder={point.isolatedPosition || "Isolated"} />
+        <input className={FIELD} value={positionConfirmed} onChange={(event) => setPositionConfirmed(event.target.value)} placeholder={point.isolatedPosition ? `Confirmed position, e.g. ${point.isolatedPosition}` : "Confirmed position, e.g. Isolated"} />
       </label>
       <label className="grid gap-1 text-sm">
         <span className="font-medium">Lock number (optional)</span>
-        <input className={FIELD} value={lockNumber} onChange={(event) => setLockNumber(event.target.value)} />
+        <input className={FIELD} value={lockNumber} onChange={(event) => setLockNumber(event.target.value)} placeholder="Lock number, e.g. L-104" />
       </label>
       <label className="grid gap-1 text-sm">
         <span className="font-medium">Tag number (optional)</span>
-        <input className={FIELD} value={tagNumber} onChange={(event) => setTagNumber(event.target.value)} />
+        <input className={FIELD} value={tagNumber} onChange={(event) => setTagNumber(event.target.value)} placeholder="Tag number, e.g. T-22" />
       </label>
       <EvidenceField required={requireEvidence} file={evidence} onChange={setEvidence} />
       {evidenceError ? <p role="alert" className="text-sm text-destructive">{evidenceError}</p> : null}
@@ -212,11 +212,11 @@ export function ProofForm({
         <>
           <label className="grid gap-1 text-sm">
             <span className="font-medium">Instrument</span>
-            <input className={FIELD} value={instrument} onChange={(event) => setInstrument(event.target.value)} />
+            <input className={FIELD} value={instrument} onChange={(event) => setInstrument(event.target.value)} placeholder="Instrument make or model, e.g. Fluke 117" />
           </label>
           <label className="grid gap-1 text-sm">
             <span className="font-medium">Serial number</span>
-            <input className={FIELD} value={serial} onChange={(event) => setSerial(event.target.value)} />
+            <input className={FIELD} value={serial} onChange={(event) => setSerial(event.target.value)} placeholder="Instrument serial, e.g. SN-44821" />
           </label>
           <label className="grid gap-1 text-sm">
             <span className="font-medium">Calibration date</span>
@@ -235,7 +235,7 @@ export function ProofForm({
               className={FIELD}
               value={String(readings.reading ?? "")}
               onChange={(event) => setReadings({ ...readings, reading: event.target.value })}
-              placeholder="0 is valid when the vent and bleed are open"
+              placeholder="Gauge reading, e.g. 0 when vent and bleed are open"
             />
           </label>
           <Check label="Vent is open" checked={flag("ventOpen")} onChange={(value) => setReadings({ ...readings, ventOpen: value })} />
@@ -245,7 +245,7 @@ export function ProofForm({
       {point.proof === "temperature" ? (
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Temperature reading</span>
-          <input className={FIELD} value={String(readings.reading ?? "")} onChange={(event) => setReadings({ ...readings, reading: event.target.value })} />
+          <input className={FIELD} value={String(readings.reading ?? "")} onChange={(event) => setReadings({ ...readings, reading: event.target.value })} placeholder="Temperature reading, e.g. 32 °C" />
         </label>
       ) : null}
       {point.proof === "no_movement" || point.proof === "pin" ? (
@@ -265,7 +265,7 @@ export function ProofForm({
       ) : null}
       <label className="grid gap-1 text-sm">
         <span className="font-medium">Comment</span>
-        <input className={FIELD} value={comment} onChange={(event) => setComment(event.target.value)} />
+        <input className={FIELD} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="What the proof showed, e.g. meter read dead" />
       </label>
       <EvidenceField required={requireEvidence} file={evidence} onChange={setEvidence} />
       <div className="flex flex-wrap gap-2">

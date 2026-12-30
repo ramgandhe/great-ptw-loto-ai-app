@@ -38,6 +38,7 @@ type TenantForm = {
   state: string;
   country: string;
   pin: string;
+  sendInvitation: boolean;
 };
 
 const EMPTY_FORM: TenantForm = {
@@ -52,6 +53,7 @@ const EMPTY_FORM: TenantForm = {
   state: "",
   country: "",
   pin: "",
+  sendInvitation: true,
 };
 
 function profileOf(form: TenantForm) {
@@ -74,7 +76,7 @@ export default function PlatformTenantsPage() {
   const [requests, setRequests] = useState<AccessRequest[]>([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [formOpen, setFormOpen] = useState(false);
-  const [created, setCreated] = useState<CreatedTenant | null>(null);
+  const [created, setCreated] = useState<(CreatedTenant & { invitationSkipped?: boolean }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -191,10 +193,11 @@ export default function PlatformTenantsPage() {
         ownerEmail: form.ownerEmail.trim(),
         ownerFirstName: form.ownerFirstName.trim() || undefined,
         ownerLastName: form.ownerLastName.trim() || undefined,
+        sendInvitation: form.sendInvitation,
       });
-      toast(`${profile.organisationName} invited`);
+      toast(form.sendInvitation ? `${profile.organisationName} invited` : `${profile.organisationName} added`);
       closeForm();
-      setCreated(result);
+      setCreated({ ...result, invitationSkipped: !form.sendInvitation });
       setView("organisations");
       await loadTenants();
     } catch (err) {
@@ -337,7 +340,7 @@ export default function PlatformTenantsPage() {
         <div
           role="status"
           className={`reveal-in rounded-xl border bg-card p-5 text-sm ${
-            created.emailSent ? "border-(--status-success)/40" : "border-destructive/30"
+            created.emailSent || created.invitationSkipped ? "border-(--status-success)/40" : "border-destructive/30"
           }`}
         >
           <div className="flex items-start justify-between gap-3">
@@ -345,7 +348,9 @@ export default function PlatformTenantsPage() {
               <p className="font-semibold">
                 {created.emailSent
                   ? `${created.ownerEmail} invited`
-                  : `${created.ownerEmail} invited, but the email could not be sent`}
+                  : created.invitationSkipped
+                    ? `${created.ownerEmail} added`
+                    : `${created.ownerEmail} invited, but the email could not be sent`}
               </p>
               <p className="mt-1 text-muted-foreground">{created.signInHint}</p>
             </div>
@@ -402,8 +407,7 @@ export default function PlatformTenantsPage() {
               maxLength={255}
               value={form.organisationName}
               className={FIELD_CLASS}
-              onChange={(e) => setForm((prev) => ({ ...prev, organisationName: e.target.value }))}
-            />
+              onChange={(e) => setForm((prev) => ({ ...prev, organisationName: e.target.value }))} placeholder="Organisation name, e.g. North Plant" />
           </label>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">Owner email</span>
@@ -412,8 +416,7 @@ export default function PlatformTenantsPage() {
               type="email"
               value={form.ownerEmail}
               className={FIELD_CLASS}
-              onChange={(e) => setForm((prev) => ({ ...prev, ownerEmail: e.target.value }))}
-            />
+              onChange={(e) => setForm((prev) => ({ ...prev, ownerEmail: e.target.value }))} placeholder="Owner work email, e.g. owner@company.com" />
           </label>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">
@@ -425,8 +428,7 @@ export default function PlatformTenantsPage() {
               maxLength={255}
               value={form.ownerFirstName}
               className={FIELD_CLASS}
-              onChange={(e) => setForm((prev) => ({ ...prev, ownerFirstName: e.target.value }))}
-            />
+              onChange={(e) => setForm((prev) => ({ ...prev, ownerFirstName: e.target.value }))} placeholder="Owner first name, e.g. Priya" />
           </label>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">
@@ -438,8 +440,7 @@ export default function PlatformTenantsPage() {
               maxLength={255}
               value={form.ownerLastName}
               className={FIELD_CLASS}
-              onChange={(e) => setForm((prev) => ({ ...prev, ownerLastName: e.target.value }))}
-            />
+              onChange={(e) => setForm((prev) => ({ ...prev, ownerLastName: e.target.value }))} placeholder="Owner last name, e.g. Shah" />
           </label>
           <label className="grid gap-1.5 text-sm sm:col-span-2">
             <span className="font-medium">
@@ -449,8 +450,7 @@ export default function PlatformTenantsPage() {
               maxLength={2000}
               value={form.about}
               className="min-h-24 rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              onChange={(e) => setForm((prev) => ({ ...prev, about: e.target.value }))}
-            />
+              onChange={(e) => setForm((prev) => ({ ...prev, about: e.target.value }))} placeholder="What the organisation does, e.g. packaging plant" />
           </label>
           <label className="grid gap-1.5 text-sm sm:col-span-2">
             <span className="font-medium">Industry</span>
@@ -479,8 +479,7 @@ export default function PlatformTenantsPage() {
                 maxLength={255}
                 value={form.addressLine1}
                 className={FIELD_CLASS}
-                onChange={(e) => setForm((prev) => ({ ...prev, addressLine1: e.target.value }))}
-              />
+                onChange={(e) => setForm((prev) => ({ ...prev, addressLine1: e.target.value }))} placeholder="Street and building, e.g. 12 Industrial Estate" />
             </label>
             <label className="grid gap-1.5 text-sm sm:col-span-2">
               <span className="font-medium">
@@ -492,8 +491,7 @@ export default function PlatformTenantsPage() {
                 maxLength={255}
                 value={form.addressLine2}
                 className={FIELD_CLASS}
-                onChange={(e) => setForm((prev) => ({ ...prev, addressLine2: e.target.value }))}
-              />
+                onChange={(e) => setForm((prev) => ({ ...prev, addressLine2: e.target.value }))} placeholder="Area or landmark, e.g. Near Gate 2" />
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">State</span>
@@ -504,8 +502,7 @@ export default function PlatformTenantsPage() {
                 maxLength={128}
                 value={form.state}
                 className={FIELD_CLASS}
-                onChange={(e) => setForm((prev) => ({ ...prev, state: e.target.value }))}
-              />
+                onChange={(e) => setForm((prev) => ({ ...prev, state: e.target.value }))} placeholder="State, e.g. Maharashtra" />
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">Country</span>
@@ -516,8 +513,7 @@ export default function PlatformTenantsPage() {
                 maxLength={128}
                 value={form.country}
                 className={FIELD_CLASS}
-                onChange={(e) => setForm((prev) => ({ ...prev, country: e.target.value }))}
-              />
+                onChange={(e) => setForm((prev) => ({ ...prev, country: e.target.value }))} placeholder="Country, e.g. India" />
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">
@@ -536,8 +532,18 @@ export default function PlatformTenantsPage() {
                   }
                 }}
                 onBlur={() => handlePinLookup(form.pin)}
+                placeholder="Postal PIN, e.g. 400001"
               />
               {pinLookupError ? <span className="text-xs text-destructive">{pinLookupError}</span> : null}
+            </label>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={form.sendInvitation}
+                disabled={saving}
+                onChange={(e) => setForm((prev) => ({ ...prev, sendInvitation: e.target.checked }))}
+              />
+              Send invitation
             </label>
           </div>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
@@ -731,8 +737,7 @@ export default function PlatformTenantsPage() {
                     event.preventDefault();
                     void confirmPurge();
                   }
-                }}
-              />
+                }} placeholder="Type the organisation name exactly" />
             </label>
             {purgeError ? <p className="mt-2 text-sm text-(--status-danger)">{purgeError}</p> : null}
             <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-border pt-4">

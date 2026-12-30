@@ -132,7 +132,7 @@ export function LototoPlanCreatePanel({ initialMachineryId, onClose }: { initial
   return (
     <Panel title="New LOTOTO plan" error={error} onSubmit={submit}>
       <Field label="Title" wide>
-        <input required autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Compressor isolation plan" className={`h-10 ${FIELD}`} />
+        <input required autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title of the plan, e.g. Compressor isolation plan" className={`h-10 ${FIELD}`} />
       </Field>
       <Field label="Site">
         <AppSelect required value={siteId} onChange={(e) => { setSiteId(e.target.value); setWorkLocationId(""); setAssetId(""); }} className={`h-10 ${FIELD}`}>
@@ -153,7 +153,7 @@ export function LototoPlanCreatePanel({ initialMachineryId, onClose }: { initial
         </AppSelect>
       </Field>
       <Field label="Description" optional wide>
-        <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className={`py-2 ${FIELD}`} />
+        <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className={`py-2 ${FIELD}`} placeholder="What this plan covers" />
       </Field>
       <div className="flex flex-wrap gap-2 sm:col-span-2">
         <Button type="submit" disabled={submitting}>
@@ -317,7 +317,7 @@ export function IncidentReportPanel({ initialPermitId, onCreated, onClose }: { i
             setTitle(e.target.value);
             clearFieldError("title");
           }}
-          placeholder="Dropped tool from scaffold"
+          placeholder="Title of the incident, e.g. Dropped tool from scaffold"
           aria-invalid={Boolean(fieldErrors.title)}
           aria-describedby={fieldErrors.title ? "incident-title-error" : undefined}
           className={`h-10 ${FIELD}`}
@@ -335,6 +335,7 @@ export function IncidentReportPanel({ initialPermitId, onCreated, onClose }: { i
           }}
           aria-invalid={Boolean(fieldErrors.description)}
           aria-describedby={fieldErrors.description ? "incident-description-error" : undefined}
+          placeholder="What happened, where, and who was involved"
           className={`py-2 ${FIELD}`}
         />
       </Field>
@@ -376,7 +377,7 @@ export function IncidentReportPanel({ initialPermitId, onCreated, onClose }: { i
         </AppSelect>
       </Field>
       <Field label="Exact spot" optional wide>
-        <input value={locationDescription} onChange={(e) => setLocationDescription(e.target.value)} placeholder="North walkway" className={`h-10 ${FIELD}`} />
+        <input value={locationDescription} onChange={(e) => setLocationDescription(e.target.value)} placeholder="Where it happened, e.g. North walkway" className={`h-10 ${FIELD}`} />
       </Field>
       {assets.length ? (
         <div className="grid gap-1 text-sm sm:col-span-2">

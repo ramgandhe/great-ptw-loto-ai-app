@@ -34,13 +34,13 @@ const DECISIONS: Record<Decision, { label: string; done: string; prompt: string;
     label: "Send back for changes",
     done: "Sent back",
     prompt: "What needs to change?",
-    placeholder: "The issuer sees this and can resubmit",
+    placeholder: "What needs to change, e.g. add the gas test limits",
   },
   reject: {
     label: "Reject",
     done: "Rejected",
     prompt: "Why is it rejected?",
-    placeholder: "The issuer sees this reason",
+    placeholder: "Why it is rejected, e.g. isolation plan is incomplete",
   },
 };
 
@@ -369,8 +369,7 @@ export default function PermitReviewPage() {
                               if (err) setActionError(err);
                             }
                           }}
-                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                        />
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" placeholder="Type your full name to sign" />
                       </label>
                     ) : null}
                     {actionError ? (

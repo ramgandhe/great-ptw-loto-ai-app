@@ -195,9 +195,9 @@ export default function PermitVerificationScreen() {
 
       <Card style={{ gap: tokens.space[4] }}>
         {verified ? (
-          <TextField label="Closure comment" required multiline value={closeComment} onChangeText={setCloseComment} placeholder="What was checked before closing" />
+          <TextField label="Closure comment" required multiline value={closeComment} onChangeText={setCloseComment} placeholder="What was checked before closing, e.g. area restored" />
         ) : (
-          <TextField label="Verification comment" required multiline value={comment} onChangeText={setComment} placeholder="What you saw on site" />
+          <TextField label="Verification comment" required multiline value={comment} onChangeText={setComment} placeholder="What you saw on site, e.g. locks removed and area restored" />
         )}
       </Card>
     </Screen>

@@ -104,7 +104,7 @@ function LoginContent() {
                   New password
                 </label>
                 <div className="[&_input]:rounded-[8px]! [&_button]:rounded-r-[8px]!">
-                  <PasswordInput id="new-password" value={newPassword} onChange={setNewPassword} autoComplete="new-password" />
+                  <PasswordInput id="new-password" value={newPassword} onChange={setNewPassword} autoComplete="new-password" placeholder="New password, at least 8 characters" />
                 </div>
                 <p className="text-xs leading-5 text-muted-foreground">{PASSWORD_HINT}</p>
               </div>
@@ -118,6 +118,7 @@ function LoginContent() {
                     value={confirm}
                     onChange={setConfirm}
                     autoComplete="new-password"
+                    placeholder="Type the new password again"
                     invalid={confirm.length > 0 && confirm !== newPassword}
                   />
                 </div>
@@ -137,8 +138,7 @@ function LoginContent() {
                   autoFocus={!email}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className={`${AUTH_FIELD} rounded-[8px]!`}
-                />
+                  className={`${AUTH_FIELD} rounded-[8px]!`} placeholder="Work email, e.g. priya@company.com" />
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="flex items-baseline justify-between gap-3">

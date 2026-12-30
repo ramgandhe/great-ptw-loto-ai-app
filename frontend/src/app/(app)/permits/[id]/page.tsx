@@ -465,8 +465,7 @@ function PermitWorkspace() {
                   rows={3}
                   value={vetoReason}
                   onChange={(e) => setVetoReason(e.target.value)}
-                  className="w-full rounded-[8px] border border-border bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                />
+                  className="w-full rounded-[8px] border border-border bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" placeholder="Why this action is needed" />
                 <div className="flex flex-wrap gap-2">
                   <Button variant="destructive" disabled={isSubmitting} onClick={() => void handleVeto()}>
                     {isSubmitting ? "Stopping…" : "Stop permit"}

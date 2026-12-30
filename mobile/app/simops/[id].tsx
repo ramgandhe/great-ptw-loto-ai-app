@@ -138,7 +138,7 @@ export default function SimopsConflictDetailScreen() {
         <Card style={{ gap: tokens.space[3] }}>
           <AppText variant="title">2. Plan the mitigation</AppText>
           <TextField label="Plan" multiline value={planSummary} onChangeText={setPlanSummary} placeholder="How both jobs are kept safe" />
-          <TextField label="First action" multiline value={actionDescription} onChangeText={setActionDescription} placeholder="For example: stagger the start by two hours" />
+          <TextField label="First action" multiline value={actionDescription} onChangeText={setActionDescription} placeholder="First action, e.g. stagger the start by two hours" />
           <Button
             label="Save mitigation"
             disabled={!planSummary.trim()}
@@ -159,7 +159,7 @@ export default function SimopsConflictDetailScreen() {
       {!isResolved && status === "mitigation_planned" ? (
         <Card style={{ gap: tokens.space[3] }}>
           <AppText variant="title">3. Approve</AppText>
-          <TextField label="Comments" multiline value={comments} onChangeText={setComments} placeholder="Optional" />
+          <TextField label="Comments" multiline value={comments} onChangeText={setComments} placeholder="Why this clash can proceed, e.g. starts are staggered" />
           <Button
             label="Approve"
             icon={Check}
@@ -184,7 +184,7 @@ export default function SimopsConflictDetailScreen() {
       ) : rejecting ? (
         <Card accent={c.danger} style={{ gap: tokens.space[3] }}>
           <AppText variant="subheading" tone="danger">Reject: every permit in this clash is suspended</AppText>
-          <TextField label="Why it is rejected" required multiline value={rejectReason} onChangeText={setRejectReason} />
+          <TextField label="Why it is rejected" required multiline value={rejectReason} onChangeText={setRejectReason} placeholder="Why this clash is rejected, e.g. both jobs need the same isolation" />
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: tokens.space[2] }}>
             <Button
               label="Reject and suspend permits"

@@ -374,6 +374,7 @@ export function StartExecutionSteps({
                       type="number"
                       step="any"
                       aria-label={name}
+                      placeholder={`Reading for ${name}, e.g. 20.9`}
                       value={reading?.value ?? ""}
                       onChange={(event) => {
                         const value = event.target.value === "" ? Number.NaN : Number(event.target.value);

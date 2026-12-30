@@ -25,6 +25,7 @@ export default function NewUserPage() {
     phone: `${PHONE_COUNTRIES[0].code} `,
     roles: [],
     workLocationIds: [],
+    sendInvitation: true,
   });
   const [workLocations, setWorkLocations] = useState<WorkLocationRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -64,12 +65,13 @@ export default function NewUserPage() {
         roles: next.roles,
         ...(privileged ? {} : { workLocationIds: next.workLocationIds }),
         ...(phone ? { phone } : {}),
+        sendInvitation: next.sendInvitation !== false,
       });
       toast(
-        result.emailSent
+        next.sendInvitation === false || result.emailSent
           ? `${result.name} added as ${(result.roles ?? [result.role]).map(formatRoleLabel).join(", ")}`
           : "User created, but the email could not be sent",
-        result.emailSent ? "success" : "error",
+        next.sendInvitation === false || result.emailSent ? "success" : "error",
       );
       router.push(`/workforce/roles/${result.id}`);
     } catch (err) {
@@ -96,6 +98,7 @@ export default function NewUserPage() {
           workLocations={workLocations}
           assignableRoles={assignableRoles}
           saving={saving}
+          showInvitation
           submitLabel="Add user"
           error={error}
           onChange={setValues}

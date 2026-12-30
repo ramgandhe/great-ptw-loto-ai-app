@@ -434,7 +434,7 @@ export default function LototoCertificateScreen() {
             ) : null}
             {sealed && !mine && locks.myPermits.length > 0 ? (
               <View style={{ gap: tokens.space[2] }}>
-                <TextField label="My lock number" value={personalLockNumber} onChangeText={setPersonalLockNumber} />
+                <TextField label="My lock number" value={personalLockNumber} onChangeText={setPersonalLockNumber} placeholder="Your lock number, e.g. L-104" />
                 <Button
                   label="Add my lock"
                   loading={busy}
@@ -516,15 +516,15 @@ export default function LototoCertificateScreen() {
           {simpleMode ? (
             <Card>
               <CheckRow label="This point is done" value={simpleConfirmed} onChange={setSimpleConfirmed} />
-              <TextField label="Note (optional)" value={simpleComment} onChangeText={setSimpleComment} />
+              <TextField label="Note (optional)" value={simpleComment} onChangeText={setSimpleComment} placeholder="Optional note, e.g. lock applied at MCC-2" />
               <TextField
                 label="Position confirmed (optional)"
                 value={positionConfirmed}
                 onChangeText={setPositionConfirmed}
-                placeholder={current.isolatedPosition || "Isolated"}
+                placeholder={current.isolatedPosition ? `Confirmed position, e.g. ${current.isolatedPosition}` : "Confirmed position, e.g. Isolated"}
               />
-              <TextField label="Lock number (optional)" value={lockNumber} onChangeText={setLockNumber} />
-              <TextField label="Tag number (optional)" value={tagNumber} onChangeText={setTagNumber} />
+              <TextField label="Lock number (optional)" value={lockNumber} onChangeText={setLockNumber} placeholder="Lock number, e.g. L-104" />
+              <TextField label="Tag number (optional)" value={tagNumber} onChangeText={setTagNumber} placeholder="Tag number, e.g. T-22" />
               {requireEvidence ? (
                 <EvidenceActions
                   disabled={busy}
@@ -540,14 +540,14 @@ export default function LototoCertificateScreen() {
                 label="Position confirmed"
                 value={positionConfirmed}
                 onChangeText={setPositionConfirmed}
-                placeholder={current.isolatedPosition || "Isolated"}
+                placeholder={current.isolatedPosition ? `Confirmed position, e.g. ${current.isolatedPosition}` : "Confirmed position, e.g. Isolated"}
               />
               {current.method === "tag_only" ? (
                 <AppText variant="caption">Tag-only point. A lock number is not required.</AppText>
               ) : (
-                <TextField label="Lock number" value={lockNumber} onChangeText={setLockNumber} />
+                <TextField label="Lock number" value={lockNumber} onChangeText={setLockNumber} placeholder="Lock number, e.g. L-104" />
               )}
-              <TextField label="Tag number" value={tagNumber} onChangeText={setTagNumber} />
+              <TextField label="Tag number" value={tagNumber} onChangeText={setTagNumber} placeholder="Tag number, e.g. T-22" />
               {requireEvidence ? (
                 <EvidenceActions
                   disabled={busy}
@@ -562,16 +562,16 @@ export default function LototoCertificateScreen() {
               <AppText variant="body">Proof: {current.proof}</AppText>
               {current.proof === "meter" ? (
                 <>
-                  <TextField label="Instrument make / model" value={instrument} onChangeText={setInstrument} />
-                  <TextField label="Instrument serial" value={serial} onChangeText={setSerial} />
-                  <TextField label="Calibration expiry (YYYY-MM-DD)" value={calibration} onChangeText={setCalibration} />
+                  <TextField label="Instrument make / model" value={instrument} onChangeText={setInstrument} placeholder="Instrument make or model, e.g. Fluke 117" />
+                  <TextField label="Instrument serial" value={serial} onChangeText={setSerial} placeholder="Instrument serial, e.g. SN-44821" />
+                  <TextField label="Calibration expiry (YYYY-MM-DD)" value={calibration} onChangeText={setCalibration} placeholder="Expiry date, e.g. 2027-03-31" />
                   <CheckRow label="Proved the meter on a live source" value={meterProved} onChange={setMeterProved} />
                   <CheckRow label="Equipment is dead" value={equipmentDead} onChange={setEquipmentDead} />
                   <CheckRow label="Proved the meter again" value={meterProvedAgain} onChange={setMeterProvedAgain} />
                 </>
               ) : current.proof === "gauge" ? (
                 <>
-                  <TextField label="Gauge reading" value={reading} onChangeText={setReading} />
+                  <TextField label="Gauge reading" value={reading} onChangeText={setReading} placeholder="Gauge reading, e.g. 0 when vent and bleed are open" />
                   <CheckRow label="Vent is open" value={ventOpen} onChange={setVentOpen} />
                   <CheckRow label="Bleed is open" value={bleedOpen} onChange={setBleedOpen} />
                 </>
@@ -588,7 +588,7 @@ export default function LototoCertificateScreen() {
                   <CheckRow label="Equipment did not run" value={didNotRun} onChange={setDidNotRun} />
                 </>
               ) : current.proof === "temperature" ? (
-                <TextField label="Temperature reading" value={reading} onChangeText={setReading} />
+                <TextField label="Temperature reading" value={reading} onChangeText={setReading} placeholder="Temperature reading, e.g. 32 °C" />
               ) : (
                 <CheckRow label="Proof confirmed" value={confirmed} onChange={setConfirmed} />
               )}
@@ -612,7 +612,7 @@ export default function LototoCertificateScreen() {
           {simpleMode ? (
             <Card>
               <CheckRow label="This point is restored" value={simpleConfirmed} onChange={setSimpleConfirmed} />
-              <TextField label="Note (optional)" value={simpleComment} onChangeText={setSimpleComment} />
+              <TextField label="Note (optional)" value={simpleComment} onChangeText={setSimpleComment} placeholder="Optional note, e.g. lock applied at MCC-2" />
             </Card>
           ) : null}
           {requireEvidence ? (

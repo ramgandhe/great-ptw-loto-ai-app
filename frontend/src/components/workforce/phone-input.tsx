@@ -38,7 +38,7 @@ export function PhoneInput({
         pattern={`[0-9]{${digits}}`}
         maxLength={digits}
         title={`${digits} digits, numbers only`}
-        placeholder={"9".repeat(digits)}
+        placeholder={`Phone number, e.g. ${"9".repeat(digits)}`}
         className={`${className} min-w-0 flex-1 tabular-nums`}
         onChange={(event) => onChange(`${code} ${event.target.value.replace(/\D/g, "").slice(0, digits)}`)}
       />

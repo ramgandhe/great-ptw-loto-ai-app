@@ -61,8 +61,7 @@ export function PermitTypeFields({
               ...(codeLocked ? {} : { code: locationCodeFromName(name) }),
               ...(colorPicked ? {} : { color: typeFamily(name).color }),
             }));
-          }}
-        />
+          }} placeholder="Name of the permit type, e.g. Hot work" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Code</span>
@@ -74,8 +73,7 @@ export function PermitTypeFields({
           onChange={(event) => {
             onCodeLock();
             onChange((prev) => ({ ...prev, code: event.target.value }));
-          }}
-        />
+          }} placeholder="Short code, e.g. HOT-WORK" />
       </label>
       <label className="grid gap-1.5 text-sm sm:col-span-2">
         <span className="font-medium">
@@ -85,8 +83,7 @@ export function PermitTypeFields({
           value={form.description}
           rows={3}
           className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          onChange={(event) => onChange((prev) => ({ ...prev, description: event.target.value }))}
-        />
+          onChange={(event) => onChange((prev) => ({ ...prev, description: event.target.value }))} placeholder="When this permit type is used" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Colour</span>
@@ -109,8 +106,7 @@ export function PermitTypeFields({
             onChange={(event) => {
               onColorPick();
               onChange((prev) => ({ ...prev, color: event.target.value }));
-            }}
-          />
+            }} placeholder="Hex colour, e.g. #C2410C" />
         </div>
         <span className="text-xs text-muted-foreground">
           Shown on this type&rsquo;s permits. {colorPicked ? "" : "Suggested from the name until you pick one."}

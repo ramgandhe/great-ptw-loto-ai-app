@@ -135,8 +135,7 @@ export function ProcedurePlaceCreateDialog({
                       : generatePlaceCode(next, kind === "asset" ? "ASSET" : "LOC"),
                   );
                 }
-              }}
-            />
+              }} placeholder={kind === "asset" ? "Name of the asset, e.g. Cooling water pump" : "Name of the location, e.g. Pump house"} />
           </label>
           <label className="grid gap-1 text-sm">
             <span className="font-medium">Code</span>
@@ -148,8 +147,7 @@ export function ProcedurePlaceCreateDialog({
               onChange={(e) => {
                 setCodeTouched(true);
                 setCode(e.target.value);
-              }}
-            />
+              }} placeholder={kind === "asset" ? "Short code, e.g. CWP-01" : "Short code, e.g. PUMP-HOUSE"} />
           </label>
           {error ? (
             <p role="alert" className="text-sm text-destructive">

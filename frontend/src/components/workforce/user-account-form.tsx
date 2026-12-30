@@ -21,6 +21,7 @@ export type UserAccountValues = {
   phone: string;
   roles: string[];
   workLocationIds: string[];
+  sendInvitation?: boolean;
 };
 
 export function UserAccountForm({
@@ -31,6 +32,7 @@ export function UserAccountForm({
   workLocations,
   assignableRoles,
   emailLocked,
+  showInvitation,
   rolesLocked,
   saving,
   submitLabel,
@@ -47,6 +49,7 @@ export function UserAccountForm({
   workLocations: WorkLocationRecord[];
   assignableRoles: Array<{ value: string; label: string }>;
   emailLocked?: boolean;
+  showInvitation?: boolean;
   rolesLocked?: boolean;
   saving: boolean;
   submitLabel: string;
@@ -108,8 +111,7 @@ export function UserAccountForm({
             maxLength={255}
             value={values.name}
             className={FIELD_CLASS}
-            onChange={(event) => onChange({ ...values, name: event.target.value })}
-          />
+            onChange={(event) => onChange({ ...values, name: event.target.value })} placeholder="Full name, e.g. Priya Shah" />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">
@@ -121,8 +123,7 @@ export function UserAccountForm({
             disabled={emailLocked}
             value={values.email}
             className={FIELD_CLASS}
-            onChange={(event) => onChange({ ...values, email: event.target.value })}
-          />
+            onChange={(event) => onChange({ ...values, email: event.target.value })} placeholder="Work email, e.g. priya@company.com" />
         </label>
         <label className="grid gap-1.5 text-sm sm:col-span-2">
           <span className="font-medium">
@@ -158,6 +159,17 @@ export function UserAccountForm({
             onChange={(workLocationIds) => onChange({ ...values, workLocationIds })}
           />
         )}
+        {showInvitation ? (
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={values.sendInvitation !== false}
+              disabled={saving}
+              onChange={(event) => onChange({ ...values, sendInvitation: event.target.checked })}
+            />
+            Send invitation
+          </label>
+        ) : null}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <Button type="submit" disabled={saving || values.roles.length === 0}>
             {saving ? "Saving…" : submitLabel}

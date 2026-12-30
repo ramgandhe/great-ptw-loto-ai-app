@@ -136,11 +136,11 @@ function NamedForm({ id, back, mode }: { id: string | null; back: string; mode: 
       {error ? <Alert message={error} /> : null}
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Name</span>
-        <input required pattern={NAME_PATTERN} title={NAME_HINT} maxLength={mode === "industry" ? 128 : 64} className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} />
+        <input required pattern={NAME_PATTERN} title={NAME_HINT} maxLength={mode === "industry" ? 128 : 64} className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} placeholder={mode === "industry" ? "Name of the industry, e.g. Oil and gas" : mode === "location-type" ? "Type name, e.g. Area" : "Type name, e.g. Pump"} />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Description <span className="font-normal text-muted-foreground">(optional)</span></span>
-        <textarea rows={4} maxLength={2000} className={TEXTAREA_CLASS} value={description} onChange={(event) => setDescription(event.target.value)} />
+        <textarea rows={4} maxLength={2000} className={TEXTAREA_CLASS} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What this record is used for" />
       </label>
       <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
     </form>
@@ -192,7 +192,7 @@ function NameOnlyForm({ id, back, mode }: { id: string | null; back: string; mod
       {error ? <Alert message={error} /> : null}
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Name</span>
-        <input required pattern={NAME_PATTERN} title={NAME_HINT} maxLength={mode === "ppe-category" ? 128 : 64} className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} />
+        <input required pattern={NAME_PATTERN} title={NAME_HINT} maxLength={mode === "ppe-category" ? 128 : 64} className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} placeholder={mode === "ppe-category" ? "Category name, e.g. Fall protection" : "Name of the energy source, e.g. Electrical"} />
       </label>
       <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
     </form>
@@ -254,21 +254,21 @@ function PermitTypeForm({ id, back }: { id: string | null; back: string }) {
       {error ? <div className="sm:col-span-2"><Alert message={error} /></div> : null}
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Code</span>
-        <input required pattern={CODE_PATTERN} maxLength={64} className={`${FIELD_CLASS} font-mono`} value={code} onChange={(event) => setCode(event.target.value)} />
+        <input required pattern={CODE_PATTERN} maxLength={64} className={`${FIELD_CLASS} font-mono`} value={code} onChange={(event) => setCode(event.target.value)} placeholder="Short code, e.g. HOT-WORK" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Name</span>
-        <input required pattern={NAME_PATTERN} title={NAME_HINT} maxLength={255} className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} />
+        <input required pattern={NAME_PATTERN} title={NAME_HINT} maxLength={255} className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} placeholder="Name of the permit type, e.g. Hot work" />
       </label>
       <label className="grid gap-1.5 text-sm sm:col-span-2">
         <span className="font-medium">Description <span className="font-normal text-muted-foreground">(optional)</span></span>
-        <textarea rows={3} maxLength={4000} className={TEXTAREA_CLASS} value={description} onChange={(event) => setDescription(event.target.value)} />
+        <textarea rows={3} maxLength={4000} className={TEXTAREA_CLASS} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What this record is used for" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Colour</span>
         <span className="flex items-center gap-2">
           <input type="color" value={HEX_COLOR.test(color) ? color : DEFAULT_COLOR} onChange={(event) => setColor(event.target.value.toUpperCase())} />
-          <input required pattern="#[0-9A-Fa-f]{6}" className={`${FIELD_CLASS} font-mono`} value={color} onChange={(event) => setColor(event.target.value)} />
+          <input required pattern="#[0-9A-Fa-f]{6}" className={`${FIELD_CLASS} font-mono`} value={color} onChange={(event) => setColor(event.target.value)} placeholder="Hex colour, e.g. #C2410C" />
         </span>
       </label>
       <div className="sm:col-span-2">
@@ -333,11 +333,11 @@ function PpeItemForm({ id, back }: { id: string | null; back: string }) {
       {error ? <div className="sm:col-span-2"><Alert message={error} /></div> : null}
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Code</span>
-        <input required pattern={CODE_PATTERN} maxLength={64} className={`${FIELD_CLASS} font-mono`} value={code} onChange={(event) => setCode(event.target.value)} />
+        <input required pattern={CODE_PATTERN} maxLength={64} className={`${FIELD_CLASS} font-mono`} value={code} onChange={(event) => setCode(event.target.value)} placeholder="Short code, e.g. HOT-WORK" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Name</span>
-        <input required pattern={NAME_PATTERN} title={NAME_HINT} maxLength={255} className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} />
+        <input required pattern={NAME_PATTERN} title={NAME_HINT} maxLength={255} className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} placeholder="Name of the PPE, e.g. Safety harness" />
       </label>
       <label className="grid gap-1.5 text-sm sm:col-span-2">
         <span className="font-medium">Category</span>
@@ -350,7 +350,7 @@ function PpeItemForm({ id, back }: { id: string | null; back: string }) {
       </label>
       <label className="grid gap-1.5 text-sm sm:col-span-2">
         <span className="font-medium">Description <span className="font-normal text-muted-foreground">(optional)</span></span>
-        <textarea rows={3} maxLength={2000} className={TEXTAREA_CLASS} value={description} onChange={(event) => setDescription(event.target.value)} />
+        <textarea rows={3} maxLength={2000} className={TEXTAREA_CLASS} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What this record is used for" />
       </label>
       <div className="sm:col-span-2">
         <Button type="submit" disabled={saving || categories.length === 0}>{saving ? "Saving…" : "Save"}</Button>

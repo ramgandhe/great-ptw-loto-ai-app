@@ -363,7 +363,7 @@ export default function PermitClosurePage() {
             value={comment}
             disabled={isSubmitting}
             onChange={(event) => setComment(event.target.value)}
-            placeholder="Verification comments (required)"
+            placeholder="What you checked on site, e.g. locks removed and area restored"
             rows={3}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           />
@@ -389,7 +389,7 @@ export default function PermitClosurePage() {
             value={sendBackComment}
             disabled={isSubmitting}
             onChange={(event) => setSendBackComment(event.target.value)}
-            placeholder="Reason for sending back (required)"
+            placeholder="Why this is being sent back, e.g. insulation not restored"
             rows={3}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           />
@@ -406,7 +406,7 @@ export default function PermitClosurePage() {
             value={sendBackComment}
             disabled={isSubmitting}
             onChange={(event) => setSendBackComment(event.target.value)}
-            placeholder="Reason for sending back (required)"
+            placeholder="Why this is being sent back, e.g. insulation not restored"
             rows={3}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           />

@@ -19,6 +19,7 @@ export function PasswordInput({
   autoComplete,
   invalid,
   autoFocus,
+  placeholder = "Your password",
 }: {
   id: string;
   value: string;
@@ -26,6 +27,7 @@ export function PasswordInput({
   autoComplete: string;
   invalid?: boolean;
   autoFocus?: boolean;
+  placeholder?: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -37,6 +39,7 @@ export function PasswordInput({
         autoComplete={autoComplete}
         autoFocus={autoFocus}
         value={value}
+        placeholder={placeholder}
         aria-invalid={invalid || undefined}
         onChange={(e) => onChange(e.target.value)}
         className={cn(AUTH_FIELD, "pr-11")}

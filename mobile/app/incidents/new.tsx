@@ -62,8 +62,8 @@ export default function NewIncidentScreen() {
           value={incidentType}
           onChange={setIncidentType}
         />
-        <TextField label="Title" required value={title} onChangeText={setTitle} placeholder="For example: Oil leak near pump P-101" error={tried && !title.trim() ? "Give the report a title." : null} />
-        <TextField label="What happened" required multiline value={description} onChangeText={setDescription} placeholder="Where, who was involved, what was done straight away" error={tried && !description.trim() ? "Describe what happened before submitting." : null} />
+        <TextField label="Title" required value={title} onChangeText={setTitle} placeholder="Title of the report, e.g. Oil leak near pump P-101" error={tried && !title.trim() ? "Give the report a title." : null} />
+        <TextField label="What happened" required multiline value={description} onChangeText={setDescription} placeholder="What happened, where, and who was involved" error={tried && !description.trim() ? "Describe what happened before submitting." : null} />
       </Card>
     </Screen>
   );

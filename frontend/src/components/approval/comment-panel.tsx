@@ -10,7 +10,7 @@ export function CommentPanel({
   label = "Comment",
   value,
   required = false,
-  placeholder = "Enter your comment...",
+  placeholder = "Your comment, e.g. what still needs checking",
   onChange,
 }: CommentPanelProps) {
   return (

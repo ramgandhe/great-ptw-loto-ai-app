@@ -123,8 +123,7 @@ export function ChipPicker({
                       disabled={disabled || quantityDisabled}
                       aria-label={`${option.name} quantity`}
                       onChange={(event) => onQuantityChange(option.id, Math.max(1, Number(event.target.value) || 1))}
-                      className="h-9 w-20 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
-                    />
+                      className="h-9 w-20 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50" placeholder="How many, e.g. 2" />
                   </label>
                 ) : null}
               </div>
@@ -206,6 +205,7 @@ export function ConfiguredList({
             <div key={`${title}-extra-${index}`} className="flex gap-2">
               <input
                 aria-label={`${title} addition ${index + 1}`}
+                placeholder={`Extra ${title.toLowerCase()}, e.g. site-specific item`}
                 className={fieldClassName}
                 value={value}
                 disabled={disabled}
@@ -284,6 +284,7 @@ export function ExtraStringList({
         <div key={`${label}-${index}`} className="flex gap-2">
           <input
             aria-label={`${label} ${index + 1}`}
+            placeholder={`${label}, e.g. site-specific item`}
             className={fieldClassName}
             value={value}
             disabled={disabled}

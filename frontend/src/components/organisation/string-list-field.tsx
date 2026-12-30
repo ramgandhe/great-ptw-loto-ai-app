@@ -4,6 +4,14 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FIELD_CLASS } from "@/components/layout/admin-page-header";
 
+function listPlaceholder(label: string): string {
+  const key = label.toLowerCase();
+  if (key.includes("risk")) return "One risk, e.g. Oxygen below 19.5%";
+  if (key.includes("consequence")) return "One consequence, e.g. Unconsciousness";
+  if (key.includes("control")) return "One control, e.g. Continuous gas monitoring";
+  return `One ${label.toLowerCase()} item`;
+}
+
 export function StringListField({
   label,
   values,
@@ -30,6 +38,7 @@ export function StringListField({
             className={fullWidth ? `${FIELD_CLASS} min-w-0 flex-1` : FIELD_CLASS}
             value={value}
             disabled={disabled}
+            placeholder={listPlaceholder(label)}
             onChange={(event) => {
               const next = [...rows];
               next[index] = event.target.value;

@@ -45,6 +45,22 @@ const INPUT_CLASS =
   "h-11 rounded-lg border border-border bg-background px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 user-invalid:border-destructive";
 const isDate = (key: string) => key.endsWith("Date");
 
+function workforcePlaceholder(field: EntityField, resource: WorkforceEntityResource): string {
+  if (field.key === "name") {
+    if (resource === "agencies") return "Agency name, e.g. Apex Contractors";
+    if (resource === "contractors") return "Contractor name, e.g. Ravi Kumar";
+    if (resource === "competencies") return "Competency name, e.g. Confined space";
+    if (resource === "certifications") return "Certification name, e.g. Working at height";
+    return "Full name, e.g. Priya Shah";
+  }
+  if (field.key === "email") return "Work email, e.g. priya@company.com";
+  if (field.key === "gstin") return "GSTIN, e.g. 27AAAAA0000A1Z5";
+  if (field.key === "address") return "Street, area and city";
+  if (field.key === "certificationName") return "Certificate name, e.g. First aid";
+  if (field.key === "description") return field.label === "Notes" ? "Notes about this certificate" : "What this record covers";
+  return field.label;
+}
+
 export function WorkforceCrudPage({
   title,
   description,
@@ -77,10 +93,12 @@ export function WorkforceCrudPage({
   const [accounts, setAccounts] = useState<TenantUser[]>([]);
   const singular = title.replace(/ management$/i, "").replace(/ies$/, "y").replace(/s$/, "").toLowerCase();
   const parentField = fields.find((field) => field.select);
+  const [sendInvitation, setSendInvitation] = useState(true);
   const [createdLogin, setCreatedLogin] = useState<{
     temporaryPassword?: string | null;
     loginCreated?: boolean;
     emailSent?: boolean;
+    invitationSkipped?: boolean;
     email?: string;
   } | null>(null);
   const selectResources = fields
@@ -136,13 +154,19 @@ export function WorkforceCrudPage({
         setCreatedLogin(null);
         toast(`${form.name || singular} updated`);
       } else {
-        const created = await api.create(payload);
+        const created = await api.create(
+          resource === "employees" || resource === "contractors" || resource === "agencies"
+            ? { ...payload, sendInvitation }
+            : payload,
+        );
         setCreatedLogin({
           temporaryPassword: (created as { temporaryPassword?: string | null }).temporaryPassword,
           loginCreated: (created as { loginCreated?: boolean }).loginCreated,
           emailSent: (created as { emailSent?: boolean }).emailSent,
+          invitationSkipped: !sendInvitation,
           email: payload.email ?? undefined,
         });
+        setSendInvitation(true);
         toast(`${form.name} added`);
       }
       setForm(emptyForm(fields));
@@ -354,12 +378,24 @@ export function WorkforceCrudPage({
                 value={form[field.key] ?? ""}
                 {...(field.key === "name" ? { pattern: NAME_PATTERN, title: NAME_HINT, maxLength: 255 } : {})}
                 {...(field.key === "expiryDate" && form.startDate ? { min: form.startDate } : {})}
+                placeholder={isDate(field.key) ? undefined : workforcePlaceholder(field, resource)}
                 className={INPUT_CLASS}
                 onChange={(e) => setForm((p) => ({ ...p, [field.key]: e.target.value }))}
               />
             )}
           </label>
         ))}
+        {!editingId && (resource === "employees" || resource === "contractors" || resource === "agencies") ? (
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={sendInvitation}
+              disabled={submitting}
+              onChange={(event) => setSendInvitation(event.target.checked)}
+            />
+            Send invitation
+          </label>
+        ) : null}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <Button type="submit" className="min-h-11" disabled={submitting}>
             {submitting ? "Saving…" : editingId ? "Save changes" : `Add ${singular}`}
@@ -382,18 +418,20 @@ export function WorkforceCrudPage({
       {createdLogin?.loginCreated ? (
         <div
           className={`rounded-lg border bg-card p-4 text-sm ${
-            createdLogin.emailSent ? "border-border" : "border-destructive/30"
+            createdLogin.emailSent || createdLogin.invitationSkipped ? "border-border" : "border-destructive/30"
           }`}
         >
           <p className="font-medium">
-            {createdLogin.emailSent
+            {createdLogin.emailSent || createdLogin.invitationSkipped
               ? `Login created for ${createdLogin.email}`
               : `Login created for ${createdLogin.email}, but the email could not be sent`}
           </p>
           <p className="mt-1 text-muted-foreground">
-            {createdLogin.emailSent
-              ? "A set-password email was sent. You can also copy the temporary password until they set their own."
-              : "Copy the temporary password, or open Users and roles and use Email set-password link to retry."}
+            {createdLogin.invitationSkipped
+              ? "Copy the temporary password until they set their own."
+              : createdLogin.emailSent
+                ? "A set-password email was sent. You can also copy the temporary password until they set their own."
+                : "Copy the temporary password, or open Users and roles and use Email set-password link to retry."}
           </p>
           {createdLogin.temporaryPassword ? (
             <p className="mt-2 flex items-center gap-2">
@@ -419,7 +457,12 @@ export function WorkforceCrudPage({
       ) : createdLogin?.loginCreated === false ? (
         <p className="text-sm text-muted-foreground">
           This email already has a platform login. They were added to the workforce
-          {createdLogin.emailSent === false ? ", but the notification email could not be sent" : " and emailed"}.
+          {createdLogin.invitationSkipped
+            ? ""
+            : createdLogin.emailSent === false
+              ? ", but the notification email could not be sent"
+              : " and emailed"}
+          .
         </p>
       ) : null}
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}

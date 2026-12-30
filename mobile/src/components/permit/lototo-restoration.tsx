@@ -92,7 +92,7 @@ export function LototoRestoration({ permitId, onRestored }: { permitId: string; 
       ) : allReady ? (
         <Card style={{ gap: tokens.space[2] }}>
           <CheckRow label="Try-out completed" value={tryOut} onChange={setTryOut} disabled={busy} />
-          <TextField label="Typed name" value={signedName} onChangeText={setSignedName} />
+          <TextField label="Typed name" value={signedName} onChangeText={setSignedName} placeholder="Type your full name to sign" />
           <Button
             label="Pass"
             disabled={busy || !tryOut || !signedName.trim()}

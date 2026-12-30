@@ -64,7 +64,7 @@ function HodDecision({ incidentId, onDone }: { incidentId: string; onDone: () =>
       <p className="text-sm text-muted-foreground">Decide whether related work may continue while this near miss is investigated.</p>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Reason (optional)</span>
-        <textarea value={comment} onChange={(e) => setComment(e.target.value)} className={`${fieldClassName} min-h-16 py-2`} maxLength={2000} />
+        <textarea value={comment} onChange={(e) => setComment(e.target.value)} className={`${fieldClassName} min-h-16 py-2`} maxLength={2000} placeholder="Why work may continue or must stop" />
       </label>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       <div className="flex flex-wrap gap-2">

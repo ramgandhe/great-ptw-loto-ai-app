@@ -234,7 +234,7 @@ function RestoreForm({
           <Check label="This point is restored" checked={confirmed} onChange={setConfirmed} />
           <label className="grid gap-1 text-sm">
             <span className="font-medium">Note (optional)</span>
-            <textarea className={`${FIELD} min-h-16`} value={comment} onChange={(event) => setComment(event.target.value)} />
+            <textarea className={`${FIELD} min-h-16`} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Note for this step, e.g. lock applied at MCC-2" />
           </label>
         </>
       ) : null}
@@ -287,19 +287,19 @@ function ApplyForm({
     >
       <label className="grid gap-1 text-sm">
         <span className="font-medium">Position confirmed</span>
-        <input className={FIELD} value={positionConfirmed} onChange={(event) => setPositionConfirmed(event.target.value)} required />
+        <input className={FIELD} value={positionConfirmed} onChange={(event) => setPositionConfirmed(event.target.value)} required placeholder="Confirmed position, e.g. Off" />
       </label>
       {tagOnly ? (
         <p className="text-sm text-muted-foreground">Tag-only point. A lock number is not required.</p>
       ) : (
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Lock number</span>
-          <input className={FIELD} value={lockNumber} onChange={(event) => setLockNumber(event.target.value)} required />
+          <input className={FIELD} value={lockNumber} onChange={(event) => setLockNumber(event.target.value)} required placeholder="Lock number, e.g. L-104" />
         </label>
       )}
       <label className="grid gap-1 text-sm">
         <span className="font-medium">Tag number</span>
-        <input className={FIELD} value={tagNumber} onChange={(event) => setTagNumber(event.target.value)} required />
+        <input className={FIELD} value={tagNumber} onChange={(event) => setTagNumber(event.target.value)} required placeholder="Tag number, e.g. T-22" />
       </label>
       <EvidenceField required={requireEvidence} file={evidence} onChange={setEvidence} />
       {evidenceError ? <p role="alert" className="text-sm text-destructive">{evidenceError}</p> : null}
@@ -514,7 +514,7 @@ export function CertificateJob({ id }: { id: string }) {
                         className={FIELD}
                         value={secondApproverId}
                         onChange={(event) => setSecondApproverId(event.target.value)}
-                        placeholder="Required by site rule before isolation starts"
+                        placeholder="Second approver user id, e.g. from the people list"
                       />
                     </label>
                   ) : null}

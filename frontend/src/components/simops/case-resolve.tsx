@@ -144,7 +144,7 @@ export function CaseResolve({
                 rows={2}
                 value={comments[member.permitId] ?? ""}
                 onChange={(e) => setComments((prev) => ({ ...prev, [member.permitId]: e.target.value }))}
-                placeholder={decisions[member.permitId] === "reject" ? "Why this permit is rejected" : "Comments"}
+                placeholder={decisions[member.permitId] === "reject" ? "Why this permit is rejected" : "Comments on this permit"}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
               />
               {decisions[member.permitId] === "allow_with_controls" ? (
@@ -152,7 +152,7 @@ export function CaseResolve({
                   <input
                     value={controlText[member.permitId] ?? ""}
                     onChange={(e) => setControlText((prev) => ({ ...prev, [member.permitId]: e.target.value }))}
-                    placeholder="Control"
+                    placeholder="Control to keep both jobs safe, e.g. stagger start"
                     className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
                   />
                   <AppSelect
@@ -172,7 +172,7 @@ export function CaseResolve({
                     onChange={(e) =>
                       setControlComments((prev) => ({ ...prev, [member.permitId]: e.target.value }))
                     }
-                    placeholder="Control comments"
+                    placeholder="How this control will be applied"
                     className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
                   />
                 </div>

@@ -100,4 +100,12 @@ describe('work location codes', () => {
     expect(nextUniqueCode('Pump Area', new Set(['PUMP-AREA']))).toBe('PUMP-AREA-2');
     expect(nextUniqueCode('Pump Area', new Set(['PUMP-AREA', 'PUMP-AREA-2']))).toBe('PUMP-AREA-3');
   });
+
+  it('caps a generated code at 24 characters on a hyphen', () => {
+    expect(locationCodeFromName('Cooling water pump station north')).toBe('COOLING-WATER-PUMP');
+    expect(locationCodeFromName('ABCDEFGHIJKLMNOPQRSTUVWXYZ')).toBe('ABCDEFGHIJKLMNOPQRSTUVWX');
+    expect(locationCodeFromName('AAAA BBBB CCCC DDDD EEEE')).toBe('AAAA-BBBB-CCCC-DDDD-EEEE');
+    expect(nextUniqueCode('Cooling water pump station north', new Set(['COOLING-WATER-PUMP']))).toBe('COOLING-WATER-PUMP-2');
+    expect(nextUniqueCode('AAAA BBBB CCCC DDDD EEEE', new Set(['AAAA-BBBB-CCCC-DDDD-EEEE']))).toBe('AAAA-BBBB-CCCC-DDDD-2');
+  });
 });

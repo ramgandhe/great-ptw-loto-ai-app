@@ -170,11 +170,11 @@ export function HazardRequests() {
               <div className="grid gap-3">
                 <label className="grid gap-1.5 text-sm">
                   <span className="font-medium">Name</span>
-                  <input className={FIELD_CLASS} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+                  <input className={FIELD_CLASS} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Hazard name, e.g. Oxygen deficiency" />
                 </label>
                 <label className="grid gap-1.5 text-sm">
                   <span className="font-medium">Description <span className="font-normal text-muted-foreground">(optional)</span></span>
-                  <textarea className={FIELD_CLASS} rows={2} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
+                  <textarea className={FIELD_CLASS} rows={2} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="What the hazard is and how it arises" />
                 </label>
                 <StringListField label="Risks" values={draft.risks} addLabel="Add a risk" onChange={(risks) => setDraft({ ...draft, risks })} />
                 <StringListField label="Consequences" values={draft.consequences} addLabel="Add a consequence" onChange={(consequences) => setDraft({ ...draft, consequences })} />

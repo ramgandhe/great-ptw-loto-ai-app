@@ -19,6 +19,7 @@ import {
 import type { EntityField, OrgRecord } from "@/lib/organisation/types";
 import { loadEntitySelectOptions, type EntitySelectResource } from "@/lib/form-options";
 import { OrgStatusBadge, stateOf } from "./org-status-badge";
+import { locationCodeFromName } from "./work-location-fields";
 import { Button } from "@/components/ui/button";
 import { RowActions } from "@/components/ui/row-actions";
 import { SegmentedToggle } from "@/components/ui/toggle-group";
@@ -81,14 +82,30 @@ function singularOf(title: string): string {
   return word === word.toUpperCase() ? word : word.toLowerCase();
 }
 
-/** Suggested code from a name: "Main compressor" -> "MAIN-COMPRESSOR". */
-function codeFromName(name: string): string {
-  return name
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 24);
+function entityPlaceholder(field: EntityField, title: string, form: Record<string, string>, nameField: string, hasCode: boolean): string {
+  if (field.key === "code") {
+    const generated = hasCode && form[nameField] ? locationCodeFromName(form[nameField]) : "";
+    return generated || "Short code, e.g. NORTH-PLANT";
+  }
+  if (field.key === "name") return `${field.label}, e.g. ${nameExample(title)}`;
+  if (field.key === "description") return field.label === "Notes" ? "Notes for this preference" : `What this ${singularOf(title)} is used for`;
+  if (field.key === "address") return "Street, area and city";
+  if (field.key === "channel") return "How it is sent, e.g. email";
+  if (field.key === "eventType") return "When it is sent, e.g. permit approved";
+  return field.label;
+}
+
+function nameExample(title: string): string {
+  const key = title.toLowerCase();
+  if (key.includes("site")) return "North plant";
+  if (key.includes("plant")) return "Utilities";
+  if (key.includes("department")) return "Maintenance";
+  if (key.includes("location")) return "Pump house";
+  if (key.includes("workstation")) return "Bay 3";
+  if (key.includes("machinery")) return "Compressor C-12";
+  if (key.includes("workflow")) return "Hot work approval";
+  if (key.includes("notification") || key.includes("preference")) return "Permit approved";
+  return "Main area";
 }
 
 export function EntityCrudPage({
@@ -373,6 +390,7 @@ export function EntityCrudPage({
                   rows={3}
                   value={form[field.key] ?? ""}
                   className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  placeholder={entityPlaceholder(field, title, form, String(nameField), hasCode)}
                   onChange={(e) => setForm((prev) => ({ ...prev, [field.key]: e.target.value }))}
                 />
               ) : field.select || field.options ? (
@@ -395,13 +413,13 @@ export function EntityCrudPage({
                   value={form[field.key] ?? ""}
                   autoFocus={field === fields[0]}
                   {...(field.key === nameField ? { pattern: NAME_PATTERN, title: NAME_HINT, maxLength: 255 } : {})}
-                  placeholder={field.key === "code" && hasCode && form[String(nameField)] ? codeFromName(form[String(nameField)]) : undefined}
+                  placeholder={entityPlaceholder(field, title, form, String(nameField), hasCode)}
                   className="h-10 rounded-lg border border-border bg-background px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                   onChange={(e) => setForm((prev) => ({ ...prev, [field.key]: e.target.value }))}
                   onBlur={() => {
                     // Suggest a code from the name the first time the name is filled in.
                     if (field.key === nameField && hasCode && !form.code && form[field.key]) {
-                      setForm((prev) => ({ ...prev, code: codeFromName(prev[field.key] ?? "") }));
+                      setForm((prev) => ({ ...prev, code: locationCodeFromName(prev[field.key] ?? "") }));
                     }
                   }}
                 />

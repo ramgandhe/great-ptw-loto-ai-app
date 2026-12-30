@@ -100,7 +100,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
   }
 
   async ensureWorkforceLogin(
-    params: { name: string; email: string },
+    params: { name: string; email: string; sendInvitation?: boolean },
     actor: AuthenticatedUser,
   ): Promise<{
     keycloakUserId: string;
@@ -161,7 +161,7 @@ export class TenantUsersService implements OnApplicationBootstrap {
     }
 
     const created = await this.create(
-      { name: params.name, email, role: 'permit-operator' },
+      { name: params.name, email, role: 'permit-operator', sendInvitation: params.sendInvitation },
       actor,
     );
     return {
@@ -357,14 +357,17 @@ export class TenantUsersService implements OnApplicationBootstrap {
       actor.email?.trim() ||
       actor.username ||
       'an administrator';
-    const { sent: emailSent } = await this.passwordReset.sendSetPasswordLink({
-      keycloakUserId: created.id,
-      email,
-      kind: 'welcome',
-      name,
-      organisationName: org?.name,
-      invitedBy,
-    });
+    const sendInvitation = dto.sendInvitation !== false;
+    const { sent: emailSent } = sendInvitation
+      ? await this.passwordReset.sendSetPasswordLink({
+          keycloakUserId: created.id,
+          email,
+          kind: 'welcome',
+          name,
+          organisationName: org?.name,
+          invitedBy,
+        })
+      : { sent: false };
 
     const appPublicUrl = (
       this.configService.get<string>('appPublicUrl') ?? 'http://localhost:3000'
@@ -379,9 +382,11 @@ export class TenantUsersService implements OnApplicationBootstrap {
       temporaryPassword,
       emailSent,
       signInUrl: `${appPublicUrl}/login`,
-      signInHint: emailSent
-        ? 'A set-password email was sent. You can also copy the temporary password until they set their own.'
-        : 'User created, but the email could not be sent. Copy the temporary password, or use Email set-password link to retry.',
+      signInHint: !sendInvitation
+        ? 'User created. Copy the temporary password until they set their own.'
+        : emailSent
+          ? 'A set-password email was sent. You can also copy the temporary password until they set their own.'
+          : 'User created, but the email could not be sent. Copy the temporary password, or use Email set-password link to retry.',
     };
   }
 

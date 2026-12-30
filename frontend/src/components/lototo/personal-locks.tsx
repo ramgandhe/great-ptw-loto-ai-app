@@ -128,15 +128,15 @@ export function PersonalLocks({
           <p className="text-sm">More than one person is on this isolation. Open a lockbox so each person can add their lock.</p>
           <label className="grid gap-1 text-sm">
             <span className="font-medium">Box number</span>
-            <input className={FIELD} value={boxNumber} onChange={(event) => setBoxNumber(event.target.value)} required />
+            <input className={FIELD} value={boxNumber} onChange={(event) => setBoxNumber(event.target.value)} required placeholder="Lock box number, e.g. GB-4" />
           </label>
           <label className="grid gap-1 text-sm">
             <span className="font-medium">Master lock</span>
-            <input className={FIELD} value={masterLock} onChange={(event) => setMasterLock(event.target.value)} required />
+            <input className={FIELD} value={masterLock} onChange={(event) => setMasterLock(event.target.value)} required placeholder="Master lock number, e.g. ML-2" />
           </label>
           <label className="grid gap-1 text-sm">
             <span className="font-medium">Where the box is</span>
-            <input className={FIELD} value={place} onChange={(event) => setPlace(event.target.value)} />
+            <input className={FIELD} value={place} onChange={(event) => setPlace(event.target.value)} placeholder="Where the box is, e.g. MCC-2 door" />
           </label>
           <div>
             <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Open lockbox"}</Button>
@@ -206,7 +206,7 @@ export function PersonalLocks({
               </p>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Attempts to reach the owner</span>
-                <textarea className={`${FIELD} min-h-16`} value={contactAttempts} onChange={(event) => setContactAttempts(event.target.value)} required />
+                <textarea className={`${FIELD} min-h-16`} value={contactAttempts} onChange={(event) => setContactAttempts(event.target.value)} required placeholder="How you tried to reach the owner, e.g. called twice" />
               </label>
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-1" checked={clearOfPlant} onChange={(event) => setClearOfPlant(event.target.checked)} />
@@ -214,15 +214,15 @@ export function PersonalLocks({
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Authoriser one (user id)</span>
-                <input className={FIELD} value={authoriserOneId} onChange={(event) => setAuthoriserOneId(event.target.value)} required />
+                <input className={FIELD} value={authoriserOneId} onChange={(event) => setAuthoriserOneId(event.target.value)} required placeholder="First authoriser user id, e.g. from the people list" />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Authoriser two (user id)</span>
-                <input className={FIELD} value={authoriserTwoId} onChange={(event) => setAuthoriserTwoId(event.target.value)} required />
+                <input className={FIELD} value={authoriserTwoId} onChange={(event) => setAuthoriserTwoId(event.target.value)} required placeholder="Second authoriser user id, e.g. from the people list" />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Reason</span>
-                <input className={FIELD} value={absentReason} onChange={(event) => setAbsentReason(event.target.value)} required />
+                <input className={FIELD} value={absentReason} onChange={(event) => setAbsentReason(event.target.value)} required placeholder="Why the lock is being removed, e.g. owner left site" />
               </label>
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" disabled={busy || !clearOfPlant}>{busy ? "Saving…" : "Record exception and remove"}</Button>
@@ -261,7 +261,7 @@ export function PersonalLocks({
               ) : null}
               <label className="grid gap-1">
                 <span className="font-medium">My lock number</span>
-                <input className={FIELD} value={lockNumber} onChange={(event) => setLockNumber(event.target.value)} required />
+                <input className={FIELD} value={lockNumber} onChange={(event) => setLockNumber(event.target.value)} required placeholder="Your lock number, e.g. L-104" />
               </label>
               <div>
                 <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Add my lock"}</Button>

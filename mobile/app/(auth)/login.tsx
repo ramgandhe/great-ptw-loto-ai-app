@@ -76,6 +76,7 @@ export default function LoginScreen() {
                 autoComplete="new-password"
                 textContentType="newPassword"
                 hint="At least 8 characters. A short sentence is easy to remember and hard to guess."
+                placeholder="New password, at least 8 characters"
               />
               <TextField
                 label="Type it again"
@@ -85,6 +86,7 @@ export default function LoginScreen() {
                 autoComplete="new-password"
                 textContentType="newPassword"
                 error={confirm.length > 0 && confirm !== newPassword ? "The two new passwords do not match." : null}
+                placeholder="Type the new password again"
                 onSubmitEditing={submit}
               />
             </>
@@ -99,6 +101,7 @@ export default function LoginScreen() {
                 keyboardType="email-address"
                 autoComplete="email"
                 textContentType="username"
+                placeholder="Work email, e.g. priya@company.com"
                 returnKeyType="next"
               />
               <TextField
@@ -108,6 +111,7 @@ export default function LoginScreen() {
                 secureTextEntry
                 autoComplete="current-password"
                 textContentType="password"
+                placeholder="Your password"
                 onSubmitEditing={submit}
               />
             </>

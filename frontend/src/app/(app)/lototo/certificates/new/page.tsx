@@ -105,8 +105,7 @@ export default function NewIsolationPage() {
                 setTitleTouched(true);
                 setTitle(event.target.value);
               }}
-              required
-            />
+              required placeholder="Title of the isolation, e.g. Compressor C-12 lockout" />
           </label>
           <div>
             <Button type="submit" disabled={saving}>{saving ? "Starting…" : "Start draft"}</Button>

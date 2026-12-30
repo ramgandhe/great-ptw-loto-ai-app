@@ -72,7 +72,7 @@ export function WorkPauseForm({ work, disabled, isSubmitting, hideTitle, onSubmi
         required
         disabled={disabled || isSubmitting}
         onChange={(event) => setSummary(event.target.value)}
-        placeholder="Period summary (what was done, what remains)"
+        placeholder="What was done and what remains, e.g. seal replaced, insulation left"
         rows={3}
         className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
       />
@@ -145,7 +145,7 @@ export function WorkPauseForm({ work, disabled, isSubmitting, hideTitle, onSubmi
         value={notes}
         disabled={disabled || isSubmitting}
         onChange={(event) => setNotes(event.target.value)}
-        placeholder="Optional notes"
+        placeholder="Optional notes for this pause"
         rows={2}
         className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
       />

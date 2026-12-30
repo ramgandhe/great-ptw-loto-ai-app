@@ -74,8 +74,7 @@ export function EvidenceUpload({
           disabled={disabled || isUploading}
           onChange={(event) => setComment(event.target.value)}
           rows={2}
-          className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-        />
+          className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" placeholder="What this evidence shows" />
       </div>
 
       {displayedError ? (

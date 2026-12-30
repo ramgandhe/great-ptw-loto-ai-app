@@ -61,8 +61,7 @@ export function PpeFields({
               name,
               ...(codeLocked ? {} : { code: locationCodeFromName(name) }),
             }));
-          }}
-        />
+          }} placeholder="Name of the PPE, e.g. Safety harness" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Code</span>
@@ -74,8 +73,7 @@ export function PpeFields({
           onChange={(event) => {
             onCodeLock();
             onChange((prev) => ({ ...prev, code: event.target.value }));
-          }}
-        />
+          }} placeholder="Short code, e.g. HARNESS" />
       </label>
       <label className="grid gap-1.5 text-sm sm:col-span-2">
         <span className="font-medium">Category</span>
@@ -100,8 +98,7 @@ export function PpeFields({
           value={form.description}
           rows={3}
           className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          onChange={(event) => onChange((prev) => ({ ...prev, description: event.target.value }))}
-        />
+          onChange={(event) => onChange((prev) => ({ ...prev, description: event.target.value }))} placeholder="When this PPE is required" />
       </label>
     </>
   );

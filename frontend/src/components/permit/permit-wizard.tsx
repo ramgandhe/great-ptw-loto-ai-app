@@ -708,7 +708,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
       return;
     }
     const locationId = form.workLocationId;
-    placeApi.listAssets(form.siteId, locationId, true).then((rows) => {
+    placeApi.listAssets(form.siteId, locationId).then((rows) => {
       setSiteAssets(rows);
       const allowed = new Set(rows.map((row) => row.id));
       let stripped = false;
@@ -1935,6 +1935,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           <input
             id="title"
             className={fieldClassName}
+            placeholder="Title of the permit, e.g. Replace pump seal"
             value={form.title}
             disabled={!editable(0)}
             onChange={(e) => {
@@ -2023,6 +2024,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           <textarea
             id="workScope"
             className={`${fieldClassName} min-h-24 py-2`}
+            placeholder="What will be done and how, e.g. Isolate, drain and replace the seal"
             value={form.workScope}
             disabled={!editable(0)}
             onChange={(e) => {
@@ -2076,6 +2078,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     <input
                       id="emergencyContactName"
                       className={fieldClassName}
+                      placeholder="Emergency contact name, e.g. Priya Shah"
                       value={form.emergencyContactName}
                       onChange={(event) => edit({ ...form, emergencyContactName: event.target.value })}
                       onBlur={() => {
@@ -2189,6 +2192,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                 <input
                   id="exactSpot"
                   className={fieldClassName}
+                  placeholder="A spot inside the work location, e.g. north side of the pump skid"
                   value={form.exactSpot}
                   disabled={!placeEditable}
                   onChange={(e) => edit((current) => ({ ...current, exactSpot: e.target.value }))}
@@ -2257,6 +2261,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             searchId="permit-asset-search"
             locationId={form.workLocationId}
             assets={siteAssets}
+            locationNames={Object.fromEntries(workLocations.map((row) => [row.id, row.pathText || row.name]))}
             selectedIds={form.assetIds}
             query={assetQuery}
             onQueryChange={setAssetQuery}
@@ -2685,6 +2690,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                   <input
                     id="custom-hazard-name"
                     className={fieldClassName}
+                    placeholder="Hazard name, e.g. Oxygen deficiency"
                     value={customHazardDraft.name}
                     onChange={(event) => setCustomHazardDraft((current) => ({ ...current, name: event.target.value }))}
                   />
@@ -2694,6 +2700,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     id="custom-hazard-description"
                     className={fieldClassName}
                     rows={2}
+                    placeholder="What the hazard is and how it arises"
                     value={customHazardDraft.description}
                     onChange={(event) => setCustomHazardDraft((current) => ({ ...current, description: event.target.value }))}
                   />
@@ -3075,7 +3082,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                         }
                         setGasLimitError(null);
                         edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, minimum: Number(e.target.value) } : row) }));
-                      }} />
+                      }} placeholder="Lowest allowed reading, e.g. 19.5" />
                     </label>
                     <label className="grid gap-1">Maximum
                       <input className={fieldClassName} type="number" value={item.maximum ?? ""} disabled={gasRowLocked} onChange={(e) => {
@@ -3087,7 +3094,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                         }
                         setGasLimitError(null);
                         edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, maximum: Number(e.target.value) } : row) }));
-                      }} />
+                      }} placeholder="Highest allowed reading, e.g. 23.5" />
                     </label>
                     <p className="self-end text-muted-foreground">{item.unit}</p>
                   </div>
@@ -3096,22 +3103,22 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     <label className="grid gap-1">Parameter
                       <input className={fieldClassName} value={item.parameter} disabled={!siteDetailsEditable || siteSafetyMode === "full"} onChange={(e) => {
                         edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, parameter: e.target.value } : row) }));
-                      }} />
+                      }} placeholder="Gas being measured, e.g. Oxygen" />
                     </label>
                     <label className="grid gap-1">Unit
                       <input className={fieldClassName} value={item.unit} disabled={!siteDetailsEditable || siteSafetyMode === "full"} onChange={(e) => {
                         edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, unit: e.target.value } : row) }));
-                      }} />
+                      }} placeholder="Unit of the reading, e.g. %" />
                     </label>
                     <label className="grid gap-1">Minimum
                       <input className={fieldClassName} type="number" value={item.minimum ?? ""} disabled={!siteDetailsEditable || siteSafetyMode === "full"} onChange={(e) => {
                         edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, minimum: Number(e.target.value) } : row) }));
-                      }} />
+                      }} placeholder="Lowest allowed reading, e.g. 19.5" />
                     </label>
                     <label className="grid gap-1">Maximum
                       <input className={fieldClassName} type="number" value={item.maximum ?? ""} disabled={!siteDetailsEditable || siteSafetyMode === "full"} onChange={(e) => {
                         edit((current) => ({ ...current, gasReady: true, gasTesting: current.gasTesting.map((row, i) => i === index ? { ...row, maximum: Number(e.target.value) } : row) }));
-                      }} />
+                      }} placeholder="Highest allowed reading, e.g. 23.5" />
                     </label>
                   </div>
                 )}
@@ -3211,16 +3218,16 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                 </label>
                 <input
                   className={fieldClassName}
-                  placeholder="Parameter"
+                  placeholder="Gas being measured, e.g. Oxygen"
                   value={extraGas.parameter}
                   onChange={(e) => {
                     setGasAddNotice(null);
                     setExtraGas((current) => ({ ...current, parameter: e.target.value }));
                   }}
                 />
-                <input className={fieldClassName} placeholder="Unit" value={extraGas.unit} onChange={(e) => setExtraGas((current) => ({ ...current, unit: e.target.value }))} />
-                <input className={fieldClassName} type="number" placeholder="Minimum" value={extraGas.minimum} onChange={(e) => setExtraGas((current) => ({ ...current, minimum: e.target.value }))} />
-                <input className={fieldClassName} type="number" placeholder="Maximum" value={extraGas.maximum} onChange={(e) => setExtraGas((current) => ({ ...current, maximum: e.target.value }))} />
+                <input className={fieldClassName} placeholder="Unit of the reading, e.g. %" value={extraGas.unit} onChange={(e) => setExtraGas((current) => ({ ...current, unit: e.target.value }))} />
+                <input className={fieldClassName} type="number" placeholder="Lowest allowed reading, e.g. 19.5" value={extraGas.minimum} onChange={(e) => setExtraGas((current) => ({ ...current, minimum: e.target.value }))} />
+                <input className={fieldClassName} type="number" placeholder="Highest allowed reading, e.g. 23.5" value={extraGas.maximum} onChange={(e) => setExtraGas((current) => ({ ...current, maximum: e.target.value }))} />
                 <Button
                   type="button"
                   variant="outline"
@@ -3433,6 +3440,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
                     <input
                       id="crew-other-name"
                       className={fieldClassName}
+                      placeholder="Crew member name, e.g. Ravi Kumar"
                       value={crewOther.name}
                       onChange={(event) => setCrewOther((current) => ({ ...current, name: event.target.value, error: "" }))}
                     />
@@ -3582,6 +3590,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
           <textarea
             id="safetyApprovalComment"
             className={`${fieldClassName} min-h-24 py-2`}
+            placeholder="Any extra notes for this approval"
             value={form.safetyApprovalComment}
             disabled={!safetyEditable}
             onChange={(e) => edit({ ...form, safetyApprovalComment: e.target.value })}
@@ -3592,6 +3601,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
             <input
               id="safetyApprovalSignedName"
               className={`${fieldClassName} min-w-48 flex-1`}
+              placeholder="Type your full name to sign"
               value={form.safetyApprovalSignedName}
               disabled={!safetyEditable}
               onChange={(e) => {
@@ -3726,6 +3736,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               <input
                 id="initiatorSignedName"
                 className={fieldClassName}
+                placeholder="Type your full name to sign"
                 value={initiatorName}
                 onChange={(event) => setInitiatorSignedName(event.target.value)}
               />
@@ -3788,8 +3799,7 @@ export function PermitWizard({ mode, initialDetail }: PermitWizardProps) {
               className={`${fieldClassName} min-h-20 py-2`}
               value={returnReasonDraft}
               onChange={(e) => setReturnReasonDraft(e.target.value)}
-              required
-            />
+              required placeholder="Why this draft is being returned" />
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="lg" variant="outline" className="min-h-11 px-4" disabled={isSaving} onClick={() => setShowReturnForm(false)}>
                 Cancel

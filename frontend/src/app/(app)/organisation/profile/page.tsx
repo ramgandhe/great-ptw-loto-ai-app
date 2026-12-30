@@ -272,6 +272,7 @@ export default function OrganisationProfilePage() {
                 required={"required" in field}
                 value={form[field.key]}
                 className={FIELD_CLASS}
+                placeholder={field.key === "name" ? "Organisation name, e.g. North Plant" : field.key === "legalName" ? "Registered legal name, e.g. North Plant Pvt Ltd" : "Company or factory licence number, e.g. CIN"}
                 onChange={(e) => setForm((prev) => ({ ...prev, [field.key]: e.target.value }))}
               />
               <span className="text-xs text-muted-foreground">{field.hint}</span>
@@ -305,8 +306,7 @@ export default function OrganisationProfilePage() {
                     required
                     value={form.maxMultiDayValidityDays}
                     className={FIELD_CLASS}
-                    onChange={(e) => setForm((prev) => ({ ...prev, maxMultiDayValidityDays: e.target.value }))}
-                  />
+                    onChange={(e) => setForm((prev) => ({ ...prev, maxMultiDayValidityDays: e.target.value }))} placeholder="Number of days, e.g. 7" />
                   <span className="text-xs text-muted-foreground">From planned start. Beyond this, use renewal instead of extension. Default 7.</span>
                 </label>
                 <label className="grid content-start gap-1.5 text-sm">

@@ -389,8 +389,26 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
   }
 
   const activeLocations = locations.filter((row) => row.status === "active" || row.id === form.workLocationId);
+  const locationIds = new Set<string>();
+  if (form.workLocationId) {
+    locationIds.add(form.workLocationId);
+    const children = new Map<string, string[]>();
+    for (const row of locations) {
+      if (!row.parentId) continue;
+      const list = children.get(row.parentId) ?? [];
+      list.push(row.id);
+      children.set(row.parentId, list);
+    }
+    const stack = [...(children.get(form.workLocationId) ?? [])];
+    while (stack.length > 0) {
+      const id = stack.pop()!;
+      if (locationIds.has(id)) continue;
+      locationIds.add(id);
+      stack.push(...(children.get(id) ?? []));
+    }
+  }
   const locationAssets = assets.filter(
-    (row) => form.workLocationId && row.workLocationId === form.workLocationId && (row.status === "active" || form.assetIds.includes(row.id)),
+    (row) => locationIds.has(row.workLocationId) && (row.status === "active" || form.assetIds.includes(row.id)),
   );
   return (
     <AdminPage>
@@ -440,7 +458,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
               <input
                 required
                 autoFocus
-                placeholder="Name of the template"
+                placeholder="Name of the template, e.g. Pump seal replacement"
                 value={form.name}
                 pattern={NAME_PATTERN}
                 title={NAME_HINT}
@@ -461,13 +479,12 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
                 onChange={(event) => {
                   setCodeLocked(true);
                   setForm((prev) => ({ ...prev, code: event.target.value }));
-                }}
-              />
+                }} placeholder="Short code, e.g. PUMP-SEAL" />
             </label>
             <label className="grid gap-1.5 text-sm sm:col-span-2">
               <span className="font-medium">Description</span>
               <textarea
-                placeholder="Short description for the template"
+                placeholder="What this template is for, e.g. routine pump seal jobs"
                 value={form.description}
                 maxLength={4000}
                 rows={3}
@@ -532,7 +549,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
                   setForm((prev) => ({
                     ...prev,
                     workLocationId,
-                    assetIds: prev.assetIds.filter((id) => assets.find((row) => row.id === id)?.workLocationId === workLocationId),
+                    assetIds: [],
                   }));
                 }}
               >
@@ -568,6 +585,7 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
               searchId="template-asset-search"
               locationId={form.workLocationId}
               assets={locationAssets}
+              locationNames={Object.fromEntries(locations.map((row) => [row.id, row.pathText || row.name]))}
               selectedIds={form.assetIds}
               query={assetQuery}
               onQueryChange={setAssetQuery}
@@ -710,14 +728,14 @@ export function PermitTemplateEditor({ templateId }: { templateId?: string }) {
               <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
                 <input
                   value={other.name}
-                  placeholder="Name"
+                  placeholder="Crew member name, e.g. Ravi Kumar"
                   maxLength={255}
                   className={FIELD_CLASS}
                   onChange={(event) => setOther((prev) => ({ ...prev, name: event.target.value }))}
                 />
                 <input
                   value={other.phone}
-                  placeholder="Phone"
+                  placeholder="Phone number, e.g. 9876543210"
                   maxLength={32}
                   className={FIELD_CLASS}
                   onChange={(event) => setOther((prev) => ({ ...prev, phone: event.target.value }))}

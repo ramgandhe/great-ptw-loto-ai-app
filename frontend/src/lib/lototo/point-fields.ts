@@ -48,22 +48,22 @@ export function proofsForEnergy(energyType: string): { value: string; label: str
 export function energyLevelHint(energyType: string): string {
   switch (energyType) {
     case "electrical":
-      return "415 V or 11 kV";
+      return "Energy level, e.g. 415 V or 11 kV";
     case "pressure":
     case "hydraulic":
     case "pneumatic":
-      return "16 bar, 80 psi, or 200 kPa";
+      return "Energy level, e.g. 16 bar, 80 psi, or 200 kPa";
     case "thermal":
-      return "180 °C or 350 °F";
+      return "Energy level, e.g. 180 °C or 350 °F";
     case "mechanical":
     case "gravity":
     case "stored_energy":
-      return "2 tonne, or a short description";
+      return "Energy level, e.g. 2 tonne, or a short description";
     case "chemical":
-      return "What it is, and the hazard";
+      return "Energy and hazard, e.g. caustic soda";
     case "radiation":
-      return "The source, or a dose rate";
+      return "Source or dose rate, e.g. sealed source";
     default:
-      return "The hazard at this device";
+      return "Hazard at this device, e.g. stored pressure";
   }
 }

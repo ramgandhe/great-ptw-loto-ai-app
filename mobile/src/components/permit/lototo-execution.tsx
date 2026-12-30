@@ -82,7 +82,7 @@ export function PermitLototoExecution({
                       <>
                         <TextInput
                           style={styles.input}
-                          placeholder="Lock / tag ID"
+                          placeholder="Lock or tag ID, e.g. L-104"
                           value={lockTagId[key] ?? ""}
                           onChangeText={(value) => setLockTagId((current) => ({ ...current, [key]: value }))}
                         />
@@ -150,7 +150,7 @@ export function PermitLototoExecution({
                       <>
                         <TextInput
                           style={styles.input}
-                          placeholder="Lock / tag ID"
+                          placeholder="Lock or tag ID, e.g. L-104"
                           value={lockTagId[key] ?? ""}
                           onChangeText={(value) => setLockTagId((current) => ({ ...current, [key]: value }))}
                         />

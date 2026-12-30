@@ -236,7 +236,7 @@ function SequenceStepRow({
           </label>
           <input
             className={fieldClassName}
-            placeholder="Note (optional)"
+            placeholder="Optional note, e.g. lock applied at MCC-2"
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
@@ -327,19 +327,19 @@ function FinalConfirm({
       </label>
       <input
         className={fieldClassName}
-        placeholder="Typed name"
+        placeholder="Type your full name to sign"
         value={signedName}
         onChange={(event) => setSignedName(event.target.value)}
       />
       <input
         className={fieldClassName}
-        placeholder="Lock/tag ID (optional)"
+        placeholder="Lock or tag ID, e.g. L-104"
         value={lockTagId}
         onChange={(event) => setLockTagId(event.target.value)}
       />
       <input
         className={fieldClassName}
-        placeholder="Note (optional)"
+        placeholder="Optional note, e.g. try-start failed"
         value={note}
         onChange={(event) => setNote(event.target.value)}
       />

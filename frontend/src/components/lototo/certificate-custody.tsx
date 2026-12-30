@@ -192,11 +192,11 @@ export function CertificateCustody({
               ) : null}
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Blind tag</span>
-                <input className={FIELD} value={blindTag} onChange={(event) => setBlindTag(event.target.value)} required />
+                <input className={FIELD} value={blindTag} onChange={(event) => setBlindTag(event.target.value)} required placeholder="Blind tag number, e.g. B-12" />
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Line</span>
-                <input className={FIELD} value={lineTag} onChange={(event) => setLineTag(event.target.value)} required />
+                <input className={FIELD} value={lineTag} onChange={(event) => setLineTag(event.target.value)} required placeholder="Line tag, e.g. CW-101" />
               </label>
               <div>
                 <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Record blind"}</Button>
@@ -317,7 +317,7 @@ export function CertificateCustody({
             >
               <label className="grid gap-1">
                 <span className="font-medium">Reason</span>
-                <input className={FIELD} value={reason} onChange={(event) => setReason(event.target.value)} required />
+                <input className={FIELD} value={reason} onChange={(event) => setReason(event.target.value)} required placeholder="Why this change is needed, e.g. lock damaged" />
               </label>
               <div className="grid gap-1">
                 {points.map((point) => (
@@ -358,7 +358,7 @@ export function CertificateCustody({
               </label>
               <label className="grid gap-1">
                 <span className="font-medium">Notes</span>
-                <input className={FIELD} value={notes} onChange={(event) => setNotes(event.target.value)} />
+                <input className={FIELD} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Notes for this custody step" />
               </label>
               <div>
                 <Button type="submit" disabled={busy || !inspected}>{busy ? "Saving…" : "Accept this isolation"}</Button>
@@ -403,11 +403,11 @@ export function CertificateCustody({
                 </label>
                 <label className="grid gap-1">
                   <span className="font-medium">Reason</span>
-                  <input className={FIELD} value={ltiReason} onChange={(event) => setLtiReason(event.target.value)} />
+                  <input className={FIELD} value={ltiReason} onChange={(event) => setLtiReason(event.target.value)} placeholder="Why this change is needed, e.g. lock damaged" />
                 </label>
                 <label className="grid gap-1">
                   <span className="font-medium">Walk interval in days</span>
-                  <input className={FIELD} inputMode="numeric" value={interval} onChange={(event) => setInterval(event.target.value)} />
+                  <input className={FIELD} inputMode="numeric" value={interval} onChange={(event) => setInterval(event.target.value)} placeholder="Days between walks, e.g. 7" />
                 </label>
                 <div>
                   <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
@@ -423,7 +423,7 @@ export function CertificateCustody({
                 >
                   <label className="grid gap-1">
                     <span className="font-medium">This walk</span>
-                    <input className={FIELD} value={walkNotes} onChange={(event) => setWalkNotes(event.target.value)} />
+                    <input className={FIELD} value={walkNotes} onChange={(event) => setWalkNotes(event.target.value)} placeholder="Notes from this walk" />
                   </label>
                   <div>
                     <Button type="button" variant="outline" disabled={busy} onClick={() => void run(() => recordWalk(certificateId, walkNotes.trim()))}>

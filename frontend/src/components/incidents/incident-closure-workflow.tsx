@@ -101,7 +101,7 @@ export function IncidentClosureWorkflow({
           className="min-h-20 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
           value={comments}
           onChange={(e) => setComments(e.target.value)}
-          placeholder="Comments"
+          placeholder="Closure comments, e.g. actions verified on site"
         />
       )}
 

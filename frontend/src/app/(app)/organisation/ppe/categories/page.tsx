@@ -86,7 +86,7 @@ export default function PpeCategoriesPage() {
       <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => void save(event)}>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">{editingId ? "Category name" : "New category"}</span>
-          <input className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} />
+          <input className={FIELD_CLASS} value={name} onChange={(event) => setName(event.target.value)} placeholder="Category name, e.g. Fall protection" />
         </label>
         <Button type="submit" disabled={saving || !name.trim()}>{editingId ? "Save category" : "Add category"}</Button>
         {editingId ? <Button type="button" variant="ghost" onClick={() => { setEditingId(null); setName(""); }}>Cancel</Button> : null}

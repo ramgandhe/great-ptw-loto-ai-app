@@ -75,8 +75,7 @@ export function HazardFields({
           maxLength={255}
           className={FIELD_CLASS}
           value={value.name}
-          onChange={(event) => onChange({ ...value, name: event.target.value })}
-        />
+          onChange={(event) => onChange({ ...value, name: event.target.value })} placeholder="Hazard name, e.g. Oxygen deficiency" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">Category</span>
@@ -111,8 +110,7 @@ export function HazardFields({
           rows={3}
           className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           value={value.description}
-          onChange={(event) => onChange({ ...value, description: event.target.value })}
-        />
+          onChange={(event) => onChange({ ...value, description: event.target.value })} placeholder="What the hazard is and how it arises" />
       </label>
       <div className="sm:col-span-2">
         <StringListField fullWidth label="Risks" values={value.risks} addLabel="Add risk" onChange={(risks) => onChange({ ...value, risks })} />

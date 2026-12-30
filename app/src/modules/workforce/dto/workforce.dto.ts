@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEmail,
   IsIn,
@@ -45,6 +46,10 @@ export class CreateWorkforceDto {
   @IsOptional()
   @IsString()
   agencyId?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  sendInvitation?: boolean;
 }
 
 export class UpdateWorkforceDto extends CreateWorkforceDto {}
@@ -137,6 +142,10 @@ export class CreateTenantUserDto {
   @IsString()
   @Matches(PHONE_REGEX, { message: PHONE_MESSAGE })
   phone?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  sendInvitation?: boolean;
 }
 
 export class UpdateTenantUserDto {

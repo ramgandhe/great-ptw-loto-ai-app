@@ -134,8 +134,7 @@ export function HandoverForm({
           className="mt-1 min-h-20 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
           value={completedActivities}
           onChange={(event) => setCompletedActivities(event.target.value)}
-          required
-        />
+          required placeholder="What was completed, e.g. seal replaced and leak test done" />
       </label>
       <label className="block text-sm">
         Outstanding work
@@ -143,16 +142,14 @@ export function HandoverForm({
           className="mt-1 min-h-20 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
           value={outstandingWork}
           onChange={(event) => setOutstandingWork(event.target.value)}
-          required
-        />
+          required placeholder="What remains, e.g. restore insulation" />
       </label>
       <label className="block text-sm">
         Safety observations
         <textarea
           className="mt-1 min-h-20 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
           value={safetyObservations}
-          onChange={(event) => setSafetyObservations(event.target.value)}
-        />
+          onChange={(event) => setSafetyObservations(event.target.value)} placeholder="Safety notes for the next crew, e.g. floor still wet" />
       </label>
       <Button type="submit" disabled={isSubmitting}>
         {isSubmitting ? "Saving…" : "Submit handover"}

@@ -8,6 +8,7 @@ import { FIELD_CLASS } from "@/components/layout/admin-page-header";
 import { HazardLinks } from "@/components/organisation/hazard-links";
 import { LototoPlaceFields } from "@/components/organisation/lototo-place-fields";
 import { userSeesAllWorkLocations } from "@/components/workforce/work-location-assign";
+import { fitGeneratedCode } from "@/lib/lototo/place-code";
 import type { NamedType, WorkLocationRecord } from "@/lib/place/api";
 import type { TenantUser } from "@/lib/workforce/types";
 
@@ -66,10 +67,9 @@ export function locationCodeFromName(name: string): string {
     .trim()
     .toUpperCase()
     .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64);
+    .replace(/^-+|-+$/g, "");
   if (!slug || !/^[\p{L}\p{N}]/u.test(slug)) return "";
-  return slug;
+  return fitGeneratedCode(slug);
 }
 
 function hasRole(user: TenantUser, role: string): boolean {
@@ -129,8 +129,7 @@ export function WorkLocationFields({
               name,
               code: codeLocked ? form.code : locationCodeFromName(name),
             });
-          }}
-        />
+          }} placeholder="Name of the location, e.g. Pump house" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">
@@ -143,8 +142,7 @@ export function WorkLocationFields({
           onChange={(event) => {
             onCodeLock?.();
             onChange({ ...form, code: event.target.value });
-          }}
-        />
+          }} placeholder="Short code, e.g. PUMP-HOUSE" />
       </label>
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">
@@ -179,8 +177,7 @@ export function WorkLocationFields({
         <textarea
           className={`${FIELD_CLASS} h-20 py-2`}
           value={form.description}
-          onChange={(event) => onChange({ ...form, description: event.target.value })}
-        />
+          onChange={(event) => onChange({ ...form, description: event.target.value })} placeholder="What this location is used for" />
       </label>
     </>
   );

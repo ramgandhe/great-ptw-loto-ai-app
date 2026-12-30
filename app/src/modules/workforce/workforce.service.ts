@@ -94,7 +94,7 @@ export class WorkforceService {
     const tenantId = requireTenant(user);
     this.requireEmail(dto.email);
     const login = await this.tenantUsersService.ensureWorkforceLogin(
-      { name: dto.name, email: dto.email },
+      { name: dto.name, email: dto.email, sendInvitation: dto.sendInvitation },
       user,
     );
     try {
@@ -114,7 +114,7 @@ export class WorkforceService {
         .returning();
       await this.audit('agency.created', 'agency', row.id, user, tenantId);
       let emailSent = login.emailSent;
-      if (!login.created) {
+      if (!login.created && dto.sendInvitation !== false) {
         emailSent = await this.sendWorkforceAddedMail(dto.email, dto.name);
       }
       return {
@@ -245,7 +245,7 @@ export class WorkforceService {
     const tenantId = requireTenant(user);
     this.requireEmail(dto.email);
     const login = await this.tenantUsersService.ensureWorkforceLogin(
-      { name: dto.name, email: dto.email },
+      { name: dto.name, email: dto.email, sendInvitation: dto.sendInvitation },
       user,
     );
     try {
@@ -265,7 +265,7 @@ export class WorkforceService {
       await this.audit(`${entityType}.created`, entityType, row.id, user, tenantId);
       // New logins already received the set-password email from TenantUsersService.create.
       let emailSent = login.emailSent;
-      if (!login.created) {
+      if (!login.created && dto.sendInvitation !== false) {
         emailSent = await this.sendWorkforceAddedMail(dto.email, dto.name);
       }
       return {

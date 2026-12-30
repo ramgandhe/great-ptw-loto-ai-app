@@ -151,12 +151,11 @@ export default function PlatformTenantEditPage() {
               maxLength={255}
               value={form.organisationName}
               className={FIELD_CLASS}
-              onChange={(event) => setForm((prev) => (prev ? { ...prev, organisationName: event.target.value } : prev))}
-            />
+              onChange={(event) => setForm((prev) => (prev ? { ...prev, organisationName: event.target.value } : prev))} placeholder="Organisation name, e.g. North Plant" />
           </label>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">Owner email</span>
-            <input disabled value={tenant.ownerEmail ?? ""} className={FIELD_CLASS} />
+            <input disabled value={tenant.ownerEmail ?? ""} className={FIELD_CLASS} placeholder="Owner work email, e.g. owner@company.com" />
           </label>
           <label className="grid gap-1.5 text-sm sm:col-span-2">
             <span className="font-medium">
@@ -166,8 +165,7 @@ export default function PlatformTenantEditPage() {
               maxLength={2000}
               value={form.about}
               className="min-h-24 rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              onChange={(event) => setForm((prev) => (prev ? { ...prev, about: event.target.value } : prev))}
-            />
+              onChange={(event) => setForm((prev) => (prev ? { ...prev, about: event.target.value } : prev))} placeholder="What the organisation does, e.g. packaging plant" />
           </label>
           <label className="grid gap-1.5 text-sm sm:col-span-2">
             <span className="font-medium">Industry</span>
@@ -196,8 +194,7 @@ export default function PlatformTenantEditPage() {
                 maxLength={255}
                 value={form.addressLine1}
                 className={FIELD_CLASS}
-                onChange={(event) => setForm((prev) => (prev ? { ...prev, addressLine1: event.target.value } : prev))}
-              />
+                onChange={(event) => setForm((prev) => (prev ? { ...prev, addressLine1: event.target.value } : prev))} placeholder="Street and building, e.g. 12 Industrial Estate" />
             </label>
             <label className="grid gap-1.5 text-sm sm:col-span-2">
               <span className="font-medium">
@@ -209,8 +206,7 @@ export default function PlatformTenantEditPage() {
                 maxLength={255}
                 value={form.addressLine2}
                 className={FIELD_CLASS}
-                onChange={(event) => setForm((prev) => (prev ? { ...prev, addressLine2: event.target.value } : prev))}
-              />
+                onChange={(event) => setForm((prev) => (prev ? { ...prev, addressLine2: event.target.value } : prev))} placeholder="Area or landmark, e.g. Near Gate 2" />
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">State</span>
@@ -221,8 +217,7 @@ export default function PlatformTenantEditPage() {
                 maxLength={128}
                 value={form.state}
                 className={FIELD_CLASS}
-                onChange={(event) => setForm((prev) => (prev ? { ...prev, state: event.target.value } : prev))}
-              />
+                onChange={(event) => setForm((prev) => (prev ? { ...prev, state: event.target.value } : prev))} placeholder="State, e.g. Maharashtra" />
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">Country</span>
@@ -233,8 +228,7 @@ export default function PlatformTenantEditPage() {
                 maxLength={128}
                 value={form.country}
                 className={FIELD_CLASS}
-                onChange={(event) => setForm((prev) => (prev ? { ...prev, country: event.target.value } : prev))}
-              />
+                onChange={(event) => setForm((prev) => (prev ? { ...prev, country: event.target.value } : prev))} placeholder="Country, e.g. India" />
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">
@@ -253,6 +247,7 @@ export default function PlatformTenantEditPage() {
                   }
                 }}
                 onBlur={() => form && handlePinLookup(form.pin)}
+                placeholder="Postal PIN, e.g. 400001"
               />
               {pinLookupError ? <span className="text-xs text-destructive">{pinLookupError}</span> : null}
             </label>
