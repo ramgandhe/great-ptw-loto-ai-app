@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, View } from "react-native";
-import { AppText, Banner, BrandMark, Button, Screen, TextField } from "@/components/ui";
+import {
+  AppText,
+  Banner,
+  BrandMark,
+  Button,
+  Screen,
+  TextField,
+} from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import { useAuth } from "@/providers/auth-provider";
 import { useTheme } from "@/providers/theme-provider";
@@ -31,41 +38,86 @@ export default function LoginScreen() {
     }
     setBusy(true);
     try {
-      const result = await signIn(email.trim(), password, newPasswordStep ? newPassword : undefined);
+      const result = await signIn(
+        email.trim(),
+        password,
+        newPasswordStep ? newPassword : undefined,
+      );
       if (result === "password-reset") {
         setNewPasswordStep(false);
         setPassword("");
         setNewPassword("");
         setConfirm("");
-        setNotice("Your password has been reset. Sign in again with the new password.");
+        setNotice(
+          "Your password has been reset. Sign in again with the new password.",
+        );
         setBusy(false);
       }
     } catch (err) {
-      if (err instanceof ApiError && err.code === "PASSWORD_CHANGE_REQUIRED") setNewPasswordStep(true);
-      else setError(err instanceof ApiError ? err.message : "We couldn't reach the server. Check your connection and try again.");
+      if (err instanceof ApiError && err.code === "PASSWORD_CHANGE_REQUIRED")
+        setNewPasswordStep(true);
+      else
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "We couldn't reach the server. Check your connection and try again.",
+        );
       setBusy(false);
     }
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
       <Screen contentStyle={{ flexGrow: 1, gap: tokens.space[6] }}>
         <BrandMark />
-        <View style={{ flex: 1, justifyContent: "center", gap: tokens.space[5], paddingBottom: tokens.space[10] }}>
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "center",
+            gap: tokens.space[5],
+            paddingBottom: tokens.space[10],
+          }}
+        >
           <View style={{ gap: tokens.space[2] }}>
-            <AppText variant="display" style={{ fontSize: tokens.text.xxxl, lineHeight: tokens.text.xxxl * 1.1 }}>
+            <AppText
+              variant="display"
+              style={{
+                fontSize: tokens.text.xxxl,
+                lineHeight: tokens.text.xxxl * 1.1,
+              }}
+            >
               {newPasswordStep ? "Set your own password" : "Sign in"}
             </AppText>
-            <AppText variant="body" tone="secondary" style={{ fontSize: tokens.text.md }}>
-              {newPasswordStep ? "You signed in with a temporary password. Choose your own. You will sign in again with it." : "Use the work email your organisation registered."}
+            <AppText
+              variant="body"
+              tone="secondary"
+              style={{ fontSize: tokens.text.md }}
+            >
+              {newPasswordStep
+                ? "You signed in with a temporary password. Choose your own. You will sign in again with it."
+                : "Use the work email your organisation registered."}
             </AppText>
           </View>
 
           {newPasswordStep ? (
             <>
-              <View style={{ alignSelf: "flex-start", paddingHorizontal: tokens.space[3], paddingVertical: tokens.space[2], borderRadius: tokens.radii.sm, backgroundColor: tokens.colors.muted }}>
+              <View
+                style={{
+                  alignSelf: "flex-start",
+                  paddingHorizontal: tokens.space[3],
+                  paddingVertical: tokens.space[2],
+                  borderRadius: tokens.radii.sm,
+                  backgroundColor: tokens.colors.muted,
+                }}
+              >
                 <AppText variant="caption" tone="secondary">
-                  Signing in as <AppText variant="caption" weight="semibold">{email.trim()}</AppText>
+                  Signing in as{" "}
+                  <AppText variant="caption" weight="semibold">
+                    {email.trim()}
+                  </AppText>
                 </AppText>
               </View>
               <TextField
@@ -85,7 +137,11 @@ export default function LoginScreen() {
                 secureTextEntry
                 autoComplete="new-password"
                 textContentType="newPassword"
-                error={confirm.length > 0 && confirm !== newPassword ? "The two new passwords do not match." : null}
+                error={
+                  confirm.length > 0 && confirm !== newPassword
+                    ? "The two new passwords do not match."
+                    : null
+                }
                 placeholder="Type the new password again"
                 onSubmitEditing={submit}
               />
@@ -101,7 +157,7 @@ export default function LoginScreen() {
                 keyboardType="email-address"
                 autoComplete="email"
                 textContentType="username"
-                placeholder="Work email, e.g. priya@company.com"
+                placeholder="Work email, e.g. john@company.com"
                 returnKeyType="next"
               />
               <TextField
@@ -120,7 +176,13 @@ export default function LoginScreen() {
           {notice && !newPasswordStep ? <Banner>{notice}</Banner> : null}
           {error ? <Banner tone="danger">{error}</Banner> : null}
 
-          <Button label={newPasswordStep ? "Save password" : "Sign in"} onPress={submit} loading={busy} size="lg" full />
+          <Button
+            label={newPasswordStep ? "Save password" : "Sign in"}
+            onPress={submit}
+            loading={busy}
+            size="lg"
+            full
+          />
         </View>
       </Screen>
     </KeyboardAvoidingView>

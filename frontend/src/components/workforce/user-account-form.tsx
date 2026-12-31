@@ -1,6 +1,9 @@
 "use client";
 
-import { AdminPageHeader, FIELD_CLASS } from "@/components/layout/admin-page-header";
+import {
+  AdminPageHeader,
+  FIELD_CLASS,
+} from "@/components/layout/admin-page-header";
 import { Button } from "@/components/ui/button";
 import { confirmAction } from "@/components/ui/confirm-dialog";
 import { PhoneInput } from "@/components/workforce/phone-input";
@@ -11,9 +14,15 @@ import {
 } from "@/components/workforce/work-location-assign";
 import { inUse } from "@/components/organisation/org-status-badge";
 import type { WorkLocationRecord } from "@/lib/place/api";
-import { filledPhone, NAME_HINT, NAME_PATTERN, validatePhone } from "@/lib/validation";
+import {
+  filledPhone,
+  NAME_HINT,
+  NAME_PATTERN,
+  validatePhone,
+} from "@/lib/validation";
 
-export const userAccountDescription = "Name, email, optional phone, roles, and work locations.";
+export const userAccountDescription =
+  "Name, email, optional phone, roles, and work locations.";
 
 export type UserAccountValues = {
   name: string;
@@ -63,7 +72,9 @@ export function UserAccountForm({
     const roles = values.roles.includes(role)
       ? values.roles.filter((entry) => entry !== role)
       : [...values.roles, role];
-    const leavingAllAreas = userSeesAllWorkLocations(values.roles) && !userSeesAllWorkLocations(roles);
+    const leavingAllAreas =
+      userSeesAllWorkLocations(values.roles) &&
+      !userSeesAllWorkLocations(roles);
     onChange({
       ...values,
       roles,
@@ -86,7 +97,14 @@ export function UserAccountForm({
       return;
     }
     onError(null);
-    if (!(await confirmEmptyLocationAssignment(values.workLocationIds, confirmAction, values.roles))) return;
+    if (
+      !(await confirmEmptyLocationAssignment(
+        values.workLocationIds,
+        confirmAction,
+        values.roles,
+      ))
+    )
+      return;
     await onSubmit(values);
   }
 
@@ -94,11 +112,17 @@ export function UserAccountForm({
     <>
       <AdminPageHeader title={title} description={description} back={back} />
       {error ? (
-        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
           {error}
         </div>
       ) : null}
-      <form onSubmit={(event) => void save(event)} className="grid max-w-3xl gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">
+      <form
+        onSubmit={(event) => void save(event)}
+        className="grid max-w-3xl gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2"
+      >
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">
             Name<span className="text-destructive"> *</span>
@@ -111,7 +135,11 @@ export function UserAccountForm({
             maxLength={255}
             value={values.name}
             className={FIELD_CLASS}
-            onChange={(event) => onChange({ ...values, name: event.target.value })} placeholder="Full name, e.g. Priya Shah" />
+            onChange={(event) =>
+              onChange({ ...values, name: event.target.value })
+            }
+            placeholder="Full name, e.g. John Doe"
+          />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">
@@ -123,17 +151,31 @@ export function UserAccountForm({
             disabled={emailLocked}
             value={values.email}
             className={FIELD_CLASS}
-            onChange={(event) => onChange({ ...values, email: event.target.value })} placeholder="Work email, e.g. priya@company.com" />
+            onChange={(event) =>
+              onChange({ ...values, email: event.target.value })
+            }
+            placeholder="Work email, e.g. john@company.com"
+          />
         </label>
         <label className="grid gap-1.5 text-sm sm:col-span-2">
           <span className="font-medium">
-            Phone<span className="font-normal text-muted-foreground"> (optional)</span>
+            Phone
+            <span className="font-normal text-muted-foreground">
+              {" "}
+              (optional)
+            </span>
           </span>
-          <PhoneInput value={values.phone} onChange={(phone) => onChange({ ...values, phone })} />
+          <PhoneInput
+            value={values.phone}
+            onChange={(phone) => onChange({ ...values, phone })}
+          />
         </label>
         <fieldset className="grid gap-1.5 text-sm sm:col-span-2">
           <legend className="font-medium">Roles</legend>
-          <p className="text-muted-foreground">A person can hold more than one role, for example Permit receiver and Permit operator.</p>
+          <p className="text-muted-foreground">
+            A person can hold more than one role, for example Permit receiver
+            and Permit operator.
+          </p>
           <div className="flex flex-wrap gap-3">
             {assignableRoles.map((option) => (
               <label key={option.value} className="flex items-center gap-2">
@@ -150,13 +192,16 @@ export function UserAccountForm({
         </fieldset>
         {userSeesAllWorkLocations(values.roles) ? (
           <p className="text-sm text-muted-foreground sm:col-span-2">
-            Owner and admin always see every work location. Area ticks are not used for them.
+            Owner and admin always see every work location. Area ticks are not
+            used for them.
           </p>
         ) : (
           <WorkLocationAssignField
             locations={workLocations}
             selectedIds={values.workLocationIds}
-            onChange={(workLocationIds) => onChange({ ...values, workLocationIds })}
+            onChange={(workLocationIds) =>
+              onChange({ ...values, workLocationIds })
+            }
           />
         )}
         {showInvitation ? (
@@ -165,7 +210,9 @@ export function UserAccountForm({
               type="checkbox"
               checked={values.sendInvitation !== false}
               disabled={saving}
-              onChange={(event) => onChange({ ...values, sendInvitation: event.target.checked })}
+              onChange={(event) =>
+                onChange({ ...values, sendInvitation: event.target.checked })
+              }
             />
             Send invitation
           </label>

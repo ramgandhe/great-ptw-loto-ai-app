@@ -4,7 +4,11 @@ import { AppSelect } from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
-import { AdminPage, AdminPageHeader, FIELD_CLASS } from "@/components/layout/admin-page-header";
+import {
+  AdminPage,
+  AdminPageHeader,
+  FIELD_CLASS,
+} from "@/components/layout/admin-page-header";
 import { toast } from "@/components/ui/toast";
 import { RowActions } from "@/components/ui/row-actions";
 import { SegmentedToggle } from "@/components/ui/toggle-group";
@@ -76,12 +80,16 @@ export default function PlatformTenantsPage() {
   const [requests, setRequests] = useState<AccessRequest[]>([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [formOpen, setFormOpen] = useState(false);
-  const [created, setCreated] = useState<(CreatedTenant & { invitationSkipped?: boolean }) | null>(null);
+  const [created, setCreated] = useState<
+    (CreatedTenant & { invitationSkipped?: boolean }) | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
-  const [view, setView] = useState<"organisations" | "requests">("organisations");
+  const [view, setView] = useState<"organisations" | "requests">(
+    "organisations",
+  );
   const [query, setQuery] = useState("");
   const [pinLookupLoading, setPinLookupLoading] = useState(false);
   const [pinLookupError, setPinLookupError] = useState<string | null>(null);
@@ -95,19 +103,35 @@ export default function PlatformTenantsPage() {
     return platformTenantsApi
       .list()
       .then(setTenants)
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load tenants"));
+      .catch((err) =>
+        setError(
+          err instanceof ApiError ? err.message : "Failed to load tenants",
+        ),
+      );
   }
 
   useEffect(() => {
     const loadRequests = accessRequestsApi
       .list()
       .then(setRequests)
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load access requests"));
+      .catch((err) =>
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "Failed to load access requests",
+        ),
+      );
     const loadIndustries = industriesApi
       .list()
       .then(setIndustries)
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load industries"));
-    Promise.all([loadTenants(), loadRequests, loadIndustries]).finally(() => setLoading(false));
+      .catch((err) =>
+        setError(
+          err instanceof ApiError ? err.message : "Failed to load industries",
+        ),
+      );
+    Promise.all([loadTenants(), loadRequests, loadIndustries]).finally(() =>
+      setLoading(false),
+    );
   }, []);
 
   const deletingTenant = useMemo(
@@ -118,7 +142,10 @@ export default function PlatformTenantsPage() {
 
   useEffect(() => {
     if (deletingTenant) {
-      deletingRef.current = { id: deletingTenant.id, name: deletingTenant.name };
+      deletingRef.current = {
+        id: deletingTenant.id,
+        name: deletingTenant.name,
+      };
       return;
     }
     const previous = deletingRef.current;
@@ -156,14 +183,22 @@ export default function PlatformTenantsPage() {
 
   const visibleTenants = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? tenants.filter((t) => [t.name, t.ownerEmail, t.industryName].some((v) => v?.toLowerCase().includes(q))) : tenants;
+    return q
+      ? tenants.filter((t) =>
+          [t.name, t.ownerEmail, t.industryName].some((v) =>
+            v?.toLowerCase().includes(q),
+          ),
+        )
+      : tenants;
   }, [tenants, query]);
 
   function openForm(prefill = EMPTY_FORM) {
     setForm(prefill);
     setCreated(null);
     setFormOpen(true);
-    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    requestAnimationFrame(() =>
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+    );
   }
 
   function closeForm() {
@@ -195,13 +230,19 @@ export default function PlatformTenantsPage() {
         ownerLastName: form.ownerLastName.trim() || undefined,
         sendInvitation: form.sendInvitation,
       });
-      toast(form.sendInvitation ? `${profile.organisationName} invited` : `${profile.organisationName} added`);
+      toast(
+        form.sendInvitation
+          ? `${profile.organisationName} invited`
+          : `${profile.organisationName} added`,
+      );
       closeForm();
       setCreated({ ...result, invitationSkipped: !form.sendInvitation });
       setView("organisations");
       await loadTenants();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to create tenant");
+      setError(
+        err instanceof ApiError ? err.message : "Failed to create tenant",
+      );
     } finally {
       setSaving(false);
     }
@@ -225,18 +266,27 @@ export default function PlatformTenantsPage() {
             ...prev,
             state: geo.state || prev.state,
             country: geo.country || prev.country,
-            addressLine2: prev.addressLine2 ? prev.addressLine2 : (geo.area || prev.addressLine2),
+            addressLine2: prev.addressLine2
+              ? prev.addressLine2
+              : geo.area || prev.addressLine2,
           };
         });
       }
     } catch {
-      setPinLookupError("PIN not found. You can enter State and Country manually.");
+      setPinLookupError(
+        "PIN not found. You can enter State and Country manually.",
+      );
     } finally {
       setPinLookupLoading(false);
     }
   }
 
-  async function act(tenant: PlatformTenant, run: () => Promise<unknown>, done: string, failed: string) {
+  async function act(
+    tenant: PlatformTenant,
+    run: () => Promise<unknown>,
+    done: string,
+    failed: string,
+  ) {
     setActingId(tenant.id);
     setError(null);
     try {
@@ -251,8 +301,18 @@ export default function PlatformTenantsPage() {
   }
 
   async function handleDeactivate(tenant: PlatformTenant) {
-    if (!(await confirmAction(`Deactivate ${tenant.name}? Its people cannot sign in until it is activated.`))) return;
-    void act(tenant, () => platformTenantsApi.disable(tenant.id), "deactivated", "Deactivate failed");
+    if (
+      !(await confirmAction(
+        `Deactivate ${tenant.name}? Its people cannot sign in until it is activated.`,
+      ))
+    )
+      return;
+    void act(
+      tenant,
+      () => platformTenantsApi.disable(tenant.id),
+      "deactivated",
+      "Deactivate failed",
+    );
   }
 
   async function openPurge(tenant: PlatformTenant) {
@@ -316,13 +376,24 @@ export default function PlatformTenantsPage() {
             value={view}
             onChange={setView}
             options={[
-              { value: "organisations", label: "Organisations", count: tenants.length },
-              { value: "requests", label: "Access requests", count: requests.length },
+              {
+                value: "organisations",
+                label: "Organisations",
+                count: tenants.length,
+              },
+              {
+                value: "requests",
+                label: "Access requests",
+                count: requests.length,
+              },
             ]}
           />
           {view === "organisations" && tenants.length > 5 ? (
             <label className="relative flex h-10 items-center sm:w-80">
-              <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden />
+              <Search
+                className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
+                aria-hidden
+              />
               <span className="sr-only">Search organisations</span>
               <input
                 type="search"
@@ -340,7 +411,9 @@ export default function PlatformTenantsPage() {
         <div
           role="status"
           className={`reveal-in rounded-xl border bg-card p-5 text-sm ${
-            created.emailSent || created.invitationSkipped ? "border-(--status-success)/40" : "border-destructive/30"
+            created.emailSent || created.invitationSkipped
+              ? "border-(--status-success)/40"
+              : "border-destructive/30"
           }`}
         >
           <div className="flex items-start justify-between gap-3">
@@ -354,7 +427,12 @@ export default function PlatformTenantsPage() {
               </p>
               <p className="mt-1 text-muted-foreground">{created.signInHint}</p>
             </div>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setCreated(null)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setCreated(null)}
+            >
               Dismiss
             </Button>
           </div>
@@ -369,11 +447,12 @@ export default function PlatformTenantsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() =>
-                      void copyText(created.temporaryPassword ?? "").then((ok) =>
-                        toast(
-                          ok ? "Temporary password copied" : "Copy failed",
-                          ok ? "success" : "error",
-                        ),
+                      void copyText(created.temporaryPassword ?? "").then(
+                        (ok) =>
+                          toast(
+                            ok ? "Temporary password copied" : "Copy failed",
+                            ok ? "success" : "error",
+                          ),
                       )
                     }
                   >
@@ -396,7 +475,9 @@ export default function PlatformTenantsPage() {
           onSubmit={handleSubmit}
           className="reveal-in grid scroll-mt-[calc(4.5rem+var(--page-head-h,0px))] gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-2"
         >
-          <h2 className="font-semibold sm:col-span-2">Invite organisation owner</h2>
+          <h2 className="font-semibold sm:col-span-2">
+            Invite organisation owner
+          </h2>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">Organisation name</span>
             <input
@@ -407,7 +488,14 @@ export default function PlatformTenantsPage() {
               maxLength={255}
               value={form.organisationName}
               className={FIELD_CLASS}
-              onChange={(e) => setForm((prev) => ({ ...prev, organisationName: e.target.value }))} placeholder="Organisation name, e.g. North Plant" />
+              onChange={(e) =>
+                setForm((prev) => ({
+                  ...prev,
+                  organisationName: e.target.value,
+                }))
+              }
+              placeholder="Organisation name, e.g. North Plant"
+            />
           </label>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">Owner email</span>
@@ -416,11 +504,19 @@ export default function PlatformTenantsPage() {
               type="email"
               value={form.ownerEmail}
               className={FIELD_CLASS}
-              onChange={(e) => setForm((prev) => ({ ...prev, ownerEmail: e.target.value }))} placeholder="Owner work email, e.g. owner@company.com" />
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, ownerEmail: e.target.value }))
+              }
+              placeholder="Owner work email, e.g. owner@company.com"
+            />
           </label>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">
-              Owner first name<span className="font-normal text-muted-foreground"> (optional)</span>
+              Owner first name
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                (optional)
+              </span>
             </span>
             <input
               pattern={NAME_PATTERN}
@@ -428,11 +524,19 @@ export default function PlatformTenantsPage() {
               maxLength={255}
               value={form.ownerFirstName}
               className={FIELD_CLASS}
-              onChange={(e) => setForm((prev) => ({ ...prev, ownerFirstName: e.target.value }))} placeholder="Owner first name, e.g. Priya" />
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, ownerFirstName: e.target.value }))
+              }
+              placeholder="Owner first name, e.g. John"
+            />
           </label>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">
-              Owner last name<span className="font-normal text-muted-foreground"> (optional)</span>
+              Owner last name
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                (optional)
+              </span>
             </span>
             <input
               pattern={NAME_PATTERN}
@@ -440,17 +544,29 @@ export default function PlatformTenantsPage() {
               maxLength={255}
               value={form.ownerLastName}
               className={FIELD_CLASS}
-              onChange={(e) => setForm((prev) => ({ ...prev, ownerLastName: e.target.value }))} placeholder="Owner last name, e.g. Shah" />
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, ownerLastName: e.target.value }))
+              }
+              placeholder="Owner last name, e.g. Shah"
+            />
           </label>
           <label className="grid gap-1.5 text-sm sm:col-span-2">
             <span className="font-medium">
-              About<span className="font-normal text-muted-foreground"> (optional)</span>
+              About
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                (optional)
+              </span>
             </span>
             <textarea
               maxLength={2000}
               value={form.about}
               className="min-h-24 rounded-lg border border-border bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              onChange={(e) => setForm((prev) => ({ ...prev, about: e.target.value }))} placeholder="What the organisation does, e.g. packaging plant" />
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, about: e.target.value }))
+              }
+              placeholder="What the organisation does, e.g. packaging plant"
+            />
           </label>
           <label className="grid gap-1.5 text-sm sm:col-span-2">
             <span className="font-medium">Industry</span>
@@ -458,7 +574,9 @@ export default function PlatformTenantsPage() {
               required
               value={form.industryId}
               className={FIELD_CLASS}
-              onChange={(e) => setForm((prev) => ({ ...prev, industryId: e.target.value }))}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, industryId: e.target.value }))
+              }
             >
               <option value="">Please select an industry..</option>
               {industries.map((industry) => (
@@ -479,11 +597,19 @@ export default function PlatformTenantsPage() {
                 maxLength={255}
                 value={form.addressLine1}
                 className={FIELD_CLASS}
-                onChange={(e) => setForm((prev) => ({ ...prev, addressLine1: e.target.value }))} placeholder="Street and building, e.g. 12 Industrial Estate" />
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, addressLine1: e.target.value }))
+                }
+                placeholder="Street and building, e.g. 12 Industrial Estate"
+              />
             </label>
             <label className="grid gap-1.5 text-sm sm:col-span-2">
               <span className="font-medium">
-                Address line 2<span className="font-normal text-muted-foreground"> (optional)</span>
+                Address line 2
+                <span className="font-normal text-muted-foreground">
+                  {" "}
+                  (optional)
+                </span>
               </span>
               <input
                 pattern={NAME_PATTERN}
@@ -491,7 +617,11 @@ export default function PlatformTenantsPage() {
                 maxLength={255}
                 value={form.addressLine2}
                 className={FIELD_CLASS}
-                onChange={(e) => setForm((prev) => ({ ...prev, addressLine2: e.target.value }))} placeholder="Area or landmark, e.g. Near Gate 2" />
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, addressLine2: e.target.value }))
+                }
+                placeholder="Area or landmark, e.g. Near Gate 2"
+              />
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">State</span>
@@ -502,7 +632,11 @@ export default function PlatformTenantsPage() {
                 maxLength={128}
                 value={form.state}
                 className={FIELD_CLASS}
-                onChange={(e) => setForm((prev) => ({ ...prev, state: e.target.value }))} placeholder="State, e.g. Maharashtra" />
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, state: e.target.value }))
+                }
+                placeholder="State, e.g. Maharashtra"
+              />
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">Country</span>
@@ -513,11 +647,20 @@ export default function PlatformTenantsPage() {
                 maxLength={128}
                 value={form.country}
                 className={FIELD_CLASS}
-                onChange={(e) => setForm((prev) => ({ ...prev, country: e.target.value }))} placeholder="Country, e.g. India" />
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, country: e.target.value }))
+                }
+                placeholder="Country, e.g. India"
+              />
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">
-                PIN {pinLookupLoading ? <span className="text-xs text-muted-foreground font-normal">(Looking up…)</span> : null}
+                PIN{" "}
+                {pinLookupLoading ? (
+                  <span className="text-xs text-muted-foreground font-normal">
+                    (Looking up…)
+                  </span>
+                ) : null}
               </span>
               <input
                 required
@@ -527,21 +670,30 @@ export default function PlatformTenantsPage() {
                 onChange={(e) => {
                   const val = e.target.value;
                   setForm((prev) => ({ ...prev, pin: val }));
-                  if (val.replace(/[\s-]/g, '').length === 6) {
+                  if (val.replace(/[\s-]/g, "").length === 6) {
                     handlePinLookup(val);
                   }
                 }}
                 onBlur={() => handlePinLookup(form.pin)}
                 placeholder="Postal PIN, e.g. 400001"
               />
-              {pinLookupError ? <span className="text-xs text-destructive">{pinLookupError}</span> : null}
+              {pinLookupError ? (
+                <span className="text-xs text-destructive">
+                  {pinLookupError}
+                </span>
+              ) : null}
             </label>
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <input
                 type="checkbox"
                 checked={form.sendInvitation}
                 disabled={saving}
-                onChange={(e) => setForm((prev) => ({ ...prev, sendInvitation: e.target.checked }))}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    sendInvitation: e.target.checked,
+                  }))
+                }
               />
               Send invitation
             </label>
@@ -558,7 +710,10 @@ export default function PlatformTenantsPage() {
       ) : null}
 
       {error ? (
-        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
           {error}
         </div>
       ) : null}
@@ -569,7 +724,9 @@ export default function PlatformTenantsPage() {
         requests.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border px-5 py-10 text-center">
             <p className="font-medium">No access requests yet</p>
-            <p className="mt-1 text-sm text-muted-foreground">Requests sent from the public Request access page appear here.</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Requests sent from the public Request access page appear here.
+            </p>
           </div>
         ) : (
           <div className="table-box">
@@ -588,21 +745,45 @@ export default function PlatformTenantsPage() {
               </thead>
               <tbody>
                 {requests.map((request) => (
-                  <tr key={request.id} className="row-hover border-t border-border align-top first:border-t-0">
-                    <td className="px-4 py-3 font-medium">{request.companyName}</td>
+                  <tr
+                    key={request.id}
+                    className="row-hover border-t border-border align-top first:border-t-0"
+                  >
+                    <td className="px-4 py-3 font-medium">
+                      {request.companyName}
+                    </td>
                     <td className="px-4 py-3">
                       <div>
                         {request.fullName}
                         {request.jobTitle ? `, ${request.jobTitle}` : ""}
                       </div>
-                      <div className="text-muted-foreground">{request.workEmail}</div>
-                      {request.phone ? <div className="text-muted-foreground">{request.phone}</div> : null}
+                      <div className="text-muted-foreground">
+                        {request.workEmail}
+                      </div>
+                      {request.phone ? (
+                        <div className="text-muted-foreground">
+                          {request.phone}
+                        </div>
+                      ) : null}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">{request.siteCount ?? ""}</td>
-                    <td className="max-w-xs px-4 py-3 text-muted-foreground">{request.message ?? ""}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatDateTime(request.createdAt)}</td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {request.siteCount ?? ""}
+                    </td>
+                    <td className="max-w-xs px-4 py-3 text-muted-foreground">
+                      {request.message ?? ""}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                      {formatDateTime(request.createdAt)}
+                    </td>
                     <td className="px-4 py-3">
-                      <RowActions actions={[{ label: "Invite", onClick: () => inviteFromRequest(request) }]} />
+                      <RowActions
+                        actions={[
+                          {
+                            label: "Invite",
+                            onClick: () => inviteFromRequest(request),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -613,10 +794,14 @@ export default function PlatformTenantsPage() {
       ) : tenants.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-5 py-10 text-center">
           <p className="font-medium">No organisations yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">Invite the first organisation owner to get them started.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Invite the first organisation owner to get them started.
+          </p>
         </div>
       ) : visibleTenants.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing matches &ldquo;{query}&rdquo;.</p>
+        <p className="text-sm text-muted-foreground">
+          Nothing matches &ldquo;{query}&rdquo;.
+        </p>
       ) : (
         <div className="table-box">
           <table className="min-w-full text-sm">
@@ -634,14 +819,27 @@ export default function PlatformTenantsPage() {
             </thead>
             <tbody>
               {visibleTenants.map((tenant) => (
-                <tr key={tenant.id} className="row-hover border-t border-border first:border-t-0">
+                <tr
+                  key={tenant.id}
+                  className="row-hover border-t border-border first:border-t-0"
+                >
                   <td className="px-4 py-3 font-medium">{tenant.name}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{tenant.industryName}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{tenant.ownerEmail ?? ""}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{tenant.inviteStatus ?? ""}</td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    {tenant.industryName}
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    {tenant.ownerEmail ?? ""}
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    {tenant.inviteStatus ?? ""}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="space-y-1">
-                      <OrgStatusBadge status={tenant.status === "active" ? "active" : tenant.status} />
+                      <OrgStatusBadge
+                        status={
+                          tenant.status === "active" ? "active" : tenant.status
+                        }
+                      />
                       {tenant.status === "deleting" && tenant.purgeProgress ? (
                         <p className="text-xs text-muted-foreground">
                           {tenant.purgeProgress.label}
@@ -650,8 +848,11 @@ export default function PlatformTenantsPage() {
                             : ""}
                         </p>
                       ) : null}
-                      {tenant.status === "delete_failed" && tenant.purgeProgress?.error ? (
-                        <p className="text-xs text-(--status-danger)">{tenant.purgeProgress.error}</p>
+                      {tenant.status === "delete_failed" &&
+                      tenant.purgeProgress?.error ? (
+                        <p className="text-xs text-(--status-danger)">
+                          {tenant.purgeProgress.error}
+                        </p>
                       ) : null}
                     </div>
                   </td>
@@ -660,8 +861,11 @@ export default function PlatformTenantsPage() {
                       actions={[
                         {
                           label: "View",
-                          disabled: actingId === tenant.id || tenant.status === "deleting",
-                          onClick: () => router.push(`/platform/tenants/${tenant.id}`),
+                          disabled:
+                            actingId === tenant.id ||
+                            tenant.status === "deleting",
+                          onClick: () =>
+                            router.push(`/platform/tenants/${tenant.id}`),
                         },
                         tenant.status === "deleting"
                           ? null
@@ -676,7 +880,14 @@ export default function PlatformTenantsPage() {
                               ? {
                                   label: "Activate",
                                   disabled: actingId === tenant.id,
-                                  onClick: () => void act(tenant, () => platformTenantsApi.enable(tenant.id), "activated", "Activate failed"),
+                                  onClick: () =>
+                                    void act(
+                                      tenant,
+                                      () =>
+                                        platformTenantsApi.enable(tenant.id),
+                                      "activated",
+                                      "Activate failed",
+                                    ),
                                 }
                               : {
                                   label: "Deactivate",
@@ -718,8 +929,12 @@ export default function PlatformTenantsPage() {
               Type organisation name to delete
             </h2>
             <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
-              This permanently erases <span className="font-medium text-foreground">{purgeTarget.name}</span> and
-              all of its data. Type the organisation name exactly to continue.
+              This permanently erases{" "}
+              <span className="font-medium text-foreground">
+                {purgeTarget.name}
+              </span>{" "}
+              and all of its data. Type the organisation name exactly to
+              continue.
             </p>
             <label className="mt-4 block text-sm">
               <span className="font-medium">Organisation name</span>
@@ -737,9 +952,15 @@ export default function PlatformTenantsPage() {
                     event.preventDefault();
                     void confirmPurge();
                   }
-                }} placeholder="Type the organisation name exactly" />
+                }}
+                placeholder="Type the organisation name exactly"
+              />
             </label>
-            {purgeError ? <p className="mt-2 text-sm text-(--status-danger)">{purgeError}</p> : null}
+            {purgeError ? (
+              <p className="mt-2 text-sm text-(--status-danger)">
+                {purgeError}
+              </p>
+            ) : null}
             <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
               <Button
                 type="button"
@@ -752,7 +973,11 @@ export default function PlatformTenantsPage() {
               >
                 Cancel
               </Button>
-              <Button type="button" variant="destructive" onClick={() => void confirmPurge()}>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => void confirmPurge()}
+              >
                 Delete permanently
               </Button>
             </div>

@@ -4,7 +4,11 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, LoaderCircle, ShieldCheck } from "lucide-react";
-import { AUTH_FIELD, AUTH_LINK, PasswordInput } from "@/components/auth/password-input";
+import {
+  AUTH_FIELD,
+  AUTH_LINK,
+  PasswordInput,
+} from "@/components/auth/password-input";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { setFirstPassword, signIn } from "@/lib/auth/session";
@@ -14,7 +18,9 @@ import { PASSWORD_HINT, validatePassword } from "@/lib/validation";
 function LoginContent() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next")?.startsWith("/") ? params.get("next")! : "/dashboard";
+  const next = params.get("next")?.startsWith("/")
+    ? params.get("next")!
+    : "/dashboard";
   const [email, setEmail] = useState(params.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -23,7 +29,9 @@ function LoginContent() {
   const [step, setStep] = useState<"sign-in" | "new-password">("sign-in");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
-    params.get("passwordSet") === "1" ? "Your password is set. Enter it below to sign in." : null,
+    params.get("passwordSet") === "1"
+      ? "Your password is set. Enter it below to sign in."
+      : null,
   );
   const [busy, setBusy] = useState(false);
 
@@ -58,13 +66,19 @@ function LoginContent() {
       setPassword("");
       setNewPassword("");
       setConfirm("");
-      setNotice("Your password has been reset. Sign in again with the new password.");
+      setNotice(
+        "Your password has been reset. Sign in again with the new password.",
+      );
       setBusy(false);
     } catch (err) {
       if (err instanceof ApiError && err.code === "PASSWORD_CHANGE_REQUIRED") {
         setStep("new-password");
       } else {
-        setError(err instanceof ApiError ? err.message : "We couldn't reach the server. Check your connection and try again.");
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "We couldn't reach the server. Check your connection and try again.",
+        );
       }
       setBusy(false);
     }
@@ -104,12 +118,23 @@ function LoginContent() {
                   New password
                 </label>
                 <div className="[&_input]:rounded-[8px]! [&_button]:rounded-r-[8px]!">
-                  <PasswordInput id="new-password" value={newPassword} onChange={setNewPassword} autoComplete="new-password" placeholder="New password, at least 8 characters" />
+                  <PasswordInput
+                    id="new-password"
+                    value={newPassword}
+                    onChange={setNewPassword}
+                    autoComplete="new-password"
+                    placeholder="New password, at least 8 characters"
+                  />
                 </div>
-                <p className="text-xs leading-5 text-muted-foreground">{PASSWORD_HINT}</p>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  {PASSWORD_HINT}
+                </p>
               </div>
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="confirm-password" className="text-sm font-medium">
+                <label
+                  htmlFor="confirm-password"
+                  className="text-sm font-medium"
+                >
                   Type it again
                 </label>
                 <div className="[&_input]:rounded-[8px]! [&_button]:rounded-r-[8px]!">
@@ -138,14 +163,19 @@ function LoginContent() {
                   autoFocus={!email}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className={`${AUTH_FIELD} rounded-[8px]!`} placeholder="Work email, e.g. priya@company.com" />
+                  className={`${AUTH_FIELD} rounded-[8px]!`}
+                  placeholder="Work email, e.g. john@company.com"
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="flex items-baseline justify-between gap-3">
                   <label htmlFor="password" className="text-sm font-medium">
                     Password
                   </label>
-                  <Link href={`/forgot-password${email ? `?email=${encodeURIComponent(email)}` : ""}`} className={`text-sm ${AUTH_LINK}`}>
+                  <Link
+                    href={`/forgot-password${email ? `?email=${encodeURIComponent(email)}` : ""}`}
+                    className={`text-sm ${AUTH_LINK}`}
+                  >
                     Forgot password?
                   </Link>
                 </span>
@@ -164,20 +194,39 @@ function LoginContent() {
           )}
 
           {notice && !newPasswordStep ? (
-            <p role="status" className="rounded-lg border border-border bg-muted px-3 py-2.5 text-sm">
+            <p
+              role="status"
+              className="rounded-lg border border-border bg-muted px-3 py-2.5 text-sm"
+            >
               {notice}
             </p>
           ) : null}
 
           {error ? (
-            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+            >
               {error}
             </p>
           ) : null}
 
-          <Button type="submit" size="lg" disabled={busy} className="mt-1 h-11 w-full text-base">
-            {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
-            {busy ? (newPasswordStep ? "Saving…" : "Signing in…") : newPasswordStep ? "Save password" : "Sign in"}
+          <Button
+            type="submit"
+            size="lg"
+            disabled={busy}
+            className="mt-1 h-11 w-full text-base"
+          >
+            {busy ? (
+              <LoaderCircle className="animate-spin" aria-hidden />
+            ) : null}
+            {busy
+              ? newPasswordStep
+                ? "Saving…"
+                : "Signing in…"
+              : newPasswordStep
+                ? "Save password"
+                : "Sign in"}
           </Button>
 
           {newPasswordStep ? (
@@ -200,12 +249,15 @@ function LoginContent() {
         {!newPasswordStep ? (
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
             <p className="text-sm text-muted-foreground">
-            New to the platform?{" "}
-            <Link href="/register" className={AUTH_LINK}>
-              Request access
-            </Link>
+              New to the platform?{" "}
+              <Link href="/register" className={AUTH_LINK}>
+                Request access
+              </Link>
             </p>
-            <Link href="/" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
               <ArrowLeft className="size-3.5" aria-hidden />
               Back to site
             </Link>
@@ -218,7 +270,9 @@ function LoginContent() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+    <Suspense
+      fallback={<p className="text-sm text-muted-foreground">Loading…</p>}
+    >
       <LoginContent />
     </Suspense>
   );

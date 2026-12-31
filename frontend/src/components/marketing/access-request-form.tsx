@@ -6,7 +6,11 @@ import { useState } from "react";
 import { CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import { accessRequestsApi, SITE_COUNT_OPTIONS, type AccessRequestPayload } from "@/lib/platform/api";
+import {
+  accessRequestsApi,
+  SITE_COUNT_OPTIONS,
+  type AccessRequestPayload,
+} from "@/lib/platform/api";
 
 const EMPTY = {
   fullName: "",
@@ -43,7 +47,8 @@ export function AccessRequestForm() {
       companyName: form.companyName.trim(),
       phone: form.phone.trim() || undefined,
       jobTitle: form.jobTitle.trim() || undefined,
-      siteCount: (form.siteCount || undefined) as AccessRequestPayload["siteCount"],
+      siteCount: (form.siteCount ||
+        undefined) as AccessRequestPayload["siteCount"],
       message: form.message.trim() || undefined,
       consent,
     };
@@ -67,14 +72,23 @@ export function AccessRequestForm() {
 
   if (sentTo) {
     return (
-      <div role="status" className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+      <div
+        role="status"
+        className="rounded-2xl border border-border bg-card p-6 sm:p-8"
+      >
         <CircleCheck className="size-7 text-(--status-success)" aria-hidden />
         <h2 className="mt-4 font-heading text-2xl font-bold">Request sent</h2>
         <p className="mt-2 leading-7 text-muted-foreground">
-          We will reply to <span className="font-medium text-foreground">{sentTo}</span> to plan your
-          setup.
+          We will reply to{" "}
+          <span className="font-medium text-foreground">{sentTo}</span> to plan
+          your setup.
         </p>
-        <Button type="button" variant="outline" className="mt-6 h-10 px-4" onClick={() => setSentTo(null)}>
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-6 h-10 px-4"
+          onClick={() => setSentTo(null)}
+        >
           Send another request
         </Button>
       </div>
@@ -82,37 +96,91 @@ export function AccessRequestForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-5 rounded-2xl border border-border bg-card p-6 sm:p-8">
+    <form
+      onSubmit={handleSubmit}
+      className="grid gap-5 rounded-2xl border border-border bg-card p-6 sm:p-8"
+    >
       <div className="grid gap-5 sm:grid-cols-2">
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">Full name</span>
-          <input required minLength={2} autoComplete="name" value={form.fullName} onChange={update("fullName")} className={inputClass} placeholder="Full name, e.g. Priya Shah" />
+          <input
+            required
+            minLength={2}
+            autoComplete="name"
+            value={form.fullName}
+            onChange={update("fullName")}
+            className={inputClass}
+            placeholder="Full name, e.g. John Doe"
+          />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">Work email</span>
-          <input required type="email" autoComplete="email" value={form.workEmail} onChange={update("workEmail")} className={inputClass} placeholder="Work email, e.g. priya@company.com" />
+          <input
+            required
+            type="email"
+            autoComplete="email"
+            value={form.workEmail}
+            onChange={update("workEmail")}
+            className={inputClass}
+            placeholder="Work email, e.g. john@company.com"
+          />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">Company</span>
-          <input required minLength={2} autoComplete="organization" value={form.companyName} onChange={update("companyName")} className={inputClass} placeholder="Company name, e.g. North Plant" />
+          <input
+            required
+            minLength={2}
+            autoComplete="organization"
+            value={form.companyName}
+            onChange={update("companyName")}
+            className={inputClass}
+            placeholder="Company name, e.g. North Plant"
+          />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">
-            Job title <span className="font-normal text-muted-foreground">(optional)</span>
+            Job title{" "}
+            <span className="font-normal text-muted-foreground">
+              (optional)
+            </span>
           </span>
-          <input autoComplete="organization-title" value={form.jobTitle} onChange={update("jobTitle")} className={inputClass} placeholder="Job title, e.g. Safety officer" />
+          <input
+            autoComplete="organization-title"
+            value={form.jobTitle}
+            onChange={update("jobTitle")}
+            className={inputClass}
+            placeholder="Job title, e.g. Safety officer"
+          />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">
-            Phone <span className="font-normal text-muted-foreground">(optional)</span>
+            Phone{" "}
+            <span className="font-normal text-muted-foreground">
+              (optional)
+            </span>
           </span>
-          <input type="tel" autoComplete="tel" maxLength={32} value={form.phone} onChange={update("phone")} className={inputClass} placeholder="Phone number, e.g. 9876543210" />
+          <input
+            type="tel"
+            autoComplete="tel"
+            maxLength={32}
+            value={form.phone}
+            onChange={update("phone")}
+            className={inputClass}
+            placeholder="Phone number, e.g. 9876543210"
+          />
         </label>
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">
-            Number of sites <span className="font-normal text-muted-foreground">(optional)</span>
+            Number of sites{" "}
+            <span className="font-normal text-muted-foreground">
+              (optional)
+            </span>
           </span>
-          <AppSelect value={form.siteCount} onChange={update("siteCount")} className={inputClass}>
+          <AppSelect
+            value={form.siteCount}
+            onChange={update("siteCount")}
+            className={inputClass}
+          >
             <option value="">Select</option>
             {SITE_COUNT_OPTIONS.map((opt) => (
               <option key={opt} value={opt}>
@@ -125,7 +193,8 @@ export function AccessRequestForm() {
 
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium">
-          What work do you want to control? <span className="font-normal text-muted-foreground">(optional)</span>
+          What work do you want to control?{" "}
+          <span className="font-normal text-muted-foreground">(optional)</span>
         </span>
         <textarea
           rows={4}
@@ -146,8 +215,12 @@ export function AccessRequestForm() {
           className="mt-1 size-4 shrink-0 accent-(--accent-primary)"
         />
         <span>
-          I agree that my details may be used to respond to this request, as described in the{" "}
-          <Link href="/privacy" className="font-medium text-primary underline underline-offset-4">
+          I agree that my details may be used to respond to this request, as
+          described in the{" "}
+          <Link
+            href="/privacy"
+            className="font-medium text-primary underline underline-offset-4"
+          >
             privacy policy
           </Link>
           .
@@ -155,7 +228,10 @@ export function AccessRequestForm() {
       </label>
 
       {error ? (
-        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
           {error}
         </p>
       ) : null}
@@ -166,7 +242,10 @@ export function AccessRequestForm() {
         </Button>
         <p className="text-sm text-muted-foreground">
           Already invited?{" "}
-          <Link href="/login" className="font-medium text-foreground underline underline-offset-4">
+          <Link
+            href="/login"
+            className="font-medium text-foreground underline underline-offset-4"
+          >
             Sign in
           </Link>
         </p>

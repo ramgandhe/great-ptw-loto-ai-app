@@ -323,10 +323,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/setup",
-      "headings": [
-        "Organisation setup",
-        "Organisation profile"
-      ],
+      "headings": ["Organisation setup", "Organisation profile"],
       "text": "PermitWiseAI\nHome\nPermits\n\nSafety\n\nLOTOTO\nSIMOPS\nIncidents\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\nJ\nJohn Doe\nTenant Owner\nBack to\nOrganisation\nOrganisation setup\n\nEverything your site needs before the first permit, in the order it builds up. Skip anything and come back later.\n\nSave and exit\n\n…\nof setup information in place\n\n0\ndone\n0\nskipped\n19\nto go\n\nOrganisation\n\nOrganisation profile\n, Not started\n\nSite structure\n\nPlants\n, Not started\nDepartments\n, Not started\nLocations\n, Not started\nWorkstations\n, Not started\nMachinery\nOptional\n, Not started\n\nSafety catalogues\n\nHazards\n, Not started\nPPE\n, Not started\n\nPermits\n\nPermit types\n, Not started\nSafety checklists\n, Not started\nGas testing\nOptional\n, Not started\nPermit templates\nOptional\n, Not started\n\nApprovals\n\nApproval workflow\n, Not started\n\nPeople\n\nUsers and roles\n, Not started\nEmployees\n, Not started\nContractor agencies\nOptional\n, Not started\nContractors\nOptional\n, Not started\nCompetencies and certificates\nOptional\n, Not started\n\nNotifications\n\nNotification preferences\nOptional\n, Not started\nReview and finish\n\nStep 1 of 19 · Organisation\n\nOrganisation profile\nNot started\n\nName, legal details and time zone.\n\nWhy this matters\n\nPrinted permits, audit records and every date in the app use these details.\n\nUse the legal name exactly as registered.\nPick the time zone of your main site; permit windows follow it.\n\nLoading…\n\nBack\nSkip\nfor now\nNext: Plants",
       "links": [
         {
@@ -618,9 +615,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/profile",
-      "headings": [
-        "Organisation profile"
-      ],
+      "headings": ["Organisation profile"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nOrganisation setup\nOrganisation profile\n\nTenant name is set when the organisation is invited. You can change it here.\n\nActive\nOrganisation name\nShown to everyone in the app and on printed permits.\nLegal name (optional)\nAs registered, for permit records and audits.\nRegistration number (optional)\nCompany or factory licence number (e.g. CIN).\nTime zone\nAfrica/Abidjan\nAfrica/Accra\nAfrica/Addis_Ababa\nAfrica/Algiers\nAfrica/Asmera\nAfrica/Bamako\nAfrica/Bangui\nAfrica/Banjul\nAfrica/Bissau\nAfrica/Blantyre\nAfrica/Brazzaville\nAfrica/Bujumbura\nAfrica/Cairo\nAfrica/Casablanca\nAfrica/Ceuta\nAfrica/Conakry\nAfrica/Dakar\nAfrica/Dar_es_Salaam\nAfrica/Djibouti\nAfrica/Douala\nAfrica/El_Aaiun\nAfrica/Freetown\nAfrica/Gaborone\nAfrica/Harare\nAfrica/Johannesburg\nAfrica/Juba\nAfrica/Kampala\nAfrica/Khartoum\nAfrica/Kigali\nAfrica/Kinshasa\nAfrica/Lagos\nAfrica/Libreville\nAfrica/Lome\nAfrica/Luanda\nAfrica/Lubumbashi\nAfrica/Lusaka\nAfrica/Malabo\nAfrica/Maputo\nAfrica/Maseru\nAfrica/Mbabane\nAfrica/Mogadishu\nAfrica/Monrovia\nAfrica/Nairobi\nAfrica/Ndjamena\nAfrica/Niamey\nAfrica/Nouakchott\nAfrica/Ouagadougou\nAfrica/Porto-Novo\nAfrica/Sao_Tome\nAfrica/Tripoli\nAfrica/Tunis\nAfrica/Windhoek\nAmerica/Adak\nAmerica/Anchorage\nAmerica/Anguilla\nAmerica/Antigua\nAmerica/Araguaina\nAmerica/Argentina/La_Rioja\nAmerica/Argentina/Rio_Gallegos\nAmerica/Argentina/Salta\nAmerica/Argentina/San_Juan\nAmerica/Argentina/San_Luis\nAmerica/Argentina/Tucuman\nAmerica/Argentina/Ushuaia\nAmerica/Aruba\nAmerica/Asuncion\nAmerica/Bahia\nAmerica/Bahia_Banderas\nAmerica/Barbados\nAmerica/Belem\nAmerica/Belize\nAmerica/Blanc-Sablon\nAmerica/Boa_Vista\nAmerica/Bogota\nAmerica/Boise\nAmerica/Buenos_Aires\nAmerica/Cambridge_Bay\nAmerica/Campo_Grande\nAmerica/Cancun\nAmerica/Caracas\nAmerica/Catamarca\nAmerica/Cayenne\nAmerica/Cayman\nAmerica/Chicago\nAmerica/Chihuahua\nAmerica/Ciudad_Juarez\nAmerica/Coral_Harbour\nAmerica/Cordoba\nAmerica/Costa_Rica\nAmerica/Coyhaique\nAmerica/Creston\nAmerica/Cuiaba\nAmerica/Curacao\nAmerica/Danmarkshavn\nAmerica/Dawson\nAmerica/Dawson_Creek\nAmerica/Denver\nAmerica/Detroit\nAmerica/Dominica\nAmerica/Edmonton\nAmerica/Eirunepe\nAmerica/El_Salvador\nAmerica/Fort_Nelson\nAmerica/Fortaleza\nAmerica/Glace_Bay\nAmerica/Godthab\nAmerica/Goose_Bay\nAmerica/Grand_Turk\nAmerica/Grenada\nAmerica/Guadeloupe\nAmerica/Guatemala\nAmerica/Guayaquil\nAmerica/Guyana\nAmerica/Halifax\nAmerica/Havana\nAmerica/Hermosillo\nAmerica/Indiana/Knox\nAmerica/Indiana/Marengo\nAmerica/Indiana/Petersburg\nAmerica/Indiana/Tell_City\nAmerica/Indiana/Vevay\nAmerica/Indiana/Vincennes\nAmerica/Indiana/Winamac\nAmerica/Indianapolis\nAmerica/Inuvik\nAmerica/Iqaluit\nAmerica/Jamaica\nAmerica/Jujuy\nAmerica/Juneau\nAmerica/Kentucky/Monticello\nAmerica/Kralendijk\nAmerica/La_Paz\nAmerica/Lima\nAmerica/Los_Angeles\nAmerica/Louisville\nAmerica/Lower_Princes\nAmerica/Maceio\nAmerica/Managua\nAmerica/Manaus\nAmerica/Marigot\nAmerica/Martinique\nAmerica/Matamoros\nAmerica/Mazatlan\nAmerica/Mendoza\nAmerica/Menominee\nAmerica/Merida\nAmerica/Metlakatla\nAmerica/Mexico_City\nAmerica/Miquelon\nAmerica/Moncton\nAmerica/Monterrey\nAmerica/Montevideo\nAmerica/Montserrat\nAmerica/Nassau\nAmerica/New_York\nAmerica/Nome\nAmerica/Noronha\nAmerica/North_Dakota/Beulah\nAmerica/North_Dakota/Center\nAmerica/North_Dakota/New_Salem\nAmerica/Ojinaga\nAmerica/Panama\nAmerica/Paramaribo\nAmerica/Phoenix\nAmerica/Port-au-Prince\nAmerica/Port_of_Spain\nAmerica/Porto_Velho\nAmerica/Puerto_Rico\nAmerica/Punta_Arenas\nAmerica/Rankin_Inlet\nAmerica/Recife\nAmerica/Regina\nAmerica/Resolute\nAmerica/Rio_Branco\nAmerica/Santarem\nAmerica/Santiago\nAmerica/Santo_Domingo\nAmerica/Sao_Paulo\nAmerica/Scoresbysund\nAmerica/Sitka\nAmerica/St_Barthelemy\nAmerica/St_Johns\nAmerica/St_Kitts\nAmerica/St_Lucia\nAmerica/St_Thomas\nAmerica/St_Vincent\nAmerica/Swift_Current\nAmerica/Tegucigalpa\nAmerica/Thule\nAmerica/Tijuana\nAmerica/Toronto\nAmerica/Tortola\nAmerica/Vancouver\nAmerica/Whitehorse\nAmerica/Winnipeg\nAmerica/Yakutat\nAntarctica/Casey\nAntarctica/Davis\nAntarctica/DumontDUrville\nAntarctica/Macquarie\nAntarctica/Mawson\nAntarctica/McMurdo\nAntarctica/Palmer\nAntarctica/Rothera\nAntarctica/Syowa\nAntarctica/Troll\nAntarctica/Vostok\nArctic/Longyearbyen\nAsia/Aden\nAsia/Almaty\nAsia/Amman\nAsia/Anadyr\nAsia/Aqtau\nAsia/Aqtobe\nAsia/Ashgabat\nAsia/Atyrau\nAsia/Baghdad\nAsia/Bahrain\nAsia/Baku\nAsia/Bangkok\nAsia/Barnaul\nAsia/Beirut\nAsia/Bishkek\nAsia/Brunei\nAsia/Calcutta\nAsia/Chita\nAsia/Colombo\nAsia/Damascus\nAsia/Dhaka\nAsia/Dili\nAsia/Dubai\nAsia/Dushanbe\nAsia/Famagusta\nAsia/Gaza\nAsia/Hebron\nAsia/Hong_Kong\nAsia/Hovd\nAsia/Irkutsk\nAsia/Jakarta\nAsia/Jayapura\nAsia/Jerusalem\nAsia/Kabul\nAsia/Kamchatka\nAsia/Karachi\nAsia/Katmandu\nAsia/Khandyga\nAsia/Krasnoyarsk\nAsia/Kuala_Lumpur\nAsia/Kuching\nAsia/Kuwait\nAsia/Macau\nAsia/Magadan\nAsia/Makassar\nAsia/Manila\nAsia/Muscat\nAsia/Nicosia\nAsia/Novokuznetsk\nAsia/Novosibirsk\nAsia/Omsk\nAsia/Oral\nAsia/Phnom_Penh\nAsia/Pontianak\nAsia/Pyongyang\nAsia/Qatar\nAsia/Qostanay\nAsia/Qyzylorda\nAsia/Rangoon\nAsia/Riyadh\nAsia/Saigon\nAsia/Sakhalin\nAsia/Samarkand\nAsia/Seoul\nAsia/Shanghai\nAsia/Singapore\nAsia/Srednekolymsk\nAsia/Taipei\nAsia/Tashkent\nAsia/Tbilisi\nAsia/Tehran\nAsia/Thimphu\nAsia/Tokyo\nAsia/Tomsk\nAsia/Ulaanbaatar\nAsia/Urumqi\nAsia/Ust-Nera\nAsia/Vientiane\nAsia/Vladivostok\nAsia/Yakutsk\nAsia/Yekaterinburg\nAsia/Yerevan\nAtlantic/Azores\nAtlantic/Bermuda\nAtlantic/Canary\nAtlantic/Cape_Verde\nAtlantic/Faeroe\nAtlantic/Madeira\nAtlantic/Reykjavik\nAtlantic/South_Georgia\nAtlantic/St_Helena\nAtlantic/Stanley\nAustralia/Adelaide\nAustralia/Brisbane\nAustralia/Broken_Hill\nAustralia/Darwin\nAustralia/Eucla\nAustralia/Hobart\nAustralia/Lindeman\nAustralia/Lord_Howe\nAustralia/Melbourne\nAustralia/Perth\nAustralia/Sydney\nEurope/Amsterdam\nEurope/Andorra\nEurope/Astrakhan\nEurope/Athens\nEurope/Belgrade\nEurope/Berlin\nEurope/Bratislava\nEurope/Brussels\nEurope/Bucharest\nEurope/Budapest\nEurope/Busingen\nEurope/Chisinau\nEurope/Copenhagen\nEurope/Dublin\nEurope/Gibraltar\nEurope/Guernsey\nEurope/Helsinki\nEurope/Isle_of_Man\nEurope/Istanbul\nEurope/Jersey\nEurope/Kaliningrad\nEurope/Kiev\nEurope/Kirov\nEurope/Lisbon\nEurope/Ljubljana\nEurope/London\nEurope/Luxembourg\nEurope/Madrid\nEurope/Malta\nEurope/Mariehamn\nEurope/Minsk\nEurope/Monaco\nEurope/Moscow\nEurope/Oslo\nEurope/Paris\nEurope/Podgorica\nEurope/Prague\nEurope/Riga\nEurope/Rome\nEurope/Samara\nEurope/San_Marino\nEurope/Sarajevo\nEurope/Saratov\nEurope/Simferopol\nEurope/Skopje\nEurope/Sofia\nEurope/Stockholm\nEurope/Tallinn\nEurope/Tirane\nEurope/Ulyanovsk\nEurope/Vaduz\nEurope/Vatican\nEurope/Vienna\nEurope/Vilnius\nEurope/Volgograd\nEurope/Warsaw\nEurope/Zagreb\nEurope/Zurich\nIndian/Antananarivo\nIndian/Chagos\nIndian/Christmas\nIndian/Cocos\nIndian/Comoro\nIndian/Kerguelen\nIndian/Mahe\nIndian/Maldives\nIndian/Mauritius\nIndian/Mayotte\nIndian/Reunion\nPacific/Apia\nPacific/Auckland\nPacific/Bougainville\nPacific/Chatham\nPacific/Easter\nPacific/Efate\nPacific/Enderbury\nPacific/Fakaofo\nPacific/Fiji\nPacific/Funafuti\nPacific/Galapagos\nPacific/Gambier\nPacific/Guadalcanal\nPacific/Guam\nPacific/Honolulu\nPacific/Kiritimati\nPacific/Kosrae\nPacific/Kwajalein\nPacific/Majuro\nPacific/Marquesas\nPacific/Midway\nPacific/Nauru\nPacific/Niue\nPacific/Norfolk\nPacific/Noumea\nPacific/Pago_Pago\nPacific/Palau\nPacific/Pitcairn\nPacific/Ponape\nPacific/Port_Moresby\nPacific/Rarotonga\nPacific/Saipan\nPacific/Tahiti\nPacific/Tarawa\nPacific/Tongatapu\nPacific/Truk\nPacific/Wake\nPacific/Wallis\nUsed for permit validity windows and reports.\nSave changes",
       "links": [
         {
@@ -667,9 +662,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/plants",
-      "headings": [
-        "Plants"
-      ],
+      "headings": ["Plants"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nProfile\nPlants\n\nManage top-level operational plants for the organisation.\n\nAdd plant\nActive\n6\nDeleted\nSearch plants\nName\tCode\tStatus\t\nActions\n\nDemo Plant\tPLANT-01\tActive\t\nEdit\nDeactivate\nDelete\n\nNorth Plant\tPLANT-02\tActive\t\nEdit\nDeactivate\nDelete\n\nSouth Plant\tPLANT-03\tActive\t\nEdit\nDeactivate\nDelete\n\nRefinery\tPLANT-04\tActive\t\nEdit\nDeactivate\nDelete\n\nUtilities\tPLANT-05\tActive\t\nEdit\nDeactivate\nDelete\n\nTank Terminal\tPLANT-06\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -818,9 +811,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/departments",
-      "headings": [
-        "Departments"
-      ],
+      "headings": ["Departments"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nPlants\nDepartments\n\nManage departments within the organisational hierarchy.\n\nAdd department\nActive\n6\nDeleted\nSearch departments\nName\tPlant\tCode\tStatus\t\nActions\n\nOperations\tDemo Plant (PLANT-01)\tOPS\tActive\t\nEdit\nDeactivate\nDelete\n\nMaintenance\tDemo Plant (PLANT-01)\tMAINT\tActive\t\nEdit\nDeactivate\nDelete\n\nElectrical\tNorth Plant (PLANT-02)\tELEC\tActive\t\nEdit\nDeactivate\nDelete\n\nInstrumentation\tSouth Plant (PLANT-03)\tINST\tActive\t\nEdit\nDeactivate\nDelete\n\nHSE\tRefinery (PLANT-04)\tHSE\tActive\t\nEdit\nDeactivate\nDelete\n\nUtilities\tUtilities (PLANT-05)\tUTIL\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -969,9 +960,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/locations",
-      "headings": [
-        "Locations"
-      ],
+      "headings": ["Locations"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nDepartments\nLocations\n\nManage operational work locations.\n\nAdd location\nActive\n7\nDeleted\nSearch locations\nName\tPlant\tCode\tStatus\t\nActions\n\nCompressor Bay\tNot set\tLOC-CB-01\tActive\t\nEdit\nDeactivate\nDelete\n\nTank Farm\tNot set\tLOC-TF-01\tActive\t\nEdit\nDeactivate\nDelete\n\nBoiler House\tNot set\tLOC-BH-01\tActive\t\nEdit\nDeactivate\nDelete\n\nLoading Bay\tNot set\tLOC-LB-01\tActive\t\nEdit\nDeactivate\nDelete\n\nControl Room\tNot set\tLOC-CR-01\tActive\t\nEdit\nDeactivate\nDelete\n\nPipe Rack\tNot set\tLOC-PR-01\tActive\t\nEdit\nDeactivate\nDelete\n\nBay mumidzfb\tNot set\tBAY-MUMIDZFBBAY-MUMIDZFB\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -1138,9 +1127,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/workstations",
-      "headings": [
-        "Workstations"
-      ],
+      "headings": ["Workstations"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nLocations\nWorkstations\n\nManage workstations within locations.\n\nAdd workstation\nSearch workstations\nName\tLocation\tCode\tStatus\t\nActions\n\nCompressor Bay\tNot set\tWS-BAY-01\tActive\t\nEdit\nDeactivate\nDelete\n\nTank Farm Manifold\tNot set\tWS-TANK-01\tActive\t\nEdit\nDeactivate\nDelete\n\nPump Skid\tNot set\tWS-PUMP-01\tActive\t\nEdit\nDeactivate\nDelete\n\nElectrical MCC\tNot set\tWS-MCC-01\tActive\t\nEdit\nDeactivate\nDelete\n\nScaffold Platform\tNot set\tWS-SCAF-01\tActive\t\nEdit\nDeactivate\nDelete\n\nValve Station\tNot set\tWS-VALVE-01\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -1423,9 +1410,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/hazards",
-      "headings": [
-        "Hazard Configuration"
-      ],
+      "headings": ["Hazard Configuration"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nMachinery\nHazard Configuration\n\nThe hazards permits choose from. Deactivate one to stop offering it without losing it from past permits.\n\nAdd hazard configuration\nSearch hazard configuration\nName\tCode\tSeverity\tStatus\t\nActions\n\nChemical exposure\tCHEMICAL\thigh\tActive\t\nEdit\nDeactivate\nDelete\n\nFall from height\tFALL\tcritical\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space\tCONFINED-SPACE\tcritical\tActive\t\nEdit\nDeactivate\nDelete\n\nMechanical energy\tMECHANICAL\thigh\tActive\t\nEdit\nDeactivate\nDelete\n\nFire / ignition\tFIRE\thigh\tActive\t\nEdit\nDeactivate\nDelete\n\nElectrical energy\tELECTRICAL\tcritical\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -1562,9 +1547,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/ppe",
-      "headings": [
-        "PPE configuration"
-      ],
+      "headings": ["PPE configuration"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nHazards\nPPE configuration\n\nConfigure organisation PPE requirements.\n\nAdd ppe configuration\nSearch ppe configuration\nName\tCode\tCategory\tStatus\t\nActions\n\nSafety glasses\tPPE-GLASSES\teye\tActive\t\nEdit\nDeactivate\nDelete\n\nSafety boots\tPPE-BOOTS\tfoot\tActive\t\nEdit\nDeactivate\nDelete\n\nChemical-resistant gloves\tPPE-GLOVES\thand\tActive\t\nEdit\nDeactivate\nDelete\n\nSafety helmet\tPPE-HELMET\thead\tActive\t\nEdit\nDeactivate\nDelete\n\nEar defenders\tPPE-EAR\thearing\tActive\t\nEdit\nDeactivate\nDelete\n\nHalf-face respirator\tPPE-RESP\trespiratory\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -1701,9 +1684,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/permit-types",
-      "headings": [
-        "Permit types"
-      ],
+      "headings": ["Permit types"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nPPE\nPermit types\n\nThe permit types this organisation can issue, such as hot work or confined space.\n\nAdd permit type\nName\tCode\tTemplates\tColour\tStatus\t\nActions\n\n\nHot Work\tHOT-WORK\t\nSafe work permit\nCheck sheet: hot work\n\t#DC2626\tActive\t\nEdit\nDeactivate\nDelete\n\n\nCold Work\tCOLD-WORK\t\nSafe work permit\n\t#2563EB\tActive\t\nEdit\nDeactivate\nDelete\n\n\nConfined Space\tCONFINED-SPACE\t\nSafe work permit\nCheck sheet: confined space entry\n\t#7C3AED\tActive\t\nEdit\nDeactivate\nDelete\n\n\nWorking at Height\tWORKING-AT-HEIGHT\t\nSafe work permit\nCheck sheet: work at height and fragile roof\n\t#CA8A04\tActive\t\nEdit\nDeactivate\nDelete\n\n\nElectrical\tELECTRICAL\t\nSafe work permit\nCheck sheet: electrical work\n\t#EA580C\tActive\t\nEdit\nDeactivate\nDelete\n\n\nExcavation\tEXCAVATION\t\nSafe work permit\nCheck sheet: excavation and civil work\n\t#92400E\tActive\t\nEdit\nDeactivate\nDelete\n\n\nLifting Operations\tLIFTING\t\nSafe work permit\nCheck sheet: EOT crane work\n\t#0D9488\tActive\t\nEdit\nDeactivate\nDelete\n\n\nBreaking Containment\tBREAKING-CONTAINMENT\t\nSafe work permit\n\t#BE185D\tActive\t\nEdit\nDeactivate\nDelete\n\n\nGeneral Work\tGENERAL-WORK\t\nSafe work permit\n\t#64748B\tActive\t\nEdit\nDeactivate\nDelete\n\n\nHazardous Area Work\tHAZARDOUS-AREA\t\nSafe work permit\nCheck sheet: work in hazardous area\n\t#65A30D\tActive\t\nEdit\nDeactivate\nDelete\n\n\nMachine / Equipment Shifting\tEQUIPMENT-SHIFTING\t\nSafe work permit\nCheck sheet: machine / equipment shifting\n\t#0369A1\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -2000,9 +1981,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/checklists",
-      "headings": [
-        "Safety checklists"
-      ],
+      "headings": ["Safety checklists"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nPermit types\nSafety checklists\n\nReusable checklists and their items. Permits can attach published checklists.\n\nAdd checklist\nActive\n2\nDeleted\n5\nName\tCode\tItems\tStatus\t\nActions\n\n\nPre-start mum83bgi\nArea barricaded\n\tPS-MUM83BGI\t1 (1 mandatory)\tActive\t\nEdit\nDeactivate\nDelete\n\n\nPre-start mumidzfb\nArea barricaded\n\tPS-MUMIDZFB\t1 (1 mandatory)\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -2073,9 +2052,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/gas-testing",
-      "headings": [
-        "Gas testing"
-      ],
+      "headings": ["Gas testing"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nChecklists\nGas testing\n\nGas testing parameters and safe limits by workstation. Permits pick these when gas testing is required.\n\nAdd parameter\nParameter\tWorkstation\tSafe range\tStatus\t\nActions\n\nOxygen\tCompressor Bay (WS-BAY-01)\t19.5 to 23.5 %\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -2116,9 +2093,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/templates",
-      "headings": [
-        "Permit templates"
-      ],
+      "headings": ["Permit templates"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nGas testing\nPermit templates\n\nThe permit form and check sheets people fill in, linked to the permit types they apply to.\n\nImport reference set\nNew template\nSearch templates\nSafe work permit\nActive\nPermit form · SOP/ES/023-F1 · 8 sections, 28 fields\nAll permit types\nEdit\nDuplicate\nDeactivate\nDelete\nCheck sheet: electrical work\nActive\nCheck sheet · SOP/ES/023-F2 · 3 sections, 16 fields\nElectrical\nEdit\nDuplicate\nDeactivate\nDelete\nCheck sheet: work at height and fragile roof\nActive\nCheck sheet · SOP/ES/023-F3 · 4 sections, 19 fields\nWorking at Height\nEdit\nDuplicate\nDeactivate\nDelete\nCheck sheet: hot work\nActive\nCheck sheet · SOP/ES/023-F4 · 5 sections, 24 fields\nHot Work\nEdit\nDuplicate\nDeactivate\nDelete\nCheck sheet: confined space entry\nActive\nCheck sheet · SOP/ES/023-F5 · 7 sections, 32 fields\nConfined Space\nEdit\nDuplicate\nDeactivate\nDelete\nCheck sheet: excavation and civil work\nActive\nCheck sheet · SOP/ES/023-F6 · 3 sections, 20 fields\nExcavation\nEdit\nDuplicate\nDeactivate\nDelete\nCheck sheet: work in hazardous area\nActive\nCheck sheet · SOP/ES/023-F7 · 4 sections, 23 fields\nHazardous Area Work\nEdit\nDuplicate\nDeactivate\nDelete\nCheck sheet: machine / equipment shifting\nActive\nCheck sheet · SOP/ES/023-F8 · 4 sections, 20 fields\nMachine / Equipment Shifting\nEdit\nDuplicate\nDeactivate\nDelete\nCheck sheet: EOT crane work\nActive\nCheck sheet · SOP/ES/023-F9 · 2 sections, 14 fields\nLifting Operations\nEdit\nDuplicate\nDeactivate\nDelete",
       "links": [
         {
@@ -2423,9 +2398,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/workflows",
-      "headings": [
-        "Approval workflows"
-      ],
+      "headings": ["Approval workflows"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nTemplates\nApproval workflows\n\nOne current workflow at a time. Activate a row to use its approver for permit submission.\n\nAdd approval workflow\nActive\n1\nDeleted\nName\tCode\tApprover\tStatus\t\nActions\n\nPlatform default\tPLATFORM_DEFAULT\thod\tActive\t\nEdit",
       "links": [
         {
@@ -2466,9 +2439,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/organisation/notifications",
-      "headings": [
-        "Notification preferences"
-      ],
+      "headings": ["Notification preferences"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nWorkflows\nNotification preferences\n\nConfigure organisation notification channels and events.\n\nAdd notification preference\n\nNo notification preferences yet\n\nAdd the first notification preference so it can be picked on permits.",
       "links": [
         {
@@ -2491,11 +2462,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/workforce",
-      "headings": [
-        "Workforce",
-        "People",
-        "Access and capability"
-      ],
+      "headings": ["Workforce", "People", "Access and capability"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nWorkforce\n\nPeople, contractors and what they are qualified to do.\n\nPeople\n\nEveryone who can be named on a permit.\n\nDirectory\nEveryone in one searchable list\nEmployees\nYour own staff\nContractors\nExternal workers\nAgencies\nCompanies supplying contractors\nAccess and capability\n\nWhat each person may sign in to and is qualified for.\n\nUsers and roles\nLogins and organisation roles\nCompetencies\nSkills on record\nCertifications\nCertificates and expiry",
       "links": [
         {
@@ -2544,10 +2511,8 @@
     {
       "title": "PermitWiseAI",
       "url": "/workforce/directory",
-      "headings": [
-        "Workforce directory"
-      ],
-      "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nWorkforce\nWorkforce directory\n\nEveryone on the workforce. Edit or delete a person on their Employees or Contractors list.\n\nName\tEmail\tPhone\tRole\tStatus\t\nManage\n\nMaintenance Supervisor\tmaintenance.supervisor@ptw.local\t—\temployee\tActive\t\nManage\n\nLead Electrician\tlead.electrician@ptw.local\t—\temployee\tActive\t\nManage\n\nHead of Department\thod@ptw.local\t—\temployee\tActive\t\nManage\n\nJob Issuer\tissuer@ptw.local\t—\temployee\tActive\t\nManage\n\nField Operator\toperator@ptw.local\t—\temployee\tActive\t\nManage\n\nSafety Officer\tsafety@ptw.local\t—\temployee\tActive\t\nManage\n\nTester mum83bgi\ttester.mum83bgi@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mum8crvf\ttester.mum8crvf@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mum8g72m\ttester.mum8g72m@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mum8idio\ttester.mum8idio@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mum9rjpn\ttester.mum9rjpn@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mumidzfb\ttester.mumidzfb@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mumiga6m\ttester.mumiga6m@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nRavi Sharma\travi.sharma@contractor.local\t—\tcontractor\tActive\t\nManage\n\nMeera Patel\tmeera.patel@contractor.local\t—\tcontractor\tActive\t\nManage\n\nArjun Singh\tarjun.singh@contractor.local\t—\tcontractor\tActive\t\nManage\n\nPriya Nair\tpriya.nair@contractor.local\t—\tcontractor\tActive\t\nManage\n\nKaran Desai\tkaran.desai@contractor.local\t—\tcontractor\tActive\t\nManage\n\nSneha Iyer\tsneha.iyer@contractor.local\t—\tcontractor\tActive\t\nManage",
+      "headings": ["Workforce directory"],
+      "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nWorkforce\nWorkforce directory\n\nEveryone on the workforce. Edit or delete a person on their Employees or Contractors list.\n\nName\tEmail\tPhone\tRole\tStatus\t\nManage\n\nMaintenance Supervisor\tmaintenance.supervisor@ptw.local\t—\temployee\tActive\t\nManage\n\nLead Electrician\tlead.electrician@ptw.local\t—\temployee\tActive\t\nManage\n\nHead of Department\thod@ptw.local\t—\temployee\tActive\t\nManage\n\nJob Issuer\tissuer@ptw.local\t—\temployee\tActive\t\nManage\n\nField Operator\toperator@ptw.local\t—\temployee\tActive\t\nManage\n\nSafety Officer\tsafety@ptw.local\t—\temployee\tActive\t\nManage\n\nTester mum83bgi\ttester.mum83bgi@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mum8crvf\ttester.mum8crvf@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mum8g72m\ttester.mum8g72m@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mum8idio\ttester.mum8idio@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mum9rjpn\ttester.mum9rjpn@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mumidzfb\ttester.mumidzfb@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nTester mumiga6m\ttester.mumiga6m@ptw.local\t+91 9876543210\temployee\tActive\t\nManage\n\nRavi Sharma\travi.sharma@contractor.local\t—\tcontractor\tActive\t\nManage\n\nMeera Patel\tmeera.patel@contractor.local\t—\tcontractor\tActive\t\nManage\n\nArjun Singh\tarjun.singh@contractor.local\t—\tcontractor\tActive\t\nManage\n\nJohn D\tjohn.d@contractor.local\t—\tcontractor\tActive\t\nManage\n\nKaran Desai\tkaran.desai@contractor.local\t—\tcontractor\tActive\t\nManage\n\nSneha Iyer\tsneha.iyer@contractor.local\t—\tcontractor\tActive\t\nManage",
       "links": [
         {
           "text": "Back to Workforce",
@@ -2677,9 +2642,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/workforce/employees",
-      "headings": [
-        "Employee management"
-      ],
+      "headings": ["Employee management"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nDirectory\nEmployee management\n\nRegister and manage employees.\n\nAdd employee\nSearch employee management\nName\tEmail\tPhone\tDepartment\tStatus\t\nActions\n\nMaintenance Supervisor\tmaintenance.supervisor@ptw.local\tNot set\tMaintenance (MAINT)\tActive\t\nEdit\nDeactivate\nDelete\n\nLead Electrician\tlead.electrician@ptw.local\tNot set\tElectrical (ELEC)\tActive\t\nEdit\nDeactivate\nDelete\n\nHead of Department\thod@ptw.local\tNot set\tOperations (OPS)\tActive\t\nEdit\nDeactivate\nDelete\n\nJob Issuer\tissuer@ptw.local\tNot set\tOperations (OPS)\tActive\t\nEdit\nDeactivate\nDelete\n\nField Operator\toperator@ptw.local\tNot set\tOperations (OPS)\tActive\t\nEdit\nDeactivate\nDelete\n\nSafety Officer\tsafety@ptw.local\tNot set\tOperations (OPS)\tActive\t\nEdit\nDeactivate\nDelete\n\nTester mum83bgi\ttester.mum83bgi@ptw.local\t+91 9876543210\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nTester mum8crvf\ttester.mum8crvf@ptw.local\t+91 9876543210\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nTester mum8g72m\ttester.mum8g72m@ptw.local\t+91 9876543210\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nTester mum8idio\ttester.mum8idio@ptw.local\t+91 9876543210\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nTester mum9rjpn\ttester.mum9rjpn@ptw.local\t+91 9876543210\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nTester mumidzfb\ttester.mumidzfb@ptw.local\t+91 9876543210\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nTester mumiga6m\ttester.mumiga6m@ptw.local\t+91 9876543210\tNot set\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -2942,10 +2905,8 @@
     {
       "title": "PermitWiseAI",
       "url": "/workforce/contractors",
-      "headings": [
-        "Contractor management"
-      ],
-      "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nEmployees\nContractor management\n\nRegister contractors and link agencies.\n\nAdd contractor\nSearch contractor management\nName\tEmail\tAgency\tDepartment\tStatus\t\nActions\n\nRavi Sharma\travi.sharma@contractor.local\tAlpha Industrial Services (AGY-ALPHA)\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nMeera Patel\tmeera.patel@contractor.local\tBeta Contracting Ltd (AGY-BETA)\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nArjun Singh\tarjun.singh@contractor.local\tGamma Scaffold Co (AGY-GAMMA)\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nPriya Nair\tpriya.nair@contractor.local\tDelta Electrical (AGY-DELTA)\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nKaran Desai\tkaran.desai@contractor.local\tEpsilon Insulation (AGY-EPSILON)\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nSneha Iyer\tsneha.iyer@contractor.local\tZeta Lifting Services (AGY-ZETA)\tNot set\tActive\t\nEdit\nDeactivate\nDelete",
+      "headings": ["Contractor management"],
+      "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nEmployees\nContractor management\n\nRegister contractors and link agencies.\n\nAdd contractor\nSearch contractor management\nName\tEmail\tAgency\tDepartment\tStatus\t\nActions\n\nRavi Sharma\travi.sharma@contractor.local\tAlpha Industrial Services (AGY-ALPHA)\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nMeera Patel\tmeera.patel@contractor.local\tBeta Contracting Ltd (AGY-BETA)\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nArjun Singh\tarjun.singh@contractor.local\tGamma Scaffold Co (AGY-GAMMA)\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nJohn D\tjohn.d@contractor.local\tDelta Electrical (AGY-DELTA)\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nKaran Desai\tkaran.desai@contractor.local\tEpsilon Insulation (AGY-EPSILON)\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nSneha Iyer\tsneha.iyer@contractor.local\tZeta Lifting Services (AGY-ZETA)\tNot set\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
           "text": "Back to Employees",
@@ -3081,9 +3042,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/workforce/agencies",
-      "headings": [
-        "Agency management"
-      ],
+      "headings": ["Agency management"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nContractors\nAgency management\n\nRegister contractor agencies.\n\nAdd agency\nSearch agency management\nName\tContact email\tContact phone\tGSTIN\tAddress\tStatus\t\nActions\n\nAlpha Industrial Services\tNot set\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nBeta Contracting Ltd\tNot set\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGamma Scaffold Co\tNot set\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nDelta Electrical\tNot set\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nEpsilon Insulation\tNot set\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nZeta Lifting Services\tNot set\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -3220,9 +3179,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/workforce/roles",
-      "headings": [
-        "Users and roles"
-      ],
+      "headings": ["Users and roles"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nAgencies\nUsers and roles\n\nAdd people with a name, email and login role. Share the temporary password once; they change it on first sign-in.\n\nAdd user\nName\tRole\tHOD department\tStatus\t\nActions\n\n\nTester mum83bgi\ntester.mum83bgi@ptw.local\n\tOperator\t—\tActive\t\nEdit\nDeactivate\nDelete\n\n\nTester mum8crvf\ntester.mum8crvf@ptw.local\n\tOperator\t—\tActive\t\nEdit\nDeactivate\nDelete\n\n\nTester mum8g72m\ntester.mum8g72m@ptw.local\n\tOperator\t—\tActive\t\nEdit\nDeactivate\nDelete\n\n\nTester mum8idio\ntester.mum8idio@ptw.local\n\tOperator\t—\tActive\t\nEdit\nDeactivate\nDelete\n\n\nRole Check\nrole.1790659971612@ptw.local\n\tOperator\t—\tActive\t\nEdit\nDeactivate\nDelete\n\n\nRole Check\nrole.1790660174865@ptw.local\n\tOperator\t—\tActive\t\nEdit\nDeactivate\nDelete\n\n\nTester mum9rjpn\ntester.mum9rjpn@ptw.local\n\tOperator\t—\tActive\t\nEdit\nDeactivate\nDelete\n\n\nFirst Login\nfirst.1790676093819@ptw.local\n\tViewer\t—\tActive\t\nEdit\nDeactivate\nDelete\n\n\nTester mumidzfb\ntester.mumidzfb@ptw.local\n\tOperator\t—\tActive\t\nEdit\nDeactivate\nDelete\n\n\nTester mumiga6m\ntester.mumiga6m@ptw.local\n\tOperator\t—\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -3425,9 +3382,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/workforce/certifications",
-      "headings": [
-        "Certifications"
-      ],
+      "headings": ["Certifications"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nUsers and roles\nCertifications\n\nTrack workforce certifications and expiry dates.\n\nAdd certification\nSearch certifications\nName\tWorkforce member\tValid from\tExpiry date\tStatus\t\nActions\n\nGas tester cert mum83bgi\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\t1 Jan 2026\t1 Jan 2027\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mum83bgi\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mum8crvf\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\t1 Jan 2026\t1 Jan 2027\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mum8crvf\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mum8g72m\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\t1 Jan 2026\t1 Jan 2027\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mum8g72m\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mum8idio\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\t1 Jan 2026\t1 Jan 2027\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mum8idio\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mum9rjpn\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\t1 Jan 2026\t1 Jan 2027\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mum9rjpn\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mumidzfb\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\t1 Jan 2026\t1 Jan 2027\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mumidzfb\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mumiga6m\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\t1 Jan 2026\t1 Jan 2027\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mumiga6m\tNot set\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
@@ -3708,9 +3663,7 @@
     {
       "title": "PermitWiseAI",
       "url": "/workforce/competencies",
-      "headings": [
-        "Competencies"
-      ],
+      "headings": ["Competencies"],
       "text": "PermitWiseAI\nHome\nPermits\n23\n\nSafety\n\nLOTOTO\nSIMOPS\n7\nIncidents\n12\n\nInsights\n\nPermit process\nAnalytics\nReports\n\nAdministration\n\nOrganisation\nWorkforce\nBilling\nSearch permits, pages and actions\nCtrl K\n6\nJ\nJohn Doe\nTenant Owner\nBack to\nCertifications\nCompetencies\n\nMaintain workforce competency records.\n\nAdd competency\nSearch competencies\nName\tWorkforce member\tCertificate\tStatus\t\nActions\n\nGas tester cert mum83bgi\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mum83bgi\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mum8crvf\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mum8crvf\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mum8g72m\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mum8g72m\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mum8idio\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mum8idio\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mum9rjpn\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mum9rjpn\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mumidzfb\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mumidzfb\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nGas tester cert mumiga6m\tMaintenance Supervisor · maintenance.supervisor@ptw.local · employee\tNot set\tActive\t\nEdit\nDeactivate\nDelete\n\nConfined space entry mumiga6m\tNot set\tNot set\tActive\t\nEdit\nDeactivate\nDelete",
       "links": [
         {
